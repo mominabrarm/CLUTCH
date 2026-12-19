@@ -38,36 +38,36 @@ Seed modes:
 - Default (`npm run seed`): full demo seed with all PS scenes, 2,070 historical lessons across the past 60 days, Meera's `07:00-07:45 IST` lesson tomorrow (`lesson-meera-demo-0700`), and a `SCHEDULED` course lesson starting ~2 hours after seed time (`lesson-late-cancel-demo`) for live late-cancel demos.
 - Minimal (`SEED_MODE=minimal npm run seed`): seeds only the owner account and the 4 courses.
 
-## Full 15-table ERD
+## Entity–relationship diagram
 
 ```mermaid
 erDiagram
-    User ||--o| Instructor : "has"
-    User |o--o| Learner : "has"
-    Learner ||--o| Enquiry : "starts as"
-    Learner ||--o{ Enrollment : "enrolls"
-    Course ||--o{ Enrollment : "defines"
-    Learner ||--o{ Lesson : "books"
-    Enrollment |o--o{ Lesson : "covers"
-    Instructor ||--o{ Lesson : "teaches"
-    Vehicle ||--o{ Lesson : "uses"
-    Lesson ||--o| ProgressNote : "records"
-    Enrollment ||--o{ Invoice : "billed by"
-    Invoice ||--o{ InvoiceLine : "contains"
-    Lesson |o--o| InvoiceLine : "billed once"
-    Invoice ||--o{ Payment : "paid by"
-    Vehicle ||--o{ VehicleCost : "incurs"
-    Lesson |o--o{ VehicleCost : "traces fine"
-    Learner ||--o{ LicenceTest : "takes"
-    Enrollment ||--o{ LicenceTest : "attempts"
-    Vehicle ||--o{ LicenceTest : "tested on"
-    Learner ||--o{ ShareLink : "shares"
+    users ||--o| instructors : "login of"
+    users |o--o| learners : "login of"
+    enquiries |o--|| learners : "becomes"
+    learners ||--o{ enrollments : "enrolls in"
+    courses ||--o{ enrollments : "defines"
+    learners ||--o{ lessons : "books"
+    enrollments |o--o{ lessons : "uses credit"
+    instructors ||--o{ lessons : "teaches"
+    vehicles ||--o{ lessons : "assigned to"
+    lessons ||--o| progress_notes : "has note"
+    enrollments ||--o{ invoices : "billed by"
+    invoices ||--|{ invoice_lines : "contains"
+    lessons |o--o| invoice_lines : "billed once"
+    invoices ||--o{ payments : "paid by"
+    vehicles ||--o{ vehicle_costs : "incurs"
+    lessons |o--o{ vehicle_costs : "fine traced to"
+    learners ||--o{ licence_tests : "takes"
+    enrollments ||--o{ licence_tests : "attempts"
+    vehicles ||--o{ licence_tests : "tested in"
+    learners ||--o{ share_links : "shares progress"
 
-    User {
+    users {
         string id PK
         string name
         string phone UK
-        string email UK
+        string email UK "nullable"
         string password_hash
         Role role
         boolean is_active
@@ -75,16 +75,17 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
-    Instructor {
+    instructors {
         string id PK
-        string user_id FK, UK
+        string user_id FK "unique"
         string name
         Gender gender
         Shift shift
         InstructorStatus status
         timestamptz created_at
+        timestamptz updated_at
     }
-    Vehicle {
+    vehicles {
         string id PK
         string registration UK
         VehicleType type
@@ -94,8 +95,10 @@ erDiagram
         VehicleStatus status
         boolean has_open_alert
         int breakdown_count
+        timestamptz created_at
+        timestamptz updated_at
     }
-    Course {
+    courses {
         string id PK
         string name UK
         VehicleType vehicle_type
@@ -105,33 +108,39 @@ erDiagram
         decimal extra_lesson_price
         boolean includes_licence_service
         timestamptz created_at
+        timestamptz updated_at
     }
-    Learner {
+    learners {
         string id PK
-        string user_id FK, UK
+        string user_id FK "nullable, unique"
         LearnerStatus status
         string name
         string phone UK
-        string address
-        string pickup_address
+        string address "nullable"
+        string pickup_address "nullable"
         VehicleType vehicle_type
-        timestamptz llr_issue_date
+        timestamptz llr_issue_date "nullable"
         boolean prefers_woman_instructor
         boolean documents_complete
+        string id_proof_path "nullable"
+        string address_proof_path "nullable"
+        string photo_path "nullable"
         timestamptz created_at
+        timestamptz updated_at
     }
-    Enrollment {
+    enrollments {
         string id PK
         string learner_id FK
         string course_id FK
         int lessons_remaining
         EnrollmentStatus status
         timestamptz created_at
+        timestamptz updated_at
     }
-    Lesson {
+    lessons {
         string id PK
         string learner_id FK
-        string enrollment_id FK
+        string enrollment_id FK "nullable, null for trial"
         string instructor_id FK
         string vehicle_id FK
         timestamptz starts_at
@@ -140,17 +149,20 @@ erDiagram
         boolean is_trial
         boolean is_extra
         decimal charge_amount
-        string pickup_address
+        string pickup_address "nullable"
+        timestamptz created_at
+        timestamptz updated_at
     }
-    ProgressNote {
+    progress_notes {
         string id PK
-        string lesson_id FK, UK
+        string lesson_id FK "unique"
         string_array skills
         int rating
-        string comment
+        string comment "nullable"
         timestamptz created_at
+        timestamptz updated_at
     }
-    Invoice {
+    invoices {
         string id PK
         string number UK
         string enrollment_id FK
@@ -159,12 +171,14 @@ erDiagram
         decimal govt_fee_total
         decimal grand_total
         InvoiceStatus status
-        timestamptz issued_at
+        timestamptz issued_at "nullable"
+        timestamptz created_at
+        timestamptz updated_at
     }
-    InvoiceLine {
+    invoice_lines {
         string id PK
         string invoice_id FK
-        string lesson_id FK, UK
+        string lesson_id FK "nullable, unique"
         InvoiceLineType line_type
         string description
         int quantity
@@ -173,47 +187,98 @@ erDiagram
         decimal gst_rate
         decimal gst_amount
         decimal line_total
+        timestamptz created_at
+        timestamptz updated_at
     }
-    Payment {
+    payments {
         string id PK
         string invoice_id FK
         decimal amount
         PaymentMethod method
         timestamptz paid_at
+        timestamptz created_at
+        timestamptz updated_at
     }
-    Enquiry {
+    enquiries {
         string id PK
-        string learner_id FK, UK
+        string learner_id FK "unique"
         EnquirySource source
         EnquiryStatus status
-        string lost_reason
+        string lost_reason "nullable"
         timestamptz created_at
+        timestamptz updated_at
     }
-    VehicleCost {
+    vehicle_costs {
         string id PK
         string vehicle_id FK
         VehicleCostType type
         decimal amount
         timestamptz occurred_at
-        string note
-        string traced_lesson_id FK
+        string note "nullable"
+        string traced_lesson_id FK "nullable"
+        timestamptz created_at
+        timestamptz updated_at
     }
-    LicenceTest {
+    licence_tests {
         string id PK
         string learner_id FK
         string enrollment_id FK
         string vehicle_id FK
         timestamptz test_date
         int attempt_number
-        TestResult result
+        TestResult result "nullable"
+        timestamptz created_at
+        timestamptz updated_at
     }
-    ShareLink {
+    share_links {
         string id PK
         string learner_id FK
         string token UK
         timestamptz expires_at
+        timestamptz created_at
+        timestamptz updated_at
     }
 ```
+
+### Enums
+
+| Enum | Values |
+| --- | --- |
+| `Role` | `OWNER`, `STAFF`, `INSTRUCTOR`, `LEARNER` |
+| `Gender` | `FEMALE`, `MALE`, `OTHER` |
+| `Shift` | `MORNING`, `EVENING` |
+| `InstructorStatus` | `ACTIVE`, `ON_LEAVE` |
+| `VehicleType` | `CAR`, `SCOOTER` |
+| `VehicleStatus` | `AVAILABLE`, `IN_SERVICE`, `BREAKDOWN` |
+| `LearnerStatus` | `PROSPECT`, `ACTIVE` |
+| `EnrollmentStatus` | `ACTIVE`, `COURSE_DONE`, `TEST_BOOKED`, `PASSED`, `FAILED` |
+| `LessonStatus` | `SCHEDULED`, `COMPLETED`, `CANCELLED_FREE`, `CANCELLED_LATE`, `NO_SHOW` |
+| `InvoiceStatus` | `DRAFT`, `ISSUED`, `PART_PAID`, `PAID` |
+| `InvoiceLineType` | `COURSE_FEE`, `EXTRA_LESSON`, `REFRESHER`, `LICENCE_SERVICE`, `GOVT_FEE` |
+| `PaymentMethod` | `CASH`, `CARD`, `UPI` |
+| `EnquirySource` | `CALL`, `WALK_IN`, `WHATSAPP` |
+| `EnquiryStatus` | `NEW`, `TRIAL_BOOKED`, `CONVERTED`, `LOST` |
+| `VehicleCostType` | `FUEL`, `SERVICE`, `INSURANCE`, `REPAIR`, `FINE` |
+| `TestResult` | `PASSED`, `FAILED` |
+
+### Database rules
+
+- **Exclusion constraints (`btree_gist`, on `lessons`):**
+  - `lessons_no_instructor_overlap`: `EXCLUDE USING gist (instructor_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN ('SCHEDULED', 'COMPLETED', 'NO_SHOW'))`
+  - `lessons_no_vehicle_overlap`: `EXCLUDE USING gist (vehicle_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN ('SCHEDULED', 'COMPLETED', 'NO_SHOW'))`
+  - `lessons_no_learner_overlap`: `EXCLUDE USING gist (learner_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN ('SCHEDULED', 'COMPLETED', 'NO_SHOW'))`
+- **CHECK constraints:**
+  - `lessons_ends_after_starts`: `CHECK (ends_at > starts_at)` on `lessons`
+  - `enrollments_lessons_remaining_non_negative`: `CHECK (lessons_remaining >= 0)` on `enrollments`
+  - `progress_notes_rating_range`: `CHECK (rating BETWEEN 1 AND 5)` on `progress_notes`
+- **Unique keys:**
+  - `invoices.number` (`invoices_number_key`)
+  - `invoice_lines.lesson_id` (`invoice_lines_lesson_id_key`, nullable; ensures each extra lesson is billed once)
+  - `progress_notes.lesson_id` (`progress_notes_lesson_id_key`)
+  - `share_links.token` (`share_links_token_key`)
+  - `enquiries.learner_id` (`enquiries_learner_id_key`)
+  - `users.phone` (`users_phone_key`) and `users.email` (`users_email_key`, nullable)
+  - `instructors.user_id` (`instructors_user_id_key`), `learners.user_id` (`learners_user_id_key`, nullable), `learners.phone` (`learners_phone_key`), `vehicles.registration` (`vehicles_registration_key`), and `courses.name` (`courses_name_key`)
 
 ## Exclusion constraints
 
