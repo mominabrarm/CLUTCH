@@ -2,6 +2,7 @@ import { Prisma, Shift, VehicleType } from "@prisma/client";
 import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { getSchoolScheduleSettings, type SchoolScheduleSettings } from "@/server/catalog/service";
 import { markTrialBooked } from "@/server/enquiries/service";
 import type {
   BookLessonInput,
@@ -12,13 +13,8 @@ import type {
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
-const SLOT_STEP_MINUTES = 15;
 const MINUTE_MS = 60 * 1000;
-
-const SHIFT_MINUTES: Record<Shift, { start: number; end: number }> = {
-  MORNING: { start: 6 * 60, end: 13 * 60 },
-  EVENING: { start: 13 * 60, end: 20 * 60 },
-};
+const MAX_OVERLAP_SUGGESTIONS = 3;
 
 const TRIAL_MINUTES: Record<VehicleType, number> = {
   CAR: 45,
@@ -87,6 +83,46 @@ const lessonInclude = {
   enrollment: { include: { course: { select: { lessonCount: true } } } },
 } satisfies Prisma.LessonInclude;
 
+type OverlapSuggestion = {
+  startsAt: string;
+  instructorName: string;
+  vehicleRegistration: string;
+};
+
+function parseHhmmToMinutes(value: string): number {
+  const [hourStr, minuteStr] = value.split(":");
+  return Number(hourStr) * 60 + Number(minuteStr);
+}
+
+function getScheduleBounds(schedule: SchoolScheduleSettings): {
+  openMinutes: number;
+  closeMinutes: number;
+  stepMinutes: number;
+  shifts: Record<Shift, { start: number; end: number }>;
+} {
+  const openMinutes = parseHhmmToMinutes(schedule.openTime);
+  const closeMinutes = parseHhmmToMinutes(schedule.closeTime);
+  const rawMorningEnd = parseHhmmToMinutes(schedule.morningShiftEnd);
+  const morningEnd = Math.min(Math.max(rawMorningEnd, openMinutes), closeMinutes);
+  return {
+    openMinutes,
+    closeMinutes,
+    stepMinutes: schedule.slotStepMinutes,
+    shifts: {
+      MORNING: { start: openMinutes, end: morningEnd },
+      EVENING: { start: morningEnd, end: closeMinutes },
+    },
+  };
+}
+
+function toIstDateString(date: Date): string {
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  const year = ist.getUTCFullYear();
+  const month = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(ist.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function istDateBoundsUtc(dateStr: string): { dayMidnightUtcMs: number } {
   const [yStr, mStr, dStr] = dateStr.split("-");
   const year = Number(yStr);
@@ -95,14 +131,22 @@ function istDateBoundsUtc(dateStr: string): { dayMidnightUtcMs: number } {
   return { dayMidnightUtcMs: Date.UTC(year, month, day, 0, 0, 0) - IST_OFFSET_MS };
 }
 
-function isWithinShiftIST(startsAt: Date, endsAt: Date, shift: Shift): boolean {
+function isWithinShiftIST(
+  startsAt: Date,
+  endsAt: Date,
+  shift: Shift,
+  schedule: SchoolScheduleSettings
+): boolean {
   const startIst = new Date(startsAt.getTime() + IST_OFFSET_MS);
   const dayMidnightUtcMs =
     Date.UTC(startIst.getUTCFullYear(), startIst.getUTCMonth(), startIst.getUTCDate(), 0, 0, 0) -
     IST_OFFSET_MS;
-  const { start, end } = SHIFT_MINUTES[shift];
-  const shiftStartMs = dayMidnightUtcMs + start * MINUTE_MS;
-  const shiftEndMs = dayMidnightUtcMs + end * MINUTE_MS;
+  const bounds = getScheduleBounds(schedule);
+  const { start, end } = bounds.shifts[shift];
+  const openMs = dayMidnightUtcMs + bounds.openMinutes * MINUTE_MS;
+  const closeMs = dayMidnightUtcMs + bounds.closeMinutes * MINUTE_MS;
+  const shiftStartMs = Math.max(openMs, dayMidnightUtcMs + start * MINUTE_MS);
+  const shiftEndMs = Math.min(closeMs, dayMidnightUtcMs + end * MINUTE_MS);
   return startsAt.getTime() >= shiftStartMs && endsAt.getTime() <= shiftEndMs;
 }
 
@@ -137,6 +181,86 @@ function extractOverlapResource(error: unknown): OverlapResource | null {
   return "instructor";
 }
 
+function pickPreferredSlot(group: SlotDto[], preferredVehicleId: string): SlotDto | undefined {
+  return group.find((slot) => slot.vehicleId === preferredVehicleId) ?? group[0];
+}
+
+async function findOverlapSuggestions(candidate: OverlapCandidate): Promise<OverlapSuggestion[]> {
+  try {
+    const freeSlots = await findFreeSlotsForLearnerDate({
+      learnerId: candidate.learnerId,
+      dateStr: toIstDateString(candidate.startsAt),
+      excludeLessonId: candidate.excludeLessonId,
+    });
+    if (!freeSlots || freeSlots.length === 0) {
+      return [];
+    }
+
+    const candidateStartMs = candidate.startsAt.getTime();
+    const suggestions: OverlapSuggestion[] = [];
+
+    const sameInstructorByTime = new Map<string, SlotDto[]>();
+    for (const slot of freeSlots) {
+      if (
+        slot.instructorId !== candidate.instructorId ||
+        new Date(slot.startsAt).getTime() <= candidateStartMs
+      ) {
+        continue;
+      }
+      const group = sameInstructorByTime.get(slot.startsAt) ?? [];
+      group.push(slot);
+      sameInstructorByTime.set(slot.startsAt, group);
+    }
+
+    for (const group of sameInstructorByTime.values()) {
+      if (suggestions.length >= MAX_OVERLAP_SUGGESTIONS) break;
+      const chosen = pickPreferredSlot(group, candidate.vehicleId);
+      if (chosen) {
+        suggestions.push({
+          startsAt: chosen.startsAt,
+          instructorName: chosen.instructorName,
+          vehicleRegistration: chosen.vehicleRegistration,
+        });
+      }
+    }
+
+    if (suggestions.length < MAX_OVERLAP_SUGGESTIONS) {
+      const otherInstructorsAtTime = new Map<string, SlotDto[]>();
+      for (const slot of freeSlots) {
+        if (
+          new Date(slot.startsAt).getTime() !== candidateStartMs ||
+          slot.instructorId === candidate.instructorId
+        ) {
+          continue;
+        }
+        const group = otherInstructorsAtTime.get(slot.instructorId) ?? [];
+        group.push(slot);
+        otherInstructorsAtTime.set(slot.instructorId, group);
+      }
+
+      const sortedGroups = Array.from(otherInstructorsAtTime.values()).sort((a, b) =>
+        (a[0]?.instructorName ?? "").localeCompare(b[0]?.instructorName ?? "")
+      );
+
+      for (const group of sortedGroups) {
+        if (suggestions.length >= MAX_OVERLAP_SUGGESTIONS) break;
+        const chosen = pickPreferredSlot(group, candidate.vehicleId);
+        if (chosen) {
+          suggestions.push({
+            startsAt: chosen.startsAt,
+            instructorName: chosen.instructorName,
+            vehicleRegistration: chosen.vehicleRegistration,
+          });
+        }
+      }
+    }
+
+    return suggestions;
+  } catch {
+    return [];
+  }
+}
+
 // Query the clashing lesson outside the aborted transaction so Postgres 25P02 is avoided and the 409 body names the conflict.
 async function throwMappedOverlapError(
   error: unknown,
@@ -147,23 +271,27 @@ async function throwMappedOverlapError(
     throw error;
   }
 
-  const clashing = await prisma.lesson.findFirst({
-    where: {
-      ...(candidate.excludeLessonId ? { id: { not: candidate.excludeLessonId } } : {}),
-      status: { in: ["SCHEDULED", "COMPLETED", "NO_SHOW"] },
-      startsAt: { lt: candidate.endsAt },
-      endsAt: { gt: candidate.startsAt },
-      ...RESOURCE_FILTER[resource](candidate),
-    },
-    orderBy: { startsAt: "asc" },
-    select: { id: true, startsAt: true, endsAt: true },
-  });
+  const [clashing, suggestions] = await Promise.all([
+    prisma.lesson.findFirst({
+      where: {
+        ...(candidate.excludeLessonId ? { id: { not: candidate.excludeLessonId } } : {}),
+        status: { in: ["SCHEDULED", "COMPLETED", "NO_SHOW"] },
+        startsAt: { lt: candidate.endsAt },
+        endsAt: { gt: candidate.startsAt },
+        ...RESOURCE_FILTER[resource](candidate),
+      },
+      orderBy: { startsAt: "asc" },
+      select: { id: true, startsAt: true, endsAt: true },
+    }),
+    findOverlapSuggestions(candidate),
+  ]);
 
   throw new AppError("LESSON_OVERLAP", 409, `Overlapping ${resource} booking`, {
     resource,
     clashingLessonId: clashing?.id ?? null,
     startsAt: (clashing?.startsAt ?? candidate.startsAt).toISOString(),
     endsAt: (clashing?.endsAt ?? candidate.endsAt).toISOString(),
+    suggestions,
   });
 }
 
@@ -239,9 +367,10 @@ async function validateSchedulingConstraints(params: {
   expectedVehicleType: VehicleType;
   tx: Prisma.TransactionClient;
 }): Promise<{ endsAt: Date }> {
-  const [instructor, vehicle] = await Promise.all([
+  const [instructor, vehicle, schedule] = await Promise.all([
     params.tx.instructor.findUnique({ where: { id: params.instructorId } }),
     params.tx.vehicle.findUnique({ where: { id: params.vehicleId } }),
+    getSchoolScheduleSettings(params.tx),
   ]);
 
   if (!instructor) {
@@ -268,11 +397,11 @@ async function validateSchedulingConstraints(params: {
   }
 
   const endsAt = new Date(params.startsAt.getTime() + params.durationMinutes * MINUTE_MS);
-  if (!isWithinShiftIST(params.startsAt, endsAt, instructor.shift)) {
+  if (!isWithinShiftIST(params.startsAt, endsAt, instructor.shift, schedule)) {
     throw new AppError(
       "VALIDATION_FAILED",
       422,
-      `Lesson must fit inside ${instructor.shift} shift within 06:00-20:00 IST`
+      `Lesson must fit inside ${instructor.shift} shift within ${schedule.openTime}-${schedule.closeTime} IST`
     );
   }
 
@@ -317,32 +446,27 @@ async function maybeCompleteEnrollment(
   }
 }
 
-export async function findFreeSlots(
-  input: SlotsQueryInput,
-  session: Session
-): Promise<{ items: SlotDto[] }> {
-  const learnerId =
-    session.role === "LEARNER" ? (input.learnerId ?? session.learnerId) : input.learnerId;
-  if (!learnerId) {
-    throw new AppError("VALIDATION_FAILED", 400, "learnerId is required");
-  }
-  if (session.role === "LEARNER" && learnerId !== session.learnerId) {
-    throw new AppError("FORBIDDEN", 403, "Cannot view slots for another learner");
-  }
-
-  const learner = await prisma.learner.findUnique({
-    where: { id: learnerId },
-    include: {
-      enrollments: {
-        where: { status: { in: ["ACTIVE", "COURSE_DONE", "FAILED"] } },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-        include: { course: true },
+async function findFreeSlotsForLearnerDate(params: {
+  learnerId: string;
+  dateStr: string;
+  excludeLessonId?: string;
+}): Promise<SlotDto[] | null> {
+  const [learner, schedule] = await Promise.all([
+    prisma.learner.findUnique({
+      where: { id: params.learnerId },
+      include: {
+        enrollments: {
+          where: { status: { in: ["ACTIVE", "COURSE_DONE", "FAILED"] } },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          include: { course: true },
+        },
       },
-    },
-  });
+    }),
+    getSchoolScheduleSettings(prisma),
+  ]);
   if (!learner) {
-    throw new AppError("NOT_FOUND", 404, "Learner not found");
+    return null;
   }
 
   const activeEnrollment = learner.status === "ACTIVE" ? learner.enrollments[0] : undefined;
@@ -351,9 +475,10 @@ export async function findFreeSlots(
     ? activeEnrollment.course.lessonMinutes
     : TRIAL_MINUTES[vehicleType];
 
-  const { dayMidnightUtcMs } = istDateBoundsUtc(input.date);
-  const windowStart = new Date(dayMidnightUtcMs + 6 * 60 * MINUTE_MS);
-  const windowEnd = new Date(dayMidnightUtcMs + 20 * 60 * MINUTE_MS);
+  const bounds = getScheduleBounds(schedule);
+  const { dayMidnightUtcMs } = istDateBoundsUtc(params.dateStr);
+  const windowStart = new Date(dayMidnightUtcMs + bounds.openMinutes * MINUTE_MS);
+  const windowEnd = new Date(dayMidnightUtcMs + bounds.closeMinutes * MINUTE_MS);
 
   const [instructors, vehicles, dayLessons] = await Promise.all([
     prisma.instructor.findMany({
@@ -369,6 +494,7 @@ export async function findFreeSlots(
     }),
     prisma.lesson.findMany({
       where: {
+        ...(params.excludeLessonId ? { id: { not: params.excludeLessonId } } : {}),
         status: { in: ["SCHEDULED", "COMPLETED", "NO_SHOW"] },
         startsAt: { lt: windowEnd },
         endsAt: { gt: windowStart },
@@ -383,7 +509,7 @@ export async function findFreeSlots(
     }),
   ]);
 
-  const learnerWindows = dayLessons.filter((l) => l.learnerId === learnerId);
+  const learnerWindows = dayLessons.filter((l) => l.learnerId === params.learnerId);
   const byInstructor = new Map<string, { startsAt: Date; endsAt: Date }[]>();
   const byVehicle = new Map<string, { startsAt: Date; endsAt: Date }[]>();
 
@@ -399,10 +525,11 @@ export async function findFreeSlots(
 
   const items: SlotDto[] = [];
   for (const instructor of instructors) {
-    const { start, end } = SHIFT_MINUTES[instructor.shift];
+    const { start, end } = bounds.shifts[instructor.shift];
+    const effectiveEnd = Math.min(end, bounds.closeMinutes);
     const instWindows = byInstructor.get(instructor.id) ?? [];
 
-    for (let minute = start; minute + lessonMinutes <= end; minute += SLOT_STEP_MINUTES) {
+    for (let minute = start; minute + lessonMinutes <= effectiveEnd; minute += bounds.stepMinutes) {
       const startMs = dayMidnightUtcMs + minute * MINUTE_MS;
       const endMs = startMs + lessonMinutes * MINUTE_MS;
       if (hasOverlap(learnerWindows, startMs, endMs) || hasOverlap(instWindows, startMs, endMs)) {
@@ -430,6 +557,30 @@ export async function findFreeSlots(
   }
 
   items.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  return items;
+}
+
+export async function findFreeSlots(
+  input: SlotsQueryInput,
+  session: Session
+): Promise<{ items: SlotDto[] }> {
+  const learnerId =
+    session.role === "LEARNER" ? (input.learnerId ?? session.learnerId) : input.learnerId;
+  if (!learnerId) {
+    throw new AppError("VALIDATION_FAILED", 400, "learnerId is required");
+  }
+  if (session.role === "LEARNER" && learnerId !== session.learnerId) {
+    throw new AppError("FORBIDDEN", 403, "Cannot view slots for another learner");
+  }
+
+  const items = await findFreeSlotsForLearnerDate({
+    learnerId,
+    dateStr: input.date,
+  });
+  if (!items) {
+    throw new AppError("NOT_FOUND", 404, "Learner not found");
+  }
+
   return { items };
 }
 
