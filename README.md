@@ -239,7 +239,23 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+    school_profile {
+        string id PK
+        string name
+        string address
+        string phone
+        string email "nullable"
+        string gstin "nullable"
+        string open_time
+        string close_time
+        int slot_step_minutes
+        string morning_shift_end
+        timestamptz created_at
+        timestamptz updated_at
+    }
 ```
+
+school_profile is a single row holding the school's details and owner-editable hours; it has no foreign keys.
 
 ### Enums
 
