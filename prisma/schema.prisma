@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  STAFF
+  INSTRUCTOR
+  LEARNER
+}
+
+enum Gender {
+  FEMALE
+  MALE
+  OTHER
+}
+
+enum Shift {
+  MORNING
+  EVENING
+}
+
+enum InstructorStatus {
+  ACTIVE
+  ON_LEAVE
+}
+
+enum VehicleType {
+  CAR
+  SCOOTER
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  IN_SERVICE
+  BREAKDOWN
+}
+
+enum LearnerStatus {
+  PROSPECT
+  ACTIVE
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COURSE_DONE
+  TEST_BOOKED
+  PASSED
+  FAILED
+}
+
+enum LessonStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED_FREE
+  CANCELLED_LATE
+  NO_SHOW
+}
+
+model User {
+  id                 String      @id @default(cuid())
+  name               String
+  phone              String      @unique
+  email              String?     @unique
+  passwordHash       String      @map("password_hash")
+  role               Role
+  isActive           Boolean     @default(true) @map("is_active")
+  mustChangePassword Boolean     @default(true) @map("must_change_password")
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  instructor         Instructor?
+  learner            Learner?
+
+  @@map("users")
+}
+
+model Instructor {
+  id        String           @id @default(cuid())
+  userId    String           @unique @map("user_id")
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  name      String
+  gender    Gender
+  shift     Shift
+  status    InstructorStatus @default(ACTIVE)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lessons   Lesson[]
+
+  @@map("instructors")
+}
+
+model Vehicle {
+  id              String        @id @default(cuid())
+  registration    String        @unique
+  type            VehicleType
+  isDualControl   Boolean       @default(true) @map("is_dual_control")
+  insuranceDueOn  DateTime      @map("insurance_due_on") @db.Timestamptz(3)
+  serviceDueOn    DateTime      @map("service_due_on") @db.Timestamptz(3)
+  status          VehicleStatus @default(AVAILABLE)
+  hasOpenAlert    Boolean       @default(false) @map("has_open_alert")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lessons         Lesson[]
+  testEnrollments Enrollment[]  @relation("EnrollmentTestVehicle")
+
+  @@map("vehicles")
+}
+
+model Course {
+  id                     String       @id @default(cuid())
+  name                   String       @unique
+  vehicleType            VehicleType  @map("vehicle_type")
+  price                  Decimal      @db.Decimal(12, 2)
+  lessonCount            Int          @map("lesson_count")
+  lessonMinutes          Int          @map("lesson_minutes")
+  extraLessonPrice       Decimal      @map("extra_lesson_price") @db.Decimal(12, 2)
+  includesLicenceService Boolean      @default(false) @map("includes_licence_service")
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  enrollments            Enrollment[]
+
+  @@map("courses")
+}
+
+model Learner {
+  id                     String        @id @default(cuid())
+  userId                 String?       @unique @map("user_id")
+  user                   User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status                 LearnerStatus @default(PROSPECT)
+  name                   String
+  phone                  String        @unique
+  address                String?
+  pickupAddress          String?       @map("pickup_address")
+  vehicleType            VehicleType   @default(CAR) @map("vehicle_type")
+  llrIssueDate           DateTime?     @map("llr_issue_date") @db.Timestamptz(3)
+  prefersWomanInstructor Boolean       @default(false) @map("prefers_woman_instructor")
+  documentsComplete      Boolean       @default(false) @map("documents_complete")
+  idProofPath            String?       @map("id_proof_path")
+  addressProofPath       String?       @map("address_proof_path")
+  photoPath              String?       @map("photo_path")
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  enrollments            Enrollment[]
+  lessons                Lesson[]
+
+  @@map("learners")
+}
+
+model Enrollment {
+  id               String           @id @default(cuid())
+  learnerId        String           @map("learner_id")
+  learner          Learner          @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  courseId         String           @map("course_id")
+  course           Course           @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  lessonsRemaining Int              @map("lessons_remaining")
+  status           EnrollmentStatus @default(ACTIVE)
+  testDate         DateTime?        @map("test_date") @db.Timestamptz(3)
+  testVehicleId    String?          @map("test_vehicle_id")
+  testVehicle      Vehicle?         @relation("EnrollmentTestVehicle", fields: [testVehicleId], references: [id], onDelete: SetNull)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lessons          Lesson[]
+
+  @@index([learnerId, status])
+  @@map("enrollments")
+}
+
+model Lesson {
+  id            String        @id @default(cuid())
+  learnerId     String        @map("learner_id")
+  learner       Learner       @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  enrollmentId  String?       @map("enrollment_id")
+  enrollment    Enrollment?   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  instructorId  String        @map("instructor_id")
+  instructor    Instructor    @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+  vehicleId     String        @map("vehicle_id")
+  vehicle       Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  startsAt      DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt        DateTime      @map("ends_at") @db.Timestamptz(3)
+  status        LessonStatus  @default(SCHEDULED)
+  isTrial       Boolean       @default(false) @map("is_trial")
+  isExtra       Boolean       @default(false) @map("is_extra")
+  chargeAmount  Decimal       @default(0) @map("charge_amount") @db.Decimal(12, 2)
+  pickupAddress String?       @map("pickup_address")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  progressNote  ProgressNote?
+
+  @@index([instructorId, startsAt])
+  @@index([vehicleId, startsAt])
+  @@index([learnerId, startsAt])
+  @@index([status, startsAt])
+  @@map("lessons")
+}
+
+model ProgressNote {
+  id        String   @id @default(cuid())
+  lessonId  String   @unique @map("lesson_id")
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  skills    String[]
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("progress_notes")
+}
