@@ -22,5 +22,9 @@
 - Share links use a random token with 30-day expiry and expose only learner progress data (`GET /api/share/[token]`), omitting private contact, document, and dues fields.
 - Cross-module server calls import exported service functions; editing another owner's file is prohibited.
 - All timestamps are stored as `timestamptz(3)` in UTC and converted to `Asia/Kolkata` (IST) only for range boundaries and display.
-- Every route is denied by default via `requireSession(roles)`; only `POST /api/auth/login` and `GET /api/share/[token]` are public.
+- Every route is denied by default via `requireSession(roles)`; only `POST /api/auth/login`, `GET /api/share/[token]`, `GET /api/setup/status`, and one-time `POST /api/setup` are public.
+- Opening hours (`open_time`, `close_time`), `slot_step_minutes` (15 or 30), and `morning_shift_end` live in `school_profile` and are editable by the owner; no slot may end after `close_time`.
+- Lesson overlap responses use plain user-facing IST messages and include up to 3 alternative free slots (`suggestions`) instead of surfacing raw HTTP codes.
+- First-run school setup uses a Postgres advisory transaction lock (`pg_advisory_xact_lock`) so only one owner can ever bootstrap a fresh database (`201`, then `409`).
+- `requireSession` enforces `is_active` and `must_change_password` on every API call so newly created users cannot act until they replace their temporary password.
 - NextAuth/OAuth, Redis/queues, external SMS/WhatsApp, multi-tenancy, and native mobile apps are deliberately not used.
