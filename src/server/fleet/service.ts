@@ -2,10 +2,12 @@ import { Prisma, Vehicle, VehicleStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type {
+  CreateVehicleCostInput,
   CreateVehicleInput,
   UpdateVehicleInput,
   UpdateVehicleStatusInput,
 } from "@/server/fleet/schemas";
+import { listFutureScheduledLessonsForVehicle, type LessonDto } from "@/server/scheduling/service";
 
 const ALLOWED_VEHICLE_TRANSITIONS: Record<VehicleStatus, VehicleStatus[]> = {
   AVAILABLE: ["IN_SERVICE", "BREAKDOWN"],
@@ -22,9 +24,44 @@ export type VehicleDto = {
   serviceDueOn: string;
   status: string;
   hasOpenAlert: boolean;
+  breakdownCount: number;
   createdAt: string;
   updatedAt: string;
 };
+
+export type BreakdownReportDto = VehicleDto & {
+  affectedLessons: LessonDto[];
+};
+
+export type TracedFineDto = {
+  lessonId: string;
+  instructorName: string;
+  learnerName: string;
+};
+
+export type VehicleCostDto = {
+  id: string;
+  vehicleId: string;
+  type: string;
+  amount: string;
+  occurredAt: string;
+  note: string | null;
+  tracedLessonId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  traced?: TracedFineDto | null;
+};
+
+type VehicleCostWithTrace = Prisma.VehicleCostGetPayload<{
+  include: {
+    tracedLesson: {
+      include: {
+        instructor: { select: { name: true } };
+        learner: { select: { name: true } };
+      };
+    };
+  };
+}>;
 
 function toVehicleDto(vehicle: Vehicle): VehicleDto {
   return {
@@ -36,12 +73,40 @@ function toVehicleDto(vehicle: Vehicle): VehicleDto {
     serviceDueOn: vehicle.serviceDueOn.toISOString(),
     status: vehicle.status,
     hasOpenAlert: vehicle.hasOpenAlert,
+    breakdownCount: vehicle.breakdownCount,
     createdAt: vehicle.createdAt.toISOString(),
     updatedAt: vehicle.updatedAt.toISOString(),
   };
 }
 
-function parseDueDate(value: string): Date {
+function toVehicleCostDto(cost: VehicleCostWithTrace): VehicleCostDto {
+  const base: VehicleCostDto = {
+    id: cost.id,
+    vehicleId: cost.vehicleId,
+    type: cost.type,
+    amount: cost.amount.toFixed(2),
+    occurredAt: cost.occurredAt.toISOString(),
+    note: cost.note,
+    tracedLessonId: cost.tracedLessonId,
+    createdAt: cost.createdAt.toISOString(),
+    updatedAt: cost.updatedAt.toISOString(),
+  };
+  if (cost.type !== "FINE") {
+    return base;
+  }
+  return {
+    ...base,
+    traced: cost.tracedLesson
+      ? {
+          lessonId: cost.tracedLesson.id,
+          instructorName: cost.tracedLesson.instructor.name,
+          learnerName: cost.tracedLesson.learner.name,
+        }
+      : null,
+  };
+}
+
+function parseDateValue(value: string): Date {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return new Date(`${value}T00:00:00.000Z`);
   }
@@ -66,8 +131,8 @@ export async function createVehicle(input: CreateVehicleInput): Promise<VehicleD
         registration: input.registration.toUpperCase(),
         type: input.type,
         isDualControl: input.isDualControl ?? true,
-        insuranceDueOn: parseDueDate(input.insuranceDueOn),
-        serviceDueOn: parseDueDate(input.serviceDueOn),
+        insuranceDueOn: parseDateValue(input.insuranceDueOn),
+        serviceDueOn: parseDateValue(input.serviceDueOn),
         status: "AVAILABLE",
         hasOpenAlert: false,
       },
@@ -100,10 +165,10 @@ export async function updateVehicle(
         ...(input.type !== undefined ? { type: input.type } : {}),
         ...(input.isDualControl !== undefined ? { isDualControl: input.isDualControl } : {}),
         ...(input.insuranceDueOn !== undefined
-          ? { insuranceDueOn: parseDueDate(input.insuranceDueOn) }
+          ? { insuranceDueOn: parseDateValue(input.insuranceDueOn) }
           : {}),
         ...(input.serviceDueOn !== undefined
-          ? { serviceDueOn: parseDueDate(input.serviceDueOn) }
+          ? { serviceDueOn: parseDateValue(input.serviceDueOn) }
           : {}),
       },
     });
@@ -147,6 +212,7 @@ export async function transitionVehicleStatus(
       data: {
         status: input.status,
         hasOpenAlert: nextHasOpenAlert,
+        ...(input.status === "BREAKDOWN" ? { breakdownCount: { increment: 1 } } : {}),
       },
     });
     if (claimed.count === 0) {
@@ -159,6 +225,95 @@ export async function transitionVehicleStatus(
   return toVehicleDto(updated);
 }
 
-export async function reportBreakdown(vehicleId: string): Promise<VehicleDto> {
-  return transitionVehicleStatus(vehicleId, { status: "BREAKDOWN" });
+export async function reportBreakdown(vehicleId: string): Promise<BreakdownReportDto> {
+  const vehicle = await transitionVehicleStatus(vehicleId, { status: "BREAKDOWN" });
+  const affectedLessons = await listFutureScheduledLessonsForVehicle(vehicleId);
+  return { ...vehicle, affectedLessons };
+}
+
+export async function listVehicleCosts(
+  vehicleId: string
+): Promise<{ items: VehicleCostDto[]; total: string }> {
+  const vehicle = await prisma.vehicle.findUnique({
+    where: { id: vehicleId },
+    select: { id: true },
+  });
+  if (!vehicle) {
+    throw new AppError("NOT_FOUND", 404, "Vehicle not found");
+  }
+
+  const costs = await prisma.vehicleCost.findMany({
+    where: { vehicleId },
+    include: {
+      tracedLesson: {
+        include: {
+          instructor: { select: { name: true } },
+          learner: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+  });
+
+  const total = costs.reduce((sum, cost) => sum.add(cost.amount), new Prisma.Decimal(0));
+  return {
+    items: costs.map(toVehicleCostDto),
+    total: total.toFixed(2),
+  };
+}
+
+export async function recordVehicleCost(
+  vehicleId: string,
+  input: CreateVehicleCostInput
+): Promise<VehicleCostDto> {
+  const amount = new Prisma.Decimal(input.amount);
+  if (amount.lte(0)) {
+    throw new AppError("VALIDATION_FAILED", 400, "Amount must be greater than 0");
+  }
+  const occurredAt = parseDateValue(input.occurredAt);
+
+  const created = await prisma.$transaction(async (tx) => {
+    const vehicle = await tx.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { id: true },
+    });
+    if (!vehicle) {
+      throw new AppError("NOT_FOUND", 404, "Vehicle not found");
+    }
+
+    let tracedLessonId: string | null = null;
+    if (input.type === "FINE") {
+      const matched = await tx.lesson.findFirst({
+        where: {
+          vehicleId,
+          status: { in: ["COMPLETED", "SCHEDULED", "NO_SHOW"] },
+          startsAt: { lte: occurredAt },
+          endsAt: { gt: occurredAt },
+        },
+        select: { id: true },
+      });
+      tracedLessonId = matched?.id ?? null;
+    }
+
+    return tx.vehicleCost.create({
+      data: {
+        vehicleId,
+        type: input.type,
+        amount,
+        occurredAt,
+        note: input.note ?? null,
+        tracedLessonId,
+      },
+      include: {
+        tracedLesson: {
+          include: {
+            instructor: { select: { name: true } },
+            learner: { select: { name: true } },
+          },
+        },
+      },
+    });
+  });
+
+  return toVehicleCostDto(created);
 }
