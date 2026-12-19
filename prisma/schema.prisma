@@ -83,6 +83,32 @@ enum PaymentMethod {
   UPI
 }
 
+enum EnquirySource {
+  CALL
+  WALK_IN
+  WHATSAPP
+}
+
+enum EnquiryStatus {
+  NEW
+  TRIAL_BOOKED
+  CONVERTED
+  LOST
+}
+
+enum VehicleCostType {
+  FUEL
+  SERVICE
+  INSURANCE
+  REPAIR
+  FINE
+}
+
+enum TestResult {
+  PASSED
+  FAILED
+}
+
 model User {
   id                 String      @id @default(cuid())
   name               String
@@ -124,9 +150,12 @@ model Vehicle {
   serviceDueOn    DateTime      @map("service_due_on") @db.Timestamptz(3)
   status          VehicleStatus @default(AVAILABLE)
   hasOpenAlert    Boolean       @default(false) @map("has_open_alert")
+  breakdownCount  Int           @default(0) @map("breakdown_count")
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   lessons         Lesson[]
+  costs           VehicleCost[]
+  licenceTests    LicenceTest[]
   testEnrollments Enrollment[]  @relation("EnrollmentTestVehicle")
 
   @@map("vehicles")
@@ -168,6 +197,9 @@ model Learner {
   updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   enrollments            Enrollment[]
   lessons                Lesson[]
+  enquiry                Enquiry?
+  licenceTests           LicenceTest[]
+  shareLinks             ShareLink[]
 
   @@map("learners")
 }
@@ -187,6 +219,7 @@ model Enrollment {
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   lessons          Lesson[]
   invoices         Invoice[]
+  licenceTests     LicenceTest[]
 
   @@index([learnerId, status])
   @@map("enrollments")
@@ -212,7 +245,8 @@ model Lesson {
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   progressNote  ProgressNote?
-  invoiceLines  InvoiceLine[]
+  invoiceLine   InvoiceLine?
+  tracedCosts   VehicleCost[] @relation("VehicleCostTracedLesson")
 
   @@index([instructorId, startsAt])
   @@index([vehicleId, startsAt])
@@ -259,7 +293,7 @@ model InvoiceLine {
   id          String          @id @default(cuid())
   invoiceId   String          @map("invoice_id")
   invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  lessonId    String?         @map("lesson_id")
+  lessonId    String?         @unique @map("lesson_id")
   lesson      Lesson?         @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   lineType    InvoiceLineType @map("line_type")
   description String
@@ -273,7 +307,6 @@ model InvoiceLine {
   updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([invoiceId])
-  @@index([lessonId])
   @@map("invoice_lines")
 }
 
@@ -289,4 +322,68 @@ model Payment {
 
   @@index([invoiceId, paidAt])
   @@map("payments")
+}
+
+model Enquiry {
+  id         String        @id @default(cuid())
+  learnerId  String        @unique @map("learner_id")
+  learner    Learner       @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  source     EnquirySource
+  status     EnquiryStatus @default(NEW)
+  lostReason String?       @map("lost_reason")
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("enquiries")
+}
+
+model VehicleCost {
+  id             String          @id @default(cuid())
+  vehicleId      String          @map("vehicle_id")
+  vehicle        Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  type           VehicleCostType
+  amount         Decimal         @db.Decimal(12, 2)
+  occurredAt     DateTime        @map("occurred_at") @db.Timestamptz(3)
+  note           String?
+  tracedLessonId String?         @map("traced_lesson_id")
+  tracedLesson   Lesson?         @relation("VehicleCostTracedLesson", fields: [tracedLessonId], references: [id], onDelete: SetNull)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([vehicleId, occurredAt])
+  @@index([tracedLessonId])
+  @@map("vehicle_costs")
+}
+
+model LicenceTest {
+  id            String      @id @default(cuid())
+  learnerId     String      @map("learner_id")
+  learner       Learner     @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  enrollmentId  String      @map("enrollment_id")
+  enrollment    Enrollment  @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  vehicleId     String      @map("vehicle_id")
+  vehicle       Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  testDate      DateTime    @map("test_date") @db.Timestamptz(3)
+  attemptNumber Int         @map("attempt_number")
+  result        TestResult?
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([learnerId, testDate])
+  @@index([enrollmentId, attemptNumber])
+  @@map("licence_tests")
+}
+
+model ShareLink {
+  id        String   @id @default(cuid())
+  learnerId String   @map("learner_id")
+  learner   Learner  @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  token     String   @unique
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([learnerId])
+  @@map("share_links")
 }
