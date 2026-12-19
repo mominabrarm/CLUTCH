@@ -203,11 +203,11 @@ All seeded accounts share the password `Clutch@123`:
 
 ## Proof numbers
 
-Update these values immediately after running `npm run db:reset && npm test` with all branches merged into `main`:
+Measured live on a freshly reset Postgres 16 database (`npm run db:reset && npm test` against `next start` on `http://localhost:3000`):
 
-- Tests green: `pending live run`
-- Concurrent overlapping bookings: `20 rounds (40 simultaneous requests), pending live run (target: 0 double-bookings)`
-- `GET /api/lessons` (1-week window on seeded ~2,070+ lessons): `pending live run (ms)`
+- Tests green: `16 / 16 passed` across `4 / 4` files (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `timing.test.ts`) in `720 ms`
+- Concurrent overlapping bookings: `20 rounds (40 simultaneous requests), 0 double-bookings`
+- `GET /api/lessons` (1-week window on seeded 2,070+ lessons): `117.89 ms`
 
 ## What is cut
 

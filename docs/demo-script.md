@@ -36,7 +36,7 @@
    - Open the read-only parent share link (`demo-aarav-progress-token`) and point out no login and no private fields exposed.
 4. **3:30–4:15 — Proof & architecture**
    - Walk through the 15-table Postgres schema, `btree_gist` exclusion constraints (inline `tstzrange`, no generated columns), and SQLSTATE `23P01` mapping.
-   - Quote the three proof numbers from `README.md`: tests green, 20 concurrent overlap runs with 0 double-bookings, and `GET /api/lessons` query milliseconds.
+   - Quote the three proof numbers from `README.md`: `16 / 16` tests green, `20` concurrent overlap rounds (`0` double-bookings), and `117.89 ms` for `GET /api/lessons`.
 5. **4:15–5:00 — Cut list & close**
    - Name the cut list upfront (practice tests, parent accounts, RTO forms, SMS/WhatsApp, simulator scheduling, auto-reassignment, e-signature).
    - End with: *"What would you want built next, if this were your product?"*
