@@ -20,8 +20,33 @@ import {
   X,
 } from "lucide-react";
 import { getAuthMe, logout, type AuthSession, type Role } from "@/lib/api-client";
+import { LiveEventsProvider, useLiveEventStatus } from "@/lib/use-live-events";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+
+function LiveIndicator({ tone }: { tone: "dark" | "light" }) {
+  const status = useLiveEventStatus();
+  const isLive = status === "live";
+  const label = isLive ? "Live" : "Reconnecting…";
+  const containerClass =
+    tone === "dark"
+      ? "border-slate-700 bg-slate-900 text-slate-200"
+      : "border-slate-200 bg-white text-slate-700";
+
+  return (
+    <span
+      aria-live="polite"
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${containerClass}`}
+      role="status"
+    >
+      <span
+        aria-hidden="true"
+        className={`size-2 rounded-full ${isLive ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`}
+      />
+      <span>{label}</span>
+    </span>
+  );
+}
 
 const menuByRole: Record<
   Role,
@@ -127,8 +152,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const hasBottomTabBar = session.role === "INSTRUCTOR" || session.role === "LEARNER";
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <aside className="fixed inset-y-0 left-0 hidden w-60 bg-slate-950 text-white md:flex md:flex-col">
+    <LiveEventsProvider key={session.id}>
+      <div className="min-h-screen bg-slate-50">
+        <aside className="fixed inset-y-0 left-0 hidden w-60 bg-slate-950 text-white md:flex md:flex-col">
         <div className="border-b border-slate-800 px-5 py-4">
           <Link
             className="block text-base font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -187,7 +213,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           Clutch
         </Link>
         <div className="flex items-center gap-2">
-          <span className="max-w-32 truncate text-xs text-slate-300">{session.name}</span>
+          <LiveIndicator tone="dark" />
+          <span className="max-w-24 truncate text-xs text-slate-300">{session.name}</span>
           {hasBottomTabBar ? (
             <button
               aria-label="Sign out"
@@ -253,6 +280,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
+      <div className="sticky top-0 z-20 hidden h-12 items-center justify-between border-b border-slate-200 bg-white/95 px-6 backdrop-blur md:ml-60 md:flex lg:px-8">
+        <span className="text-xs font-medium text-slate-500">FirstGear Driving School</span>
+        <LiveIndicator tone="light" />
+      </div>
+
       <main className={`${hasBottomTabBar ? "pb-20 md:pb-0" : "pb-6"} md:ml-60`}>{children}</main>
 
       {hasBottomTabBar ? (
@@ -282,6 +314,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           })}
         </nav>
       ) : null}
-    </div>
+      </div>
+    </LiveEventsProvider>
   );
 }
