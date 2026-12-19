@@ -29,7 +29,7 @@ function addUtcMonths(date: Date, months: number): Date {
 }
 
 // Compare UTC calendar days so time-of-day offsets never shift the 30-day or 6-month licence window.
-export function assertLicenceWindow(llrIssueDate: Date | null, testDate: Date): void {
+function assertLicenceWindow(llrIssueDate: Date | null, testDate: Date): void {
   if (!llrIssueDate) {
     throw new AppError(
       "NO_LLR_ON_FILE",

@@ -697,21 +697,6 @@ export async function createVehicle(
   });
 }
 
-export async function updateVehicle(
-  vehicleId: string,
-  input: Partial<
-    Pick<
-      Vehicle,
-      "registration" | "type" | "isDualControl" | "insuranceDueOn" | "serviceDueOn" | "status"
-    >
-  >
-): Promise<ApiResult<Vehicle>> {
-  return request<Vehicle>(`/api/vehicles/${vehicleId}`, {
-    method: "PATCH",
-    body: JSON.stringify(input),
-  });
-}
-
 export function getAllowedVehicleStatusTargets(status: VehicleStatus): VehicleStatus[] {
   if (status === "AVAILABLE") return ["IN_SERVICE"];
   if (status === "IN_SERVICE") return ["AVAILABLE"];
