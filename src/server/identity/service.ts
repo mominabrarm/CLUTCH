@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { AppError } from "@/lib/errors";
+import { AppError, isUniqueConstraintError } from "@/lib/errors";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
 import type { ChangePasswordInput, CreateUserInput, LoginInput } from "@/server/identity/schemas";
@@ -12,15 +12,6 @@ const ALL_ROLES_USER_SELECT = {
   learner: { select: { id: true } },
   instructor: { select: { id: true } },
 } as const;
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
-}
 
 export async function loginUser(input: LoginInput) {
   const user = await prisma.user.findFirst({
