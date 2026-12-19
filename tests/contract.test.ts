@@ -423,6 +423,8 @@ describe("vehicle state transition contract", () => {
       expect(breakdown.status).toBe(200);
       expect(breakdown.body.status).toBe("BREAKDOWN");
       expect(breakdown.body.hasOpenAlert).toBe(true);
+      expect(breakdown.body.breakdownCount).toBe(1);
+      expect(Array.isArray(breakdown.body.affectedLessons)).toBe(true);
 
       const illegal = await apiRequest(`/api/vehicles/${fx.vehicleId}/status`, {
         method: "PATCH",
