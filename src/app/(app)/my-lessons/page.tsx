@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import {
   cancelLesson,
@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, useLiveToast, type LiveEventType } from "@/lib/use-live-events";
 import {
   addDaysToDate,
   addMonthsToDate,
@@ -40,7 +41,23 @@ import {
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
 
+const MY_LESSONS_EVENT_TYPES: readonly LiveEventType[] = [
+  "lesson.booked",
+  "lesson.moved",
+  "lesson.cancelled",
+  "lesson.completed",
+  "lesson.no_show",
+  "progress_note.added",
+  "vehicle.status_changed",
+  "licence_test.booked",
+  "licence_test.result",
+  "invoice.issued",
+  "payment.recorded",
+];
+
 export default function MyLessonsPage() {
+  const showToast = useLiveToast();
+  const suppressLocalEventUntilRef = useRef(0);
   const [learner, setLearner] = useState<LearnerDetail | null>(null);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [notes, setNotes] = useState<ProgressNote[]>([]);
@@ -55,21 +72,27 @@ export default function MyLessonsPage() {
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
 
-  const loadWorkspace = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadWorkspace = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+      setError(null);
+    }
 
     const sessionResult = await getAuthMe();
     if ("error" in sessionResult) {
-      setError(sessionResult.error.error.message);
-      setIsLoading(false);
+      if (!silent) {
+        setError(sessionResult.error.error.message);
+        setIsLoading(false);
+      }
       return;
     }
 
     const learnerId = sessionResult.data.learnerId;
     if (!learnerId) {
-      setError("No learner profile is linked to this account.");
-      setIsLoading(false);
+      if (!silent) {
+        setError("No learner profile is linked to this account.");
+        setIsLoading(false);
+      }
       return;
     }
 
@@ -84,7 +107,9 @@ export default function MyLessonsPage() {
     ]);
 
     if ("error" in learnerResult) {
-      setError(learnerResult.error.error.message);
+      if (!silent) {
+        setError(learnerResult.error.error.message);
+      }
     } else {
       setLearner(learnerResult.data);
     }
@@ -102,12 +127,28 @@ export default function MyLessonsPage() {
       setInvoices(invoicesResult.data.items);
     }
 
-    setIsLoading(false);
+    if (!silent) {
+      setIsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  useLiveEvents(
+    MY_LESSONS_EVENT_TYPES,
+    (event) => {
+      loadWorkspace(true);
+      if (Date.now() < suppressLocalEventUntilRef.current) return;
+      const isBreakdown =
+        event.type === "vehicle.status_changed" && event.message.toLowerCase().includes("broke down");
+      showToast(event.message, isBreakdown ? "error" : "info");
+    },
+    () => {
+      loadWorkspace(true);
+    }
+  );
 
   const tomorrowDateKey = useMemo(() => formatDateInputIST(addDaysToDate(new Date(), 1)), []);
 
@@ -124,6 +165,7 @@ export default function MyLessonsPage() {
     if (!cancelTarget) return;
     setError(null);
     setBusyLessonId(cancelTarget.id);
+    suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await cancelLesson(cancelTarget.id);
     setBusyLessonId(null);
     if ("error" in result) {
@@ -148,6 +190,7 @@ export default function MyLessonsPage() {
       return;
     }
     setBusyLessonId(moveTarget.id);
+    suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await moveLesson(moveTarget.id, {
       startsAt: toIstIsoFromDateTimeInput(moveStartsAt),
     });

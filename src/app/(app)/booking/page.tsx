@@ -52,6 +52,7 @@ import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import {
   formatDateIST,
   formatDateInputIST,
@@ -70,6 +71,15 @@ const DEFAULT_SCHEDULE: SchoolSchedule = {
 };
 
 const QUICK_DURATIONS = [30, 45, 60] as const;
+
+const BOOKING_EVENT_TYPES: readonly LiveEventType[] = [
+  "lesson.booked",
+  "lesson.moved",
+  "lesson.cancelled",
+  "lesson.completed",
+  "lesson.no_show",
+  "vehicle.status_changed",
+];
 
 const GENDER_LABEL: Record<Instructor["gender"], string> = {
   FEMALE: "Female",
@@ -425,7 +435,7 @@ function BookingContent() {
     loadDayLessons();
   }, [loadDayLessons]);
 
-  const fetchAvailability = useCallback(async () => {
+  const fetchAvailability = useCallback(async (silent = false) => {
     if (
       !session ||
       !activeLearnerId ||
@@ -443,8 +453,10 @@ function BookingContent() {
     }
 
     const requestId = ++availabilityReqIdRef.current;
-    setIsCheckingAvailability(true);
-    setAvailabilityError(null);
+    if (!silent) {
+      setIsCheckingAvailability(true);
+      setAvailabilityError(null);
+    }
 
     const startsAtIso = toIstIsoFromDateTimeInput(`${date}T${startTime}`);
     const result = await getAvailability({
@@ -454,10 +466,14 @@ function BookingContent() {
     });
     if (requestId !== availabilityReqIdRef.current) return;
 
-    setIsCheckingAvailability(false);
+    if (!silent) {
+      setIsCheckingAvailability(false);
+    }
     if ("error" in result) {
-      setAvailability(null);
-      setAvailabilityError(result.error.error.message);
+      if (!silent) {
+        setAvailability(null);
+        setAvailabilityError(result.error.error.message);
+      }
       return;
     }
 
@@ -520,6 +536,31 @@ function BookingContent() {
   useEffect(() => {
     fetchAvailability();
   }, [fetchAvailability]);
+
+  const refreshBookingLive = useCallback(
+    async (includeVehicles = false) => {
+      if (includeVehicles) {
+        const vehiclesResult = await getVehicles();
+        if ("data" in vehiclesResult) {
+          setVehiclesById(
+            Object.fromEntries(vehiclesResult.data.items.map((item) => [item.id, item]))
+          );
+        }
+      }
+      await Promise.all([loadDayLessons(), fetchAvailability(true)]);
+    },
+    [fetchAvailability, loadDayLessons]
+  );
+
+  useLiveEvents(
+    BOOKING_EVENT_TYPES,
+    (event) => {
+      refreshBookingLive(event.type === "vehicle.status_changed");
+    },
+    () => {
+      refreshBookingLive(true);
+    }
+  );
 
   function handleApplySuggestion(suggestion: OverlapSuggestion) {
     pendingSelectionRef.current = {

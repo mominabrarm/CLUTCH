@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Download } from "lucide-react";
-import { exportKpis, getAlerts, getKpis, type Alert, type Kpis } from "@/lib/api-client";
+import {
+  exportKpis,
+  getAlerts,
+  getKpis,
+  getLessons,
+  type Alert,
+  type Kpis,
+  type Lesson,
+} from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,8 +20,15 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Spinner } from "@/components/ui/spinner";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
-import { formatRupees } from "@/lib/format";
+import {
+  formatDateInputIST,
+  formatRupees,
+  formatTimeIST,
+  getIstDayRange,
+} from "@/lib/format";
+import { useLiveEvents, useLiveToast } from "@/lib/use-live-events";
 
 type Range = "today" | "week" | "month";
 
@@ -35,43 +50,71 @@ function getAlertHref(alert: Alert): string {
 }
 
 export default function DashboardPage() {
+  const showToast = useLiveToast();
   const [range, setRange] = useState<Range>("week");
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [todayLessons, setTodayLessons] = useState<Lesson[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let isMounted = true;
+  const loadDashboard = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
 
-    async function loadDashboard() {
-      setIsLoading(true);
-      setError(null);
-
-      const [kpisResult, alertsResult] = await Promise.all([getKpis(range), getAlerts()]);
-      if (!isMounted) return;
+      const todayRange = getIstDayRange(formatDateInputIST(new Date()));
+      const [kpisResult, alertsResult, lessonsResult] = await Promise.all([
+        getKpis(range),
+        getAlerts(),
+        getLessons({ from: todayRange.from, to: todayRange.to }),
+      ]);
 
       if ("error" in kpisResult) {
-        setError(kpisResult.error.error.message);
+        if (!silent) setError(kpisResult.error.error.message);
       } else {
         setKpis(kpisResult.data);
       }
 
       if ("error" in alertsResult) {
-        setError(alertsResult.error.error.message);
+        if (!silent) setError(alertsResult.error.error.message);
       } else {
         setAlerts(alertsResult.data.items);
       }
 
-      setIsLoading(false);
-    }
+      if ("data" in lessonsResult) {
+        setTodayLessons(lessonsResult.data.items);
+      }
 
+      if (!silent) {
+        setIsLoading(false);
+      }
+    },
+    [range]
+  );
+
+  useEffect(() => {
     loadDashboard();
-    return () => {
-      isMounted = false;
-    };
-  }, [range]);
+  }, [loadDashboard]);
+
+  useLiveEvents(
+    "*",
+    (event) => {
+      loadDashboard(true);
+      if (
+        event.type === "vehicle.status_changed" &&
+        event.message.toLowerCase().includes("broke down")
+      ) {
+        showToast(event.message, "error");
+      }
+    },
+    () => {
+      loadDashboard(true);
+    }
+  );
 
   async function handleExport() {
     setError(null);
@@ -255,6 +298,46 @@ export default function DashboardPage() {
               )}
             </Card>
           </div>
+
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-900">Today&apos;s lessons</h2>
+                <Badge variant="neutral">{todayLessons.length}</Badge>
+              </div>
+              <Link className="text-xs font-medium text-primary hover:underline" href="/lessons">
+                Open timetable
+              </Link>
+            </div>
+            {todayLessons.length ? (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {todayLessons.map((lesson) => (
+                  <li
+                    className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                    key={lesson.id}
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-slate-900 tabular-nums">
+                        {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)} ·{" "}
+                        {lesson.learnerName}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {lesson.instructorName} · {lesson.vehicleRegistration}
+                      </p>
+                    </div>
+                    <StatusBadge status={lesson.status} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="mt-4">
+                <EmptyState
+                  description="Lessons booked for today will appear here live."
+                  title="No lessons today"
+                />
+              </div>
+            )}
+          </Card>
 
           <div className="grid gap-6 lg:grid-cols-3">
             <Card>

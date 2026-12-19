@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 import {
   cancelLesson,
@@ -26,6 +26,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, useLiveToast, type LiveEventType } from "@/lib/use-live-events";
 import {
   formatDateInputIST,
   formatDateTimeIST,
@@ -217,6 +218,20 @@ export function CancelLessonDialog({
   );
 }
 
+const LESSON_BOARD_EVENT_TYPES: readonly LiveEventType[] = [
+  "lesson.booked",
+  "lesson.moved",
+  "lesson.cancelled",
+  "lesson.completed",
+  "lesson.no_show",
+  "vehicle.status_changed",
+];
+
+function formatBoardToastMessage(type: LiveEventType, message: string): string {
+  if (type === "lesson.booked") return `New lesson: ${message}`;
+  return message;
+}
+
 type LessonBoardProps = {
   fromDate?: string;
   mode: BoardMode;
@@ -225,6 +240,8 @@ type LessonBoardProps = {
 };
 
 export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardProps) {
+  const showToast = useLiveToast();
+  const suppressLocalEventUntilRef = useRef(0);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -252,35 +269,72 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     return getIstDayRange(formatDateInputIST(new Date()));
   }, [fromDate, toDate]);
 
-  const loadLessons = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    const sessionResult = await getAuthMe();
-    if ("error" in sessionResult) {
-      setError(sessionResult.error.error.message);
-      setIsLoading(false);
-      return;
-    }
+  const loadLessons = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
+      const sessionResult = await getAuthMe();
+      if ("error" in sessionResult) {
+        if (!silent) {
+          setError(sessionResult.error.error.message);
+          setIsLoading(false);
+        }
+        return;
+      }
 
-    setSession(sessionResult.data);
-    const result = await getLessons({
-      from: dateRange.from,
-      to: dateRange.to,
-      instructorId: mode === "instructor" ? sessionResult.data.instructorId : undefined,
-      learnerId: mode === "learner" ? sessionResult.data.learnerId : undefined,
-    });
-    if ("error" in result) {
-      setError(result.error.error.message);
-      setLessons([]);
-    } else {
-      setLessons(result.data.items);
-    }
-    setIsLoading(false);
-  }, [dateRange, mode]);
+      setSession(sessionResult.data);
+      const result = await getLessons({
+        from: dateRange.from,
+        to: dateRange.to,
+        instructorId: mode === "instructor" ? sessionResult.data.instructorId : undefined,
+        learnerId: mode === "learner" ? sessionResult.data.learnerId : undefined,
+      });
+      if ("error" in result) {
+        if (!silent) {
+          setError(result.error.error.message);
+          setLessons([]);
+        }
+      } else {
+        setLessons(result.data.items);
+      }
+      if (!silent) {
+        setIsLoading(false);
+      }
+    },
+    [dateRange, mode]
+  );
 
   useEffect(() => {
     loadLessons();
   }, [loadLessons, refreshKey]);
+
+  useLiveEvents(
+    LESSON_BOARD_EVENT_TYPES,
+    (event) => {
+      loadLessons(true);
+      const isBreakdown =
+        event.type === "vehicle.status_changed" && event.message.toLowerCase().includes("broke down");
+      const isSelfAction = Date.now() < suppressLocalEventUntilRef.current;
+      if (isSelfAction && !isBreakdown) return;
+      if (mode === "instructor") {
+        if (
+          event.type === "lesson.booked" ||
+          event.type === "lesson.moved" ||
+          event.type === "lesson.cancelled" ||
+          event.type === "vehicle.status_changed"
+        ) {
+          showToast(formatBoardToastMessage(event.type, event.message), isBreakdown ? "error" : "info");
+        }
+      } else if (isBreakdown) {
+        showToast(event.message, "error");
+      }
+    },
+    () => {
+      loadLessons(true);
+    }
+  );
 
   function triggerRefresh() {
     setRefreshKey((value) => value + 1);
@@ -290,6 +344,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   async function handleComplete(lesson: Lesson) {
     setError(null);
     setBusyLessonId(lesson.id);
+    suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await completeLesson(lesson.id);
     setBusyLessonId(null);
     if ("error" in result) {
@@ -303,6 +358,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   async function handleNoShow(lesson: Lesson) {
     setError(null);
     setBusyLessonId(lesson.id);
+    suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await markLessonNoShow(lesson.id);
     setBusyLessonId(null);
     if ("error" in result) {
@@ -316,6 +372,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   async function handleReportBreakdown(lesson: Lesson) {
     setError(null);
     setBusyLessonId(lesson.id);
+    suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await reportVehicleBreakdown(lesson.vehicleId);
     setBusyLessonId(null);
     if ("error" in result) {
@@ -332,6 +389,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     if (!cancelTarget) return;
     setCancelError(null);
     setBusyLessonId(cancelTarget.id);
+    suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await cancelLesson(cancelTarget.id);
     setBusyLessonId(null);
     if ("error" in result) {
@@ -365,6 +423,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     }
 
     setBusyLessonId(moveTarget.id);
+    suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const startsAt = toIstIsoFromDateTimeInput(parsed.data.startsAt);
     const result = await moveLesson(moveTarget.id, {
       startsAt,
