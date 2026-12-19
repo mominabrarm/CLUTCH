@@ -92,20 +92,45 @@ function BookingContent() {
   const [selectedStart, setSelectedStart] = useState("");
   const [selectedInstructorId, setSelectedInstructorId] = useState("");
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
+  const [allowAnySelection, setAllowAnySelection] = useState(false);
+  const [vehicleTypeFilter, setVehicleTypeFilter] = useState<"ALL" | Vehicle["type"]>("ALL");
   const [pickupAddress, setPickupAddress] = useState("");
   const [isTrial, setIsTrial] = useState(initialTrial);
   const [isLoading, setIsLoading] = useState(true);
   const [isBooking, setIsBooking] = useState(false);
   const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title?: string; message: string } | null>(null);
   const [overlapBanner, setOverlapBanner] = useState<ReactNode | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
+  const [moveErrorTitle, setMoveErrorTitle] = useState("Unable to move lesson");
+
+  const isOverrideMode =
+    allowAnySelection && (session?.role === "OWNER" || session?.role === "STAFF");
 
   const timeOptions = useMemo(() => {
+    if (isOverrideMode && date) {
+      const dayMidnightMs = new Date(`${date}T00:00:00+05:30`).getTime();
+      const durationMinutes = vehicleTypeFilter === "SCOOTER" ? 30 : 45;
+      const allTimes: Array<{ startsAt: string; endsAt: string; labelIST: string }> = [];
+      for (let minute = 6 * 60; minute <= 19 * 60 + 45; minute += 15) {
+        const startsAtIso = new Date(dayMidnightMs + minute * 60_000).toISOString();
+        const endsAtIso = new Date(
+          dayMidnightMs + (minute + durationMinutes) * 60_000
+        ).toISOString();
+        allTimes.push({
+          startsAt: startsAtIso,
+          endsAt: endsAtIso,
+          labelIST: formatTimeIST(startsAtIso),
+        });
+      }
+      return allTimes;
+    }
+
     const seen = new Set<string>();
     const grouped: Array<{ startsAt: string; endsAt: string; labelIST: string }> = [];
     for (const slot of slots) {
@@ -118,10 +143,38 @@ function BookingContent() {
       });
     }
     return grouped.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  }, [slots]);
+  }, [date, isOverrideMode, slots, vehicleTypeFilter]);
+
+  const freeInstructorIdsAtStart = useMemo(() => {
+    const ids = new Set<string>();
+    for (const slot of slots) {
+      if (slot.startsAt === selectedStart) {
+        ids.add(slot.instructorId);
+      }
+    }
+    return ids;
+  }, [selectedStart, slots]);
 
   const instructorOptions = useMemo(() => {
     if (!selectedStart) return [];
+    if (isOverrideMode) {
+      return Object.values(instructorsById)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((instructor) => {
+          let availability = " · Busy / shift clash";
+          if (instructor.status === "ON_LEAVE") {
+            availability = " · On leave";
+          } else if (freeInstructorIdsAtStart.has(instructor.id)) {
+            availability = " · Free";
+          }
+          return {
+            instructorId: instructor.id,
+            instructorName: instructor.name,
+            detail: `${GENDER_LABEL[instructor.gender]} · ${SHIFT_LABEL[instructor.shift]}${availability}`,
+          };
+        });
+    }
+
     const byId = new Map<
       string,
       { instructorId: string; instructorName: string; detail: string }
@@ -139,10 +192,24 @@ function BookingContent() {
     return Array.from(byId.values()).sort((a, b) =>
       a.instructorName.localeCompare(b.instructorName)
     );
-  }, [instructorsById, selectedStart, slots]);
+  }, [freeInstructorIdsAtStart, instructorsById, isOverrideMode, selectedStart, slots]);
 
   const vehicleOptions = useMemo(() => {
     if (!selectedStart || !selectedInstructorId) return [];
+    if (isOverrideMode) {
+      return Object.values(vehiclesById)
+        .filter((vehicle) => vehicleTypeFilter === "ALL" || vehicle.type === vehicleTypeFilter)
+        .sort((a, b) => a.registration.localeCompare(b.registration))
+        .map((vehicle) => {
+          const statusNote =
+            vehicle.status === "AVAILABLE" ? "" : ` (${vehicle.status.replaceAll("_", " ")})`;
+          return {
+            vehicleId: vehicle.id,
+            label: `${VEHICLE_TYPE_LABEL[vehicle.type]} · ${vehicle.registration}${statusNote}`,
+          };
+        });
+    }
+
     return slots
       .filter(
         (slot) => slot.startsAt === selectedStart && slot.instructorId === selectedInstructorId
@@ -156,23 +223,49 @@ function BookingContent() {
           label: `${typeLabel} · ${slot.vehicleRegistration}`,
         };
       });
-  }, [selectedInstructorId, selectedStart, slots, vehiclesById]);
+  }, [isOverrideMode, selectedInstructorId, selectedStart, slots, vehicleTypeFilter, vehiclesById]);
 
   const selectedVehicleLabel = useMemo(
     () => vehicleOptions.find((option) => option.vehicleId === selectedVehicleId)?.label ?? "",
     [selectedVehicleId, vehicleOptions]
   );
 
-  const selectedSlot = useMemo(
-    () =>
-      slots.find(
-        (slot) =>
-          slot.startsAt === selectedStart &&
-          slot.instructorId === selectedInstructorId &&
-          slot.vehicleId === selectedVehicleId
-      ),
-    [selectedInstructorId, selectedStart, selectedVehicleId, slots]
-  );
+  const selectedBookingTarget = useMemo(() => {
+    if (!selectedStart || !selectedInstructorId || !selectedVehicleId) return undefined;
+    const instructor = instructorsById[selectedInstructorId];
+    const vehicle = vehiclesById[selectedVehicleId];
+    const matchedSlot = slots.find(
+      (slot) =>
+        slot.startsAt === selectedStart &&
+        slot.instructorId === selectedInstructorId &&
+        slot.vehicleId === selectedVehicleId
+    );
+    if (matchedSlot) {
+      return {
+        startsAt: matchedSlot.startsAt,
+        instructorId: matchedSlot.instructorId,
+        instructorName: matchedSlot.instructorName,
+        vehicleId: matchedSlot.vehicleId,
+        vehicleRegistration: matchedSlot.vehicleRegistration,
+      };
+    }
+    if (!isOverrideMode || !instructor || !vehicle) return undefined;
+    return {
+      startsAt: selectedStart,
+      instructorId: instructor.id,
+      instructorName: instructor.name,
+      vehicleId: vehicle.id,
+      vehicleRegistration: vehicle.registration,
+    };
+  }, [
+    instructorsById,
+    isOverrideMode,
+    selectedInstructorId,
+    selectedStart,
+    selectedVehicleId,
+    slots,
+    vehiclesById,
+  ]);
   const selectedLearner = useMemo(
     () => learners.find((learner) => learner.id === learnerId),
     [learnerId, learners]
@@ -193,7 +286,7 @@ function BookingContent() {
       const sessionResult = await getAuthMe();
       if (!isMounted) return;
       if ("error" in sessionResult) {
-        setError(sessionResult.error.error.message);
+        setError({ title: "Session error", message: sessionResult.error.error.message });
         setIsLoading(false);
         return;
       }
@@ -217,7 +310,10 @@ function BookingContent() {
       }
       if (learnerResult) {
         if ("error" in learnerResult) {
-          setError(learnerResult.error.error.message);
+          setError({
+            title: "Unable to load learners",
+            message: learnerResult.error.error.message,
+          });
         } else {
           setLearners(learnerResult.data.items);
         }
@@ -262,7 +358,7 @@ function BookingContent() {
     ]);
 
     if ("error" in slotsResult) {
-      setError(slotsResult.error.error.message);
+      setError({ title: slotsResult.error.error.code, message: slotsResult.error.error.message });
       setSlots([]);
     } else {
       setSlots(slotsResult.data.items);
@@ -282,14 +378,36 @@ function BookingContent() {
     setSelectedStart(startsAt);
     setSelectedInstructorId("");
     setSelectedVehicleId("");
+    setError(null);
+    setOverlapBanner(null);
   }
 
   function handleSelectInstructor(instructorId: string) {
+    setSelectedInstructorId(instructorId);
+    setError(null);
+    setOverlapBanner(null);
+    if (isOverrideMode) {
+      const firstVehicle = Object.values(vehiclesById)
+        .filter((vehicle) => vehicleTypeFilter === "ALL" || vehicle.type === vehicleTypeFilter)
+        .sort((a, b) => a.registration.localeCompare(b.registration))[0];
+      setSelectedVehicleId(firstVehicle?.id ?? "");
+      return;
+    }
     const matching = slots
       .filter((slot) => slot.startsAt === selectedStart && slot.instructorId === instructorId)
       .sort((a, b) => a.vehicleRegistration.localeCompare(b.vehicleRegistration));
-    setSelectedInstructorId(instructorId);
     setSelectedVehicleId(matching[0]?.vehicleId ?? "");
+  }
+
+  function handleSelectVehicleTypeFilter(nextFilter: "ALL" | Vehicle["type"]) {
+    setVehicleTypeFilter(nextFilter);
+    setError(null);
+    setOverlapBanner(null);
+    if (!selectedInstructorId) return;
+    const firstVehicle = Object.values(vehiclesById)
+      .filter((vehicle) => nextFilter === "ALL" || vehicle.type === nextFilter)
+      .sort((a, b) => a.registration.localeCompare(b.registration))[0];
+    setSelectedVehicleId(firstVehicle?.id ?? "");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -301,12 +419,15 @@ function BookingContent() {
     const parsed = bookingSchema.safeParse({
       learnerId: activeLearnerId,
       date,
-      startsAt: selectedSlot?.startsAt,
-      instructorId: selectedSlot?.instructorId,
-      vehicleId: selectedSlot?.vehicleId,
+      startsAt: selectedBookingTarget?.startsAt,
+      instructorId: selectedBookingTarget?.instructorId,
+      vehicleId: selectedBookingTarget?.vehicleId,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Choose a learner and an available slot.");
+      setError({
+        title: "400 Validation failed",
+        message: parsed.error.issues[0]?.message ?? "Choose a learner and an available slot.",
+      });
       return;
     }
 
@@ -325,14 +446,17 @@ function BookingContent() {
       if (apiError.code === "LESSON_OVERLAP") {
         setOverlapBanner(
           renderOverlapErrorMessage(apiError, {
-            instructorName: selectedSlot?.instructorName,
-            vehicleRegistration: selectedSlot?.vehicleRegistration,
+            instructorName: selectedBookingTarget?.instructorName,
+            vehicleRegistration: selectedBookingTarget?.vehicleRegistration,
             learnerName: selectedLearner?.name ?? session?.name,
           })
         );
         return;
       }
-      setError(apiError.message);
+      setError({
+        title: apiError.code.replaceAll("_", " "),
+        message: apiError.message,
+      });
       return;
     }
 
@@ -349,12 +473,12 @@ function BookingContent() {
 
   async function handleConfirmCancel() {
     if (!cancelTarget) return;
-    setError(null);
+    setCancelError(null);
     setBusyLessonId(cancelTarget.id);
     const result = await cancelLesson(cancelTarget.id);
     setBusyLessonId(null);
     if ("error" in result) {
-      setError(result.error.error.message);
+      setCancelError(result.error.error.message);
       return;
     }
     const statusMsg =
@@ -371,6 +495,7 @@ function BookingContent() {
     if (!moveTarget) return;
     setMoveError(null);
     if (!moveStartsAt) {
+      setMoveErrorTitle("400 Validation failed");
       setMoveError("Choose a new lesson date and time.");
       return;
     }
@@ -380,8 +505,14 @@ function BookingContent() {
     });
     setBusyLessonId(null);
     if ("error" in result) {
+      const apiError = result.error.error;
+      setMoveErrorTitle(
+        apiError.code === "LESSON_OVERLAP"
+          ? "409 Lesson overlap"
+          : apiError.code.replaceAll("_", " ")
+      );
       setMoveError(
-        renderOverlapErrorMessage(result.error.error, {
+        renderOverlapErrorMessage(apiError, {
           instructorName: moveTarget.instructorName,
           vehicleRegistration: moveTarget.vehicleRegistration,
           learnerName: moveTarget.learnerName,
@@ -411,7 +542,9 @@ function BookingContent() {
         title="Booking"
       />
 
-      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {error ? (
+        <ErrorBanner message={error.message} onDismiss={() => setError(null)} title={error.title} />
+      ) : null}
       {overlapBanner ? (
         <ErrorBanner
           message={overlapBanner}
@@ -497,8 +630,8 @@ function BookingContent() {
               value={pickupAddress}
             />
             {isStaffOrOwner ? (
-              <div className="flex items-end pb-1">
-                <label className="flex min-h-11 items-center gap-2.5 text-sm text-slate-800">
+              <div className="flex flex-col justify-end gap-2 pb-1">
+                <label className="flex min-h-9 items-center gap-2.5 text-sm text-slate-800">
                   <input
                     checked={isTrial}
                     className="size-4 accent-primary"
@@ -506,6 +639,23 @@ function BookingContent() {
                     type="checkbox"
                   />
                   Book as trial lesson (prospect, no enrollment)
+                </label>
+                <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
+                  <input
+                    checked={allowAnySelection}
+                    className="size-4 accent-primary"
+                    onChange={(event) => {
+                      setAllowAnySelection(event.target.checked);
+                      setSelectedStart("");
+                      setSelectedInstructorId("");
+                      setSelectedVehicleId("");
+                      setError(null);
+                      setOverlapBanner(null);
+                    }}
+                    type="checkbox"
+                  />
+                  Allow choosing any time, instructor &amp; vehicle (Car / Scooter — test 409 &amp;
+                  422 guards)
                 </label>
               </div>
             ) : null}
@@ -590,12 +740,12 @@ function BookingContent() {
           {selectedStart && !selectedInstructorId ? (
             <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
               <span className="font-medium text-slate-800">3. Vehicle:</span> Pick an instructor
-              above to choose a free vehicle (Car or Scooter).
+              above to choose a vehicle (Car or Scooter).
             </div>
           ) : null}
 
-          {selectedInstructorId && vehicleOptions.length ? (
-            <div className="space-y-2">
+          {selectedInstructorId ? (
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-medium text-slate-800">3. Vehicle</span>
                 {selectedVehicleLabel ? (
@@ -604,26 +754,72 @@ function BookingContent() {
                   </span>
                 ) : null}
               </div>
-              <div className="max-w-xs">
-                <Select
-                  aria-label="Vehicle"
-                  label="Switch free vehicle"
-                  onChange={(event) => setSelectedVehicleId(event.target.value)}
-                  value={selectedVehicleId}
-                >
-                  {vehicleOptions.map((option) => (
-                    <option key={option.vehicleId} value={option.vehicleId}>
-                      {option.label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              {isOverrideMode ? (
+                <div className="flex flex-wrap gap-2">
+                  {(["ALL", "CAR", "SCOOTER"] as const).map((kind) => {
+                    const active = vehicleTypeFilter === kind;
+                    const label = kind === "ALL" ? "All vehicles" : VEHICLE_TYPE_LABEL[kind];
+                    return (
+                      <button
+                        aria-pressed={active}
+                        className={`min-h-9 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                          active
+                            ? "border-primary bg-primary text-white"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                        key={kind}
+                        onClick={() => handleSelectVehicleTypeFilter(kind)}
+                        type="button"
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              {vehicleOptions.length ? (
+                <div className="max-w-sm">
+                  <Select
+                    aria-label="Vehicle"
+                    label="Choose vehicle"
+                    onChange={(event) => {
+                      setSelectedVehicleId(event.target.value);
+                      setError(null);
+                      setOverlapBanner(null);
+                    }}
+                    value={selectedVehicleId}
+                  >
+                    {vehicleOptions.map((option) => (
+                      <option key={option.vehicleId} value={option.vehicleId}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-600">No free vehicles for this filter.</p>
+              )}
             </div>
+          ) : null}
+
+          {error ? (
+            <ErrorBanner
+              message={error.message}
+              onDismiss={() => setError(null)}
+              title={error.title}
+            />
+          ) : null}
+          {overlapBanner ? (
+            <ErrorBanner
+              message={overlapBanner}
+              onDismiss={() => setOverlapBanner(null)}
+              title="409 Lesson overlap — cannot double-book"
+            />
           ) : null}
 
           <div className="flex justify-end pt-2">
             <Button
-              disabled={!selectedSlot || (session?.role !== "LEARNER" && !learnerId)}
+              disabled={!selectedBookingTarget || (session?.role !== "LEARNER" && !learnerId)}
               isLoading={isBooking}
               type="submit"
             >
@@ -679,7 +875,10 @@ function BookingContent() {
                           Move
                         </Button>
                         <Button
-                          onClick={() => setCancelTarget(lesson)}
+                          onClick={() => {
+                            setCancelError(null);
+                            setCancelTarget(lesson);
+                          }}
                           size="small"
                           variant="danger"
                         >
@@ -698,9 +897,13 @@ function BookingContent() {
       </Card>
 
       <CancelLessonDialog
+        error={cancelError}
         isLoading={busyLessonId === cancelTarget?.id}
         lesson={cancelTarget}
-        onCancel={() => setCancelTarget(null)}
+        onCancel={() => {
+          setCancelError(null);
+          setCancelTarget(null);
+        }}
         onConfirm={handleConfirmCancel}
       />
 
@@ -714,7 +917,7 @@ function BookingContent() {
               <ErrorBanner
                 message={moveError}
                 onDismiss={() => setMoveError(null)}
-                title="Unable to move lesson"
+                title={moveErrorTitle}
               />
             ) : null}
             <Input

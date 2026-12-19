@@ -108,6 +108,7 @@ function formatRemainingDuration(hours: number): string {
 }
 
 type CancelLessonDialogProps = {
+  error?: string | null;
   isLoading: boolean;
   lesson: Lesson | null;
   onCancel: () => void;
@@ -115,6 +116,7 @@ type CancelLessonDialogProps = {
 };
 
 export function CancelLessonDialog({
+  error,
   isLoading,
   lesson,
   onCancel,
@@ -127,6 +129,7 @@ export function CancelLessonDialog({
   return (
     <Modal isOpen={Boolean(lesson)} onClose={onCancel} title="Cancel this lesson?">
       <div className="space-y-4">
+        {error ? <ErrorBanner message={error} title="Unable to cancel lesson" /> : null}
         <p className="text-sm text-slate-700 tabular-nums">
           {formatDateTimeIST(lesson.startsAt)} · {lesson.learnerName} · {lesson.vehicleRegistration}
         </p>
@@ -183,6 +186,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   const [error, setError] = useState<ReactNode | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
@@ -277,12 +281,12 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
 
   async function handleCancel() {
     if (!cancelTarget) return;
-    setError(null);
+    setCancelError(null);
     setBusyLessonId(cancelTarget.id);
     const result = await cancelLesson(cancelTarget.id);
     setBusyLessonId(null);
     if ("error" in result) {
-      setError(result.error.error.message);
+      setCancelError(result.error.error.message);
       return;
     }
     const statusText =
@@ -500,7 +504,14 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                       >
                         Move
                       </Button>
-                      <Button onClick={() => setCancelTarget(lesson)} size="small" variant="danger">
+                      <Button
+                        onClick={() => {
+                          setCancelError(null);
+                          setCancelTarget(lesson);
+                        }}
+                        size="small"
+                        variant="danger"
+                      >
                         Cancel
                       </Button>
                     </>
@@ -513,9 +524,13 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       )}
 
       <CancelLessonDialog
+        error={cancelError}
         isLoading={busyLessonId === cancelTarget?.id}
         lesson={cancelTarget}
-        onCancel={() => setCancelTarget(null)}
+        onCancel={() => {
+          setCancelError(null);
+          setCancelTarget(null);
+        }}
         onConfirm={handleCancel}
       />
 
