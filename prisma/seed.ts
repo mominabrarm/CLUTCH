@@ -222,7 +222,7 @@ function buildVehicles(): VehicleSeed[] {
   return [...cars, ...scooters];
 }
 
-async function seedCoreUsers(passwordHash: string): Promise<void> {
+async function seedOwnerOnly(passwordHash: string): Promise<void> {
   await prisma.user.upsert({
     where: { id: "user-owner" },
     update: { passwordHash, isActive: true, mustChangePassword: false },
@@ -237,6 +237,10 @@ async function seedCoreUsers(passwordHash: string): Promise<void> {
       mustChangePassword: false,
     },
   });
+}
+
+async function seedCoreUsers(passwordHash: string): Promise<void> {
+  await seedOwnerOnly(passwordHash);
 
   await prisma.user.upsert({
     where: { id: "user-staff" },
@@ -633,7 +637,7 @@ async function seedLearnersAndEnrollments(passwordHash: string): Promise<void> {
       id: "enr-aarav",
       learnerId: "learner-aarav",
       courseId: "course-car-learner",
-      lessonsRemaining: 8,
+      lessonsRemaining: 7,
       status: "ACTIVE" as const,
     },
     {
@@ -966,6 +970,23 @@ async function seedLessonsAndNotes(): Promise<void> {
       isExtra: true,
       chargeAmount: "450.00",
       pickupAddress: "Central Avenue, Kalyani Nagar",
+    },
+    {
+      id: "lesson-late-cancel-demo",
+      learnerId: "learner-aarav",
+      enrollmentId: "enr-aarav",
+      instructorId:
+        new Date(Date.now() + 2 * 60 * 60 * 1000 + IST_OFFSET_MS).getUTCHours() < 13
+          ? "inst-rajesh"
+          : "inst-amit",
+      vehicleId: "veh-car-08",
+      startsAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+      endsAt: new Date(Date.now() + (2 * 60 + 45) * 60 * 1000),
+      status: "SCHEDULED" as const,
+      isTrial: false,
+      isExtra: false,
+      chargeAmount: "0.00",
+      pickupAddress: "Paud Road, Kothrud",
     },
   ];
 
@@ -1505,6 +1526,19 @@ async function seedShareLink(): Promise<void> {
 async function main(): Promise<void> {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
+  if (process.env.SEED_MODE === "minimal") {
+    await seedOwnerOnly(passwordHash);
+    await seedCourses();
+    process.stdout.write(
+      [
+        "Seeded minimal mode (owner account + 4 courses).",
+        `  OWNER: 9820000001 / owner@firstgear.local (password: ${DEMO_PASSWORD})`,
+        "",
+      ].join("\n")
+    );
+    return;
+  }
+
   await seedCoreUsers(passwordHash);
   await seedCourses();
   await seedInstructors(passwordHash);
@@ -1520,6 +1554,9 @@ async function main(): Promise<void> {
 
   const summary = [
     `Seeded ${bulkCount} historical lessons across past 60 days.`,
+    "Demo lesson IDs:",
+    "  Meera 07:00-07:45 IST tomorrow: lesson-meera-demo-0700",
+    "  Late cancel (~2h from seed):    lesson-late-cancel-demo",
     "Demo credentials (password for all: Clutch@123):",
     "  OWNER:      9820000001 / owner@firstgear.local",
     "  STAFF:      9820000002 / staff@firstgear.local",
