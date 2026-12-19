@@ -39,6 +39,7 @@ import {
   formatDateIST,
   formatDateInputIST,
   formatDateTimeIST,
+  formatLessonProgressLabel,
   formatRupees,
   toIstIsoFromDateInput,
 } from "@/lib/format";
@@ -274,11 +275,7 @@ export default function LearnerDetailPage() {
     {
       key: "lesson",
       header: "Lesson",
-      render: (lesson) => (
-        <span className="tabular-nums">
-          Lesson {lesson.lessonNumber} of {lesson.lessonCount}
-        </span>
-      ),
+      render: (lesson) => <span className="tabular-nums">{formatLessonProgressLabel(lesson)}</span>,
     },
     { key: "status", header: "Status", render: (lesson) => <StatusBadge status={lesson.status} /> },
   ];
@@ -629,7 +626,7 @@ export default function LearnerDetailPage() {
                         {lesson.instructorName} · {lesson.vehicleRegistration}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
-                        Lesson {lesson.lessonNumber} of {lesson.lessonCount}
+                        {formatLessonProgressLabel(lesson)}
                       </p>
                     </div>
                     <StatusBadge status={lesson.status} />

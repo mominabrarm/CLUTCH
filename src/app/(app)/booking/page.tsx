@@ -42,6 +42,7 @@ import {
   formatDateInputIST,
   formatDateTimeIST,
   formatDateTimeInputIST,
+  formatLessonProgressLabel,
   formatTimeIST,
   getIstDayRange,
   toIstIsoFromDateTimeInput,
@@ -448,9 +449,9 @@ function BookingContent() {
                     {lesson.learnerName}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    {lesson.instructorName} · {lesson.vehicleRegistration} · Lesson{" "}
-                    {lesson.lessonNumber} of {lesson.lessonCount}
-                    {lesson.isTrial ? " · Trial" : ""}
+                    {lesson.instructorName} · {lesson.vehicleRegistration} ·{" "}
+                    {formatLessonProgressLabel(lesson)}
+                    {lesson.isTrial && lesson.lessonNumber !== null ? " · Trial" : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

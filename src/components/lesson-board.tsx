@@ -29,6 +29,7 @@ import {
   formatDateInputIST,
   formatDateTimeIST,
   formatDateTimeInputIST,
+  formatLessonProgressLabel,
   formatTimeIST,
   getIstDayRange,
   toIstIsoFromDateTimeInput,
@@ -434,8 +435,8 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                     {lesson.learnerName} · {lesson.instructorName} · {lesson.vehicleRegistration}
                   </p>
                   <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                    Lesson {lesson.lessonNumber} of {lesson.lessonCount}
-                    {lesson.isTrial ? " · Trial" : ""}
+                    {formatLessonProgressLabel(lesson)}
+                    {lesson.isTrial && lesson.lessonNumber !== null ? " · Trial" : ""}
                     {lesson.isExtra ? ` · Extra (₹${lesson.chargeAmount})` : ""}
                   </p>
                   {lesson.pickupAddress ? (

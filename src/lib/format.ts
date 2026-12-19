@@ -101,3 +101,14 @@ export function toIstIsoFromDateInput(dateStr: string): string {
 export function toIstIsoFromDateTimeInput(dateTimeStr: string): string {
   return new Date(`${dateTimeStr}:00+05:30`).toISOString();
 }
+
+export function formatLessonProgressLabel(lesson: {
+  lessonNumber: number | null;
+  lessonCount: number | null;
+  isTrial: boolean;
+}): string {
+  if (lesson.lessonNumber !== null && lesson.lessonCount !== null) {
+    return `Lesson ${lesson.lessonNumber} of ${lesson.lessonCount}`;
+  }
+  return lesson.isTrial ? "Trial lesson" : "Lesson";
+}

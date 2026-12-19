@@ -34,6 +34,7 @@ import {
   formatDateInputIST,
   formatDateTimeIST,
   formatDateTimeInputIST,
+  formatLessonProgressLabel,
   formatRupees,
   formatTimeIST,
   toIstIsoFromDateTimeInput,
@@ -300,8 +301,8 @@ export default function MyLessonsPage() {
                     {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    {lesson.instructorName} · {lesson.vehicleRegistration} · Lesson{" "}
-                    {lesson.lessonNumber} of {lesson.lessonCount}
+                    {lesson.instructorName} · {lesson.vehicleRegistration} ·{" "}
+                    {formatLessonProgressLabel(lesson)}
                   </p>
                   {lesson.pickupAddress ? (
                     <p className="mt-0.5 text-xs text-slate-600">Pickup: {lesson.pickupAddress}</p>
