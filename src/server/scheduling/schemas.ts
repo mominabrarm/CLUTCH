@@ -8,6 +8,12 @@ export const slotsQuerySchema = z.object({
   date: dateOnly,
 });
 
+export const availabilityQuerySchema = z.object({
+  learnerId: z.string().min(1).optional(),
+  startsAt: isoDateTime,
+  durationMinutes: z.coerce.number().optional(),
+});
+
 export const lessonsQuerySchema = z.object({
   from: z.union([isoDateTime, dateOnly]).optional(),
   to: z.union([isoDateTime, dateOnly]).optional(),
@@ -20,6 +26,7 @@ export const bookLessonSchema = z.object({
   instructorId: z.string().min(1),
   vehicleId: z.string().min(1),
   startsAt: isoDateTime,
+  durationMinutes: z.number().optional(),
   pickupAddress: z.string().trim().min(1).max(300).optional(),
   isTrial: z.boolean().optional(),
 });
@@ -27,18 +34,21 @@ export const bookLessonSchema = z.object({
 export const moveLessonSchema = z
   .object({
     startsAt: isoDateTime.optional(),
+    durationMinutes: z.number().optional(),
     instructorId: z.string().min(1).optional(),
     vehicleId: z.string().min(1).optional(),
   })
   .refine(
     (data) =>
       data.startsAt !== undefined ||
+      data.durationMinutes !== undefined ||
       data.instructorId !== undefined ||
       data.vehicleId !== undefined,
     { message: "At least one field must be provided to move a lesson" }
   );
 
 export type SlotsQueryInput = z.infer<typeof slotsQuerySchema>;
+export type AvailabilityQueryInput = z.infer<typeof availabilityQuerySchema>;
 export type LessonsQueryInput = z.infer<typeof lessonsQuerySchema>;
 export type BookLessonInput = z.infer<typeof bookLessonSchema>;
 export type MoveLessonInput = z.infer<typeof moveLessonSchema>;
