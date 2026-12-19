@@ -4,6 +4,7 @@ import { AppError } from "@/lib/errors";
 import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
+  isHttpsRequest,
   signSessionToken,
   verifySessionToken,
 } from "@/lib/auth/jwt";
@@ -15,23 +16,27 @@ type RequireSessionOptions = {
   allowPasswordChangePending?: boolean;
 };
 
-function buildCookieOptions(maxAge: number) {
+function buildCookieOptions(maxAge: number, secure: boolean) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure,
     path: "/",
     maxAge,
   };
 }
 
-export async function createSession(session: Session): Promise<void> {
+export async function createSession(session: Session, req: Request): Promise<void> {
   const token = await signSessionToken(session);
-  cookies().set(SESSION_COOKIE_NAME, token, buildCookieOptions(SESSION_TTL_SECONDS));
+  cookies().set(
+    SESSION_COOKIE_NAME,
+    token,
+    buildCookieOptions(SESSION_TTL_SECONDS, isHttpsRequest(req))
+  );
 }
 
-export async function clearSession(): Promise<void> {
-  cookies().set(SESSION_COOKIE_NAME, "", buildCookieOptions(0));
+export async function clearSession(req: Request): Promise<void> {
+  cookies().set(SESSION_COOKIE_NAME, "", buildCookieOptions(0, isHttpsRequest(req)));
 }
 
 async function getSession(): Promise<Session | null> {

@@ -6,6 +6,6 @@ import { loginUser } from "@/server/identity/service";
 export const POST = withErrors(async (req: Request) => {
   const input = loginSchema.parse(await req.json());
   const result = await loginUser(input);
-  await createSession(result.session);
+  await createSession(result.session, req);
   return ok({ user: result.user });
 });

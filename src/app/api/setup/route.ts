@@ -6,6 +6,6 @@ import { setupSchool } from "@/server/identity/service";
 export const POST = withErrors(async (req: Request) => {
   const input = setupSchoolSchema.parse(await req.json());
   const result = await setupSchool(input);
-  await createSession(result.session);
+  await createSession(result.session, req);
   return ok({ user: result.user, school: result.school }, 201);
 });

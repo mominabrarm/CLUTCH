@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/jwt";
+import { SESSION_COOKIE_NAME, isHttpsRequest, verifySessionToken } from "@/lib/auth/jwt";
 import type { Role } from "@/lib/auth/jwt";
 
 const ROLE_LANDING_PATH: Record<Role, string> = {
@@ -37,7 +37,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
       response.cookies.set(SESSION_COOKIE_NAME, "", {
         httpOnly: true,
         sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
+        secure: isHttpsRequest(req),
         path: "/",
         maxAge: 0,
       });
