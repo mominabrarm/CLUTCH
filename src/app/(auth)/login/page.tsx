@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 
-const PROFILES_STORAGE_KEY = "clutch_remembered_profiles";
+const PROFILES_STORAGE_KEY = "clutch_remembered_profiles_v2";
 const MAX_REMEMBERED_PROFILES = 6;
 
 const loginSchema = z.object({
@@ -28,6 +28,13 @@ const rememberedProfilesListSchema = z.array(rememberedProfileSchema);
 
 type RememberedProfile = z.infer<typeof rememberedProfileSchema>;
 
+const DEFAULT_DEMO_PROFILES: RememberedProfile[] = [
+  { identifier: "9820000001", name: "Rajiv Chitale", role: "OWNER" },
+  { identifier: "9820000002", name: "Sneha Pawar", role: "STAFF" },
+  { identifier: "9820000101", name: "Meera Deshmukh", role: "INSTRUCTOR" },
+  { identifier: "9820000201", name: "Aarav Mehta", role: "LEARNER" },
+];
+
 const ROLE_BADGE_VARIANT: Record<Role, BadgeVariant> = {
   OWNER: "primary",
   STAFF: "info",
@@ -39,11 +46,11 @@ function readRememberedProfiles(): RememberedProfile[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(PROFILES_STORAGE_KEY);
-    if (!raw) return [];
+    if (raw === null) return DEFAULT_DEMO_PROFILES;
     const parsed = rememberedProfilesListSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : [];
+    return parsed.success ? parsed.data : DEFAULT_DEMO_PROFILES;
   } catch {
-    return [];
+    return DEFAULT_DEMO_PROFILES;
   }
 }
 
@@ -238,6 +245,7 @@ export default function LoginPage() {
           <Input
             autoComplete="current-password"
             error={fieldErrors.password}
+            hint="Seeded demo accounts from README use password Clutch@123"
             id="login-password"
             label="Password"
             name="password"
