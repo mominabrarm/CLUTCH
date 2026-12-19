@@ -14,12 +14,13 @@ describe("lessons query timing", () => {
   it("queries one week of lessons on seeded data and reports elapsed milliseconds", async () => {
     const from = istDateAt(-21, 0, 0).toISOString();
     const to = istDateAt(-14, 0, 0).toISOString();
+    const url = `/api/lessons?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+
+    const warmup = await apiRequest(url, { cookie: ownerCookie });
+    expect(warmup.status).toBe(200);
 
     const startedAt = performance.now();
-    const response = await apiRequest(
-      `/api/lessons?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      { cookie: ownerCookie }
-    );
+    const response = await apiRequest(url, { cookie: ownerCookie });
     const elapsedMs = Math.round((performance.now() - startedAt) * 100) / 100;
 
     process.stdout.write(`Timing test: GET /api/lessons (1 week) took ${elapsedMs} ms\n`);
