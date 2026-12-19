@@ -14,6 +14,7 @@ import {
   type ApiError,
   type AuthSession,
   type Lesson,
+  type OverlapSuggestion,
 } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -50,10 +51,56 @@ const moveLessonSchema = z.object({
 
 const overlapDetailsSchema = z.object({
   resource: z.enum(["instructor", "vehicle", "learner"]),
-  clashingLessonId: z.string(),
+  clashingLessonId: z.string().nullable(),
   startsAt: z.string().datetime({ offset: true }),
   endsAt: z.string().datetime({ offset: true }),
 });
+
+const overlapSuggestionsSchema = z.array(
+  z.object({
+    startsAt: z.string().datetime({ offset: true }),
+    instructorId: z.string(),
+    instructorName: z.string(),
+    vehicleId: z.string(),
+    vehicleRegistration: z.string(),
+  })
+);
+
+export function parseOverlapSuggestions(apiError: ApiError["error"]): OverlapSuggestion[] {
+  const parsed = overlapSuggestionsSchema.safeParse(apiError.details?.suggestions);
+  return parsed.success ? parsed.data : [];
+}
+
+export function validateDurationInput(value: string): { minutes?: number; error?: string } {
+  const trimmed = value.trim();
+  if (!trimmed) return { error: "Enter a lesson duration." };
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+    return { error: "Duration must be a whole number of minutes." };
+  }
+  if (parsed < 20) return { error: "A lesson must be at least 20 minutes." };
+  if (parsed > 120) return { error: "A lesson can be at most 120 minutes." };
+  if (parsed % 5 !== 0) return { error: "Lesson duration must be in 5-minute steps." };
+  return { minutes: parsed };
+}
+
+export function formatEndClockHHMM(startTime: string, durationMinutes: number): string | null {
+  if (!/^\d{2}:\d{2}$/.test(startTime)) return null;
+  if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return null;
+  const [hourStr, minStr] = startTime.split(":");
+  const startTotal = Number(hourStr) * 60 + Number(minStr);
+  const endTotal = (startTotal + durationMinutes) % (24 * 60);
+  const endHour = String(Math.floor(endTotal / 60)).padStart(2, "0");
+  const endMin = String(endTotal % 60).padStart(2, "0");
+  return `${endHour}:${endMin}`;
+}
+
+export function getLessonDurationMinutes(lesson: Pick<Lesson, "startsAt" | "endsAt">): number {
+  return Math.max(
+    20,
+    Math.round((new Date(lesson.endsAt).getTime() - new Date(lesson.startsAt).getTime()) / 60_000)
+  );
+}
 
 const skillOptions = [
   "Clutch",
@@ -189,6 +236,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
+  const [moveDuration, setMoveDuration] = useState("45");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
   const [moveErrorTitle, setMoveErrorTitle] = useState("Unable to move lesson");
   const [noteTarget, setNoteTarget] = useState<Lesson | null>(null);
@@ -305,20 +353,30 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     setMoveError(null);
     const parsed = moveLessonSchema.safeParse({ startsAt: moveStartsAt });
     if (!parsed.success) {
+      setMoveErrorTitle("Check the new time");
       setMoveError(parsed.error.issues[0]?.message ?? "Choose a new time.");
+      return;
+    }
+    const durationCheck = validateDurationInput(moveDuration);
+    if (durationCheck.error || durationCheck.minutes === undefined) {
+      setMoveErrorTitle("Check the duration");
+      setMoveError(durationCheck.error ?? "Enter a valid duration.");
       return;
     }
 
     setBusyLessonId(moveTarget.id);
     const startsAt = toIstIsoFromDateTimeInput(parsed.data.startsAt);
-    const result = await moveLesson(moveTarget.id, { startsAt });
+    const result = await moveLesson(moveTarget.id, {
+      startsAt,
+      durationMinutes: durationCheck.minutes,
+    });
     setBusyLessonId(null);
     if ("error" in result) {
       const apiError = result.error.error;
       setMoveErrorTitle(
         apiError.code === "LESSON_OVERLAP"
-          ? "409 Lesson overlap"
-          : apiError.code.replaceAll("_", " ")
+          ? "This time is already booked"
+          : "Unable to move lesson"
       );
       setMoveError(
         renderOverlapErrorMessage(apiError, {
@@ -504,6 +562,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                         onClick={() => {
                           setMoveError(null);
                           setMoveStartsAt(formatDateTimeInputIST(lesson.startsAt));
+                          setMoveDuration(String(getLessonDurationMinutes(lesson)));
                           setMoveTarget(lesson);
                         }}
                         size="small"
@@ -543,7 +602,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
 
       <Modal isOpen={Boolean(moveTarget)} onClose={() => setMoveTarget(null)} title="Move lesson">
         {moveTarget ? (
-          <form className="space-y-4" onSubmit={handleMove}>
+          <form className="space-y-4" noValidate onSubmit={handleMove}>
             <p className="text-sm leading-6 text-slate-600">
               Lessons can be moved at least 3 hours before their current start time without using an
               extra credit.
@@ -562,6 +621,20 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
               required
               type="datetime-local"
               value={moveStartsAt}
+            />
+            <Input
+              hint={(() => {
+                const startPart = moveStartsAt.split("T")[1] ?? "";
+                const endLabel = formatEndClockHHMM(startPart, Number(moveDuration));
+                return endLabel ? `Ends at ${endLabel}` : "20 to 120 minutes, in 5-minute steps";
+              })()}
+              label="Duration (minutes)"
+              max={120}
+              min={20}
+              onChange={(event) => setMoveDuration(event.target.value)}
+              step={5}
+              type="number"
+              value={moveDuration}
             />
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <Button onClick={() => setMoveTarget(null)} variant="secondary">

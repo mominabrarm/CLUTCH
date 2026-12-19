@@ -5,35 +5,45 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { z } from "zod";
 import {
   bookLesson,
   cancelLesson,
   getAuthMe,
+  getAvailability,
   getInstructors,
   getLearner,
   getLearners,
   getLessons,
-  getSlots,
+  getSchoolSchedule,
   getVehicles,
   moveLesson,
   type AuthSession,
+  type AvailabilityResponse,
   type Instructor,
+  type LearnerDetail,
   type LearnerSummary,
   type Lesson,
-  type Slot,
+  type OverlapSuggestion,
+  type SchoolSchedule,
   type Vehicle,
 } from "@/lib/api-client";
-import { CancelLessonDialog, renderOverlapErrorMessage } from "@/components/lesson-board";
+import {
+  CancelLessonDialog,
+  formatEndClockHHMM,
+  getLessonDurationMinutes,
+  parseOverlapSuggestions,
+  renderOverlapErrorMessage,
+  validateDurationInput,
+} from "@/components/lesson-board";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -45,7 +55,6 @@ import { Toast } from "@/components/ui/toast";
 import {
   formatDateIST,
   formatDateInputIST,
-  formatDateTimeIST,
   formatDateTimeInputIST,
   formatLessonProgressLabel,
   formatTimeIST,
@@ -53,13 +62,14 @@ import {
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
 
-const bookingSchema = z.object({
-  learnerId: z.string().min(1, "Choose a learner."),
-  date: z.string().min(1, "Choose a date."),
-  startsAt: z.string().datetime({ offset: true }),
-  instructorId: z.string().min(1),
-  vehicleId: z.string().min(1),
-});
+const DEFAULT_SCHEDULE: SchoolSchedule = {
+  openTime: "06:00",
+  closeTime: "20:00",
+  slotStepMinutes: 15,
+  morningShiftEnd: "13:00",
+};
+
+const QUICK_DURATIONS = [30, 45, 60] as const;
 
 const GENDER_LABEL: Record<Instructor["gender"], string> = {
   FEMALE: "Female",
@@ -67,15 +77,50 @@ const GENDER_LABEL: Record<Instructor["gender"], string> = {
   OTHER: "Other",
 };
 
-const SHIFT_LABEL: Record<Instructor["shift"], string> = {
-  MORNING: "Morning (06:00 am–01:00 pm)",
-  EVENING: "Evening (01:00 pm–08:00 pm)",
-};
-
 const VEHICLE_TYPE_LABEL: Record<Vehicle["type"], string> = {
   CAR: "Car",
   SCOOTER: "Scooter",
 };
+
+function formatHhmmLabel(hhmm: string): string {
+  const match = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  if (!match) return hhmm;
+  const hour24 = Number(match[1]);
+  const minute = match[2];
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minute} ${period}`;
+}
+
+function getIstTimeHHMM(isoString: string): string {
+  const formatted = formatDateTimeInputIST(isoString);
+  return formatted.split("T")[1] ?? "";
+}
+
+function isFiveMinuteTime(hhmm: string): boolean {
+  const match = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  if (!match) return false;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && minute % 5 === 0;
+}
+
+function getDefaultDuration(
+  detail: LearnerDetail | null,
+  trialMode: boolean
+): number {
+  if (!detail) return 45;
+  const eligible = detail.enrollments.find(
+    (enrollment) =>
+      enrollment.status === "ACTIVE" ||
+      enrollment.status === "COURSE_DONE" ||
+      enrollment.status === "FAILED"
+  );
+  if (trialMode || detail.status === "PROSPECT" || !eligible) {
+    return detail.vehicleType === "SCOOTER" ? 30 : 45;
+  }
+  return eligible.lessonMinutes ?? (detail.vehicleType === "SCOOTER" ? 30 : 45);
+}
 
 function BookingContent() {
   const searchParams = useSearchParams();
@@ -83,14 +128,19 @@ function BookingContent() {
   const initialTrial = searchParams.get("trial") === "1";
 
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [schoolSchedule, setSchoolSchedule] = useState<SchoolSchedule>(DEFAULT_SCHEDULE);
   const [learners, setLearners] = useState<LearnerSummary[]>([]);
+  const [selectedLearnerDetail, setSelectedLearnerDetail] = useState<LearnerDetail | null>(null);
   const [instructorsById, setInstructorsById] = useState<Record<string, Instructor>>({});
   const [vehiclesById, setVehiclesById] = useState<Record<string, Vehicle>>({});
   const [learnerId, setLearnerId] = useState(initialLearnerId);
   const [date, setDate] = useState(formatDateInputIST(new Date()));
-  const [slots, setSlots] = useState<Slot[]>([]);
+  const [startTime, setStartTime] = useState("");
+  const [durationInput, setDurationInput] = useState("45");
+  const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
+  const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
   const [dayLessons, setDayLessons] = useState<Lesson[]>([]);
-  const [selectedStart, setSelectedStart] = useState("");
   const [selectedInstructorId, setSelectedInstructorId] = useState("");
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const [allowAnySelection, setAllowAnySelection] = useState(false);
@@ -101,109 +151,116 @@ function BookingContent() {
   const [isBooking, setIsBooking] = useState(false);
   const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
   const [error, setError] = useState<{ title?: string; message: string } | null>(null);
-  const [overlapBanner, setOverlapBanner] = useState<ReactNode | null>(null);
+  const [overlapBanner, setOverlapBanner] = useState<{
+    message: ReactNode;
+    suggestions: OverlapSuggestion[];
+  } | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
+  const [moveDuration, setMoveDuration] = useState("45");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
   const [moveErrorTitle, setMoveErrorTitle] = useState("Unable to move lesson");
 
-  const isOverrideMode =
-    allowAnySelection && (session?.role === "OWNER" || session?.role === "STAFF");
+  const learnerReqIdRef = useRef(0);
+  const availabilityReqIdRef = useRef(0);
+  const pendingSelectionRef = useRef<{ instructorId: string; vehicleId: string } | null>(null);
 
-  const timeOptions = useMemo(() => {
-    if (isOverrideMode && date) {
-      const dayMidnightMs = new Date(`${date}T00:00:00+05:30`).getTime();
-      const durationMinutes = vehicleTypeFilter === "SCOOTER" ? 30 : 45;
-      const allTimes: Array<{ startsAt: string; endsAt: string; labelIST: string }> = [];
-      for (let minute = 6 * 60; minute <= 19 * 60 + 45; minute += 15) {
-        const startsAtIso = new Date(dayMidnightMs + minute * 60_000).toISOString();
-        const endsAtIso = new Date(
-          dayMidnightMs + (minute + durationMinutes) * 60_000
-        ).toISOString();
-        allTimes.push({
-          startsAt: startsAtIso,
-          endsAt: endsAtIso,
-          labelIST: formatTimeIST(startsAtIso),
-        });
-      }
-      return allTimes;
-    }
+  const isStaffOrOwner = session?.role === "OWNER" || session?.role === "STAFF";
+  const isOverrideMode = allowAnySelection && isStaffOrOwner;
+  const activeLearnerId = session?.role === "LEARNER" ? (session.learnerId ?? "") : learnerId;
 
-    const seen = new Set<string>();
-    const grouped: Array<{ startsAt: string; endsAt: string; labelIST: string }> = [];
-    for (const slot of slots) {
-      if (seen.has(slot.startsAt)) continue;
-      seen.add(slot.startsAt);
-      grouped.push({
-        startsAt: slot.startsAt,
-        endsAt: slot.endsAt,
-        labelIST: formatTimeIST(slot.startsAt),
-      });
-    }
-    return grouped.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  }, [date, isOverrideMode, slots, vehicleTypeFilter]);
+  const shiftLabel = useMemo<Record<Instructor["shift"], string>>(
+    () => ({
+      MORNING: `Morning (${formatHhmmLabel(schoolSchedule.openTime)}–${formatHhmmLabel(schoolSchedule.morningShiftEnd)})`,
+      EVENING: `Evening (${formatHhmmLabel(schoolSchedule.morningShiftEnd)}–${formatHhmmLabel(schoolSchedule.closeTime)})`,
+    }),
+    [schoolSchedule]
+  );
 
-  const freeInstructorIdsAtStart = useMemo(() => {
-    const ids = new Set<string>();
-    for (const slot of slots) {
-      if (slot.startsAt === selectedStart) {
-        ids.add(slot.instructorId);
-      }
-    }
-    return ids;
-  }, [selectedStart, slots]);
+  const durationCheck = useMemo(() => validateDurationInput(durationInput), [durationInput]);
+  const startTimeError = useMemo(() => {
+    if (!startTime) return undefined;
+    if (!isFiveMinuteTime(startTime)) return "Start time must be in 5-minute steps.";
+    return undefined;
+  }, [startTime]);
+
+  const endTimeLabel = useMemo(() => {
+    if (!startTime || !/^\d{2}:\d{2}$/.test(startTime)) return null;
+    const parsed = Number(durationInput);
+    return formatEndClockHHMM(startTime, parsed);
+  }, [durationInput, startTime]);
+
+  const selectedLearnerSummary = useMemo(
+    () => learners.find((learner) => learner.id === activeLearnerId),
+    [activeLearnerId, learners]
+  );
+
+  const freeInstructorIds = useMemo(
+    () => new Set((availability?.instructors ?? []).map((instructor) => instructor.id)),
+    [availability]
+  );
+
+  const freeVehicleIds = useMemo(
+    () => new Set((availability?.vehicles ?? []).map((vehicle) => vehicle.id)),
+    [availability]
+  );
 
   const instructorOptions = useMemo(() => {
-    if (!selectedStart) return [];
+    if (!startTime || startTimeError || durationCheck.error) return [];
     if (isOverrideMode) {
       return Object.values(instructorsById)
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((instructor) => {
-          let availability = " · Busy / shift clash";
-          if (instructor.status === "ON_LEAVE") {
-            availability = " · On leave";
-          } else if (freeInstructorIdsAtStart.has(instructor.id)) {
-            availability = " · Free";
+          let availabilityText = "";
+          if (availability) {
+            if (instructor.status === "ON_LEAVE") {
+              availabilityText = " · On leave";
+            } else if (freeInstructorIds.has(instructor.id)) {
+              availabilityText = " · Free";
+            } else {
+              availabilityText = " · Busy or outside shift";
+            }
           }
           return {
             instructorId: instructor.id,
             instructorName: instructor.name,
-            detail: `${GENDER_LABEL[instructor.gender]} · ${SHIFT_LABEL[instructor.shift]}${availability}`,
+            detail: `${GENDER_LABEL[instructor.gender]} · ${shiftLabel[instructor.shift]}${availabilityText}`,
           };
         });
     }
 
-    const byId = new Map<
-      string,
-      { instructorId: string; instructorName: string; detail: string }
-    >();
-    for (const slot of slots) {
-      if (slot.startsAt !== selectedStart || byId.has(slot.instructorId)) continue;
-      const meta = instructorsById[slot.instructorId];
-      const metaParts = meta ? [GENDER_LABEL[meta.gender], SHIFT_LABEL[meta.shift]] : [];
-      byId.set(slot.instructorId, {
-        instructorId: slot.instructorId,
-        instructorName: slot.instructorName,
-        detail: metaParts.join(" · "),
-      });
-    }
-    return Array.from(byId.values()).sort((a, b) =>
-      a.instructorName.localeCompare(b.instructorName)
-    );
-  }, [freeInstructorIdsAtStart, instructorsById, isOverrideMode, selectedStart, slots]);
+    return (availability?.instructors ?? []).map((instructor) => ({
+      instructorId: instructor.id,
+      instructorName: instructor.name,
+      detail: `${GENDER_LABEL[instructor.gender]} · ${shiftLabel[instructor.shift]}`,
+    }));
+  }, [
+    availability,
+    durationCheck.error,
+    freeInstructorIds,
+    instructorsById,
+    isOverrideMode,
+    shiftLabel,
+    startTime,
+    startTimeError,
+  ]);
 
   const vehicleOptions = useMemo(() => {
-    if (!selectedStart || !selectedInstructorId) return [];
+    if (!startTime || startTimeError || durationCheck.error) return [];
     if (isOverrideMode) {
       return Object.values(vehiclesById)
         .filter((vehicle) => vehicleTypeFilter === "ALL" || vehicle.type === vehicleTypeFilter)
         .sort((a, b) => a.registration.localeCompare(b.registration))
         .map((vehicle) => {
           const statusNote =
-            vehicle.status === "AVAILABLE" ? "" : ` (${vehicle.status.replaceAll("_", " ")})`;
+            vehicle.status === "AVAILABLE"
+              ? availability && !freeVehicleIds.has(vehicle.id)
+                ? " (busy)"
+                : ""
+              : ` (${vehicle.status.replaceAll("_", " ").toLowerCase()})`;
           return {
             vehicleId: vehicle.id,
             label: `${VEHICLE_TYPE_LABEL[vehicle.type]} · ${vehicle.registration}${statusNote}`,
@@ -211,72 +268,52 @@ function BookingContent() {
         });
     }
 
-    return slots
-      .filter(
-        (slot) => slot.startsAt === selectedStart && slot.instructorId === selectedInstructorId
-      )
-      .sort((a, b) => a.vehicleRegistration.localeCompare(b.vehicleRegistration))
-      .map((slot) => {
-        const vehicle = vehiclesById[slot.vehicleId];
-        const typeLabel = vehicle ? VEHICLE_TYPE_LABEL[vehicle.type] : "Vehicle";
-        return {
-          vehicleId: slot.vehicleId,
-          label: `${typeLabel} · ${slot.vehicleRegistration}`,
-        };
-      });
-  }, [isOverrideMode, selectedInstructorId, selectedStart, slots, vehicleTypeFilter, vehiclesById]);
+    return (availability?.vehicles ?? []).map((vehicle) => ({
+      vehicleId: vehicle.id,
+      label: `${VEHICLE_TYPE_LABEL[vehicle.type]} · ${vehicle.registration}`,
+    }));
+  }, [
+    availability,
+    durationCheck.error,
+    freeVehicleIds,
+    isOverrideMode,
+    startTime,
+    startTimeError,
+    vehicleTypeFilter,
+    vehiclesById,
+  ]);
 
   const selectedVehicleLabel = useMemo(
     () => vehicleOptions.find((option) => option.vehicleId === selectedVehicleId)?.label ?? "",
     [selectedVehicleId, vehicleOptions]
   );
 
-  const selectedBookingTarget = useMemo(() => {
-    if (!selectedStart || !selectedInstructorId || !selectedVehicleId) return undefined;
-    const instructor = instructorsById[selectedInstructorId];
-    const vehicle = vehiclesById[selectedVehicleId];
-    const matchedSlot = slots.find(
-      (slot) =>
-        slot.startsAt === selectedStart &&
-        slot.instructorId === selectedInstructorId &&
-        slot.vehicleId === selectedVehicleId
+  const canBookWindow = useMemo(() => {
+    if (!activeLearnerId || !date || !startTime || startTimeError) return false;
+    if (durationCheck.error || durationCheck.minutes === undefined) return false;
+    if (!selectedInstructorId || !selectedVehicleId) return false;
+    if (isOverrideMode) return true;
+    return (
+      !isCheckingAvailability &&
+      Boolean(availability) &&
+      !availability?.reason &&
+      freeInstructorIds.has(selectedInstructorId) &&
+      freeVehicleIds.has(selectedVehicleId)
     );
-    if (matchedSlot) {
-      return {
-        startsAt: matchedSlot.startsAt,
-        instructorId: matchedSlot.instructorId,
-        instructorName: matchedSlot.instructorName,
-        vehicleId: matchedSlot.vehicleId,
-        vehicleRegistration: matchedSlot.vehicleRegistration,
-      };
-    }
-    if (!isOverrideMode || !instructor || !vehicle) return undefined;
-    return {
-      startsAt: selectedStart,
-      instructorId: instructor.id,
-      instructorName: instructor.name,
-      vehicleId: vehicle.id,
-      vehicleRegistration: vehicle.registration,
-    };
   }, [
-    instructorsById,
+    activeLearnerId,
+    availability,
+    date,
+    durationCheck,
+    freeInstructorIds,
+    freeVehicleIds,
+    isCheckingAvailability,
     isOverrideMode,
     selectedInstructorId,
-    selectedStart,
     selectedVehicleId,
-    slots,
-    vehiclesById,
+    startTime,
+    startTimeError,
   ]);
-  const selectedLearner = useMemo(
-    () => learners.find((learner) => learner.id === learnerId),
-    [learnerId, learners]
-  );
-
-  useEffect(() => {
-    if (selectedLearner?.status === "PROSPECT") {
-      setIsTrial(true);
-    }
-  }, [selectedLearner]);
 
   useEffect(() => {
     let isMounted = true;
@@ -287,15 +324,16 @@ function BookingContent() {
       const sessionResult = await getAuthMe();
       if (!isMounted) return;
       if ("error" in sessionResult) {
-        setError({ title: "Session error", message: sessionResult.error.error.message });
+        setError({ title: "Session issue", message: sessionResult.error.error.message });
         setIsLoading(false);
         return;
       }
 
       setSession(sessionResult.data);
       const selfLearnerId = sessionResult.data.learnerId;
-      const [instructorsResult, vehiclesResult, learnersResult, selfLearnerResult] =
+      const [scheduleResult, instructorsResult, vehiclesResult, learnersResult, selfLearnerResult] =
         await Promise.all([
+          getSchoolSchedule(),
           getInstructors(),
           getVehicles(),
           sessionResult.data.role !== "LEARNER" ? getLearners() : Promise.resolve(null),
@@ -304,6 +342,10 @@ function BookingContent() {
             : Promise.resolve(null),
         ]);
       if (!isMounted) return;
+
+      if ("data" in scheduleResult) {
+        setSchoolSchedule(scheduleResult.data);
+      }
       if ("data" in instructorsResult) {
         setInstructorsById(
           Object.fromEntries(instructorsResult.data.items.map((item) => [item.id, item]))
@@ -327,6 +369,8 @@ function BookingContent() {
         setLearnerId(selfLearnerId ?? "");
         if (selfLearnerResult && "data" in selfLearnerResult) {
           setLearners([selfLearnerResult.data]);
+          setSelectedLearnerDetail(selfLearnerResult.data);
+          setDurationInput(String(getDefaultDuration(selfLearnerResult.data, false)));
         }
       }
       setIsLoading(false);
@@ -338,85 +382,169 @@ function BookingContent() {
     };
   }, []);
 
-  const loadSlotsAndLessons = useCallback(async () => {
-    if (!session || !date) return;
-    const currentLearnerId = session.role === "LEARNER" ? session.learnerId : learnerId;
-    const dayRange = getIstDayRange(date);
-
-    setSelectedStart("");
-    setSelectedInstructorId("");
-    setSelectedVehicleId("");
-
-    if (!currentLearnerId) {
-      setSlots([]);
-      setError(null);
-      const lessonsResult = await getLessons({ from: dayRange.from, to: dayRange.to });
-      if ("data" in lessonsResult) {
-        setDayLessons(lessonsResult.data.items);
-      }
+  useEffect(() => {
+    if (!session || session.role === "LEARNER") return;
+    if (!learnerId) {
+      setSelectedLearnerDetail(null);
       return;
     }
 
-    const [slotsResult, lessonsResult] = await Promise.all([
-      getSlots({ learnerId: currentLearnerId, date }),
-      getLessons({
-        from: dayRange.from,
-        to: dayRange.to,
-        learnerId: currentLearnerId,
-      }),
-    ]);
-
-    if ("error" in slotsResult) {
-      setError({ title: slotsResult.error.error.code, message: slotsResult.error.error.message });
-      setSlots([]);
-    } else {
-      setSlots(slotsResult.data.items);
-      setError(null);
+    const requestId = ++learnerReqIdRef.current;
+    async function loadSelectedLearner() {
+      const result = await getLearner(learnerId);
+      if (requestId !== learnerReqIdRef.current) return;
+      if ("data" in result) {
+        const trialDefault = result.data.status === "PROSPECT" ? true : isTrial;
+        if (result.data.status === "PROSPECT") {
+          setIsTrial(true);
+        }
+        setSelectedLearnerDetail(result.data);
+        setDurationInput(String(getDefaultDuration(result.data, trialDefault)));
+      }
     }
 
+    loadSelectedLearner();
+    // Prefill duration when switching learners; toggling trial updates it explicitly below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [learnerId, session]);
+
+  const loadDayLessons = useCallback(async () => {
+    if (!session || !date) return;
+    const dayRange = getIstDayRange(date);
+    const lessonsResult = await getLessons({
+      from: dayRange.from,
+      to: dayRange.to,
+      learnerId: activeLearnerId || undefined,
+    });
     if ("data" in lessonsResult) {
       setDayLessons(lessonsResult.data.items);
     }
-  }, [date, learnerId, session]);
+  }, [activeLearnerId, date, session]);
 
   useEffect(() => {
-    loadSlotsAndLessons();
-  }, [loadSlotsAndLessons]);
+    loadDayLessons();
+  }, [loadDayLessons]);
 
-  function handleSelectTime(startsAt: string) {
-    setSelectedStart(startsAt);
-    setSelectedInstructorId("");
-    setSelectedVehicleId("");
-    setError(null);
-    setOverlapBanner(null);
-  }
-
-  function handleSelectInstructor(instructorId: string) {
-    setSelectedInstructorId(instructorId);
-    setError(null);
-    setOverlapBanner(null);
-    if (isOverrideMode) {
-      const firstVehicle = Object.values(vehiclesById)
-        .filter((vehicle) => vehicleTypeFilter === "ALL" || vehicle.type === vehicleTypeFilter)
-        .sort((a, b) => a.registration.localeCompare(b.registration))[0];
-      setSelectedVehicleId(firstVehicle?.id ?? "");
+  const fetchAvailability = useCallback(async () => {
+    if (
+      !session ||
+      !activeLearnerId ||
+      !date ||
+      !startTime ||
+      startTimeError ||
+      durationCheck.error ||
+      durationCheck.minutes === undefined
+    ) {
+      availabilityReqIdRef.current += 1;
+      setAvailability(null);
+      setAvailabilityError(null);
+      setIsCheckingAvailability(false);
       return;
     }
-    const matching = slots
-      .filter((slot) => slot.startsAt === selectedStart && slot.instructorId === instructorId)
-      .sort((a, b) => a.vehicleRegistration.localeCompare(b.vehicleRegistration));
-    setSelectedVehicleId(matching[0]?.vehicleId ?? "");
+
+    const requestId = ++availabilityReqIdRef.current;
+    setIsCheckingAvailability(true);
+    setAvailabilityError(null);
+
+    const startsAtIso = toIstIsoFromDateTimeInput(`${date}T${startTime}`);
+    const result = await getAvailability({
+      learnerId: activeLearnerId,
+      startsAt: startsAtIso,
+      durationMinutes: durationCheck.minutes,
+    });
+    if (requestId !== availabilityReqIdRef.current) return;
+
+    setIsCheckingAvailability(false);
+    if ("error" in result) {
+      setAvailability(null);
+      setAvailabilityError(result.error.error.message);
+      return;
+    }
+
+    const data = result.data;
+    setAvailability(data);
+
+    const pending = pendingSelectionRef.current;
+    pendingSelectionRef.current = null;
+
+    if (isOverrideMode) {
+      const matchingVehicles = Object.values(vehiclesById)
+        .filter((vehicle) => vehicleTypeFilter === "ALL" || vehicle.type === vehicleTypeFilter)
+        .sort((a, b) => a.registration.localeCompare(b.registration));
+      const freeSet = new Set(data.vehicles.map((vehicle) => vehicle.id));
+      setSelectedInstructorId((current) => {
+        if (pending && instructorsById[pending.instructorId]) return pending.instructorId;
+        if (current && instructorsById[current]) return current;
+        return data.instructors[0]?.id ?? "";
+      });
+      setSelectedVehicleId((current) => {
+        if (pending && matchingVehicles.some((vehicle) => vehicle.id === pending.vehicleId)) {
+          return pending.vehicleId;
+        }
+        if (current && matchingVehicles.some((vehicle) => vehicle.id === current)) return current;
+        const firstFree = matchingVehicles.find((vehicle) => freeSet.has(vehicle.id));
+        return firstFree?.id ?? matchingVehicles[0]?.id ?? "";
+      });
+      return;
+    }
+
+    setSelectedInstructorId((current) => {
+      if (pending && data.instructors.some((item) => item.id === pending.instructorId)) {
+        return pending.instructorId;
+      }
+      if (current && data.instructors.some((item) => item.id === current)) return current;
+      return "";
+    });
+
+    setSelectedVehicleId((current) => {
+      if (pending && data.vehicles.some((item) => item.id === pending.vehicleId)) {
+        return pending.vehicleId;
+      }
+      if (current && data.vehicles.some((item) => item.id === current)) return current;
+      return data.vehicles[0]?.id ?? "";
+    });
+  }, [
+    activeLearnerId,
+    date,
+    durationCheck.error,
+    durationCheck.minutes,
+    instructorsById,
+    isOverrideMode,
+    session,
+    startTime,
+    startTimeError,
+    vehicleTypeFilter,
+    vehiclesById,
+  ]);
+
+  useEffect(() => {
+    fetchAvailability();
+  }, [fetchAvailability]);
+
+  function handleApplySuggestion(suggestion: OverlapSuggestion) {
+    pendingSelectionRef.current = {
+      instructorId: suggestion.instructorId,
+      vehicleId: suggestion.vehicleId,
+    };
+    setStartTime(getIstTimeHHMM(suggestion.startsAt));
+    setSelectedInstructorId(suggestion.instructorId);
+    setSelectedVehicleId(suggestion.vehicleId);
+    setError(null);
+    setOverlapBanner(null);
   }
 
   function handleSelectVehicleTypeFilter(nextFilter: "ALL" | Vehicle["type"]) {
     setVehicleTypeFilter(nextFilter);
     setError(null);
     setOverlapBanner(null);
-    if (!selectedInstructorId) return;
-    const firstVehicle = Object.values(vehiclesById)
+    const matching = Object.values(vehiclesById)
       .filter((vehicle) => nextFilter === "ALL" || vehicle.type === nextFilter)
-      .sort((a, b) => a.registration.localeCompare(b.registration))[0];
-    setSelectedVehicleId(firstVehicle?.id ?? "");
+      .sort((a, b) => a.registration.localeCompare(b.registration));
+    setSelectedVehicleId((current) =>
+      current && matching.some((vehicle) => vehicle.id === current)
+        ? current
+        : (matching[0]?.id ?? "")
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -424,46 +552,74 @@ function BookingContent() {
     setError(null);
     setOverlapBanner(null);
     setSuccessMessage(null);
-    const activeLearnerId = session?.role === "LEARNER" ? session.learnerId : learnerId;
-    const parsed = bookingSchema.safeParse({
-      learnerId: activeLearnerId,
-      date,
-      startsAt: selectedBookingTarget?.startsAt,
-      instructorId: selectedBookingTarget?.instructorId,
-      vehicleId: selectedBookingTarget?.vehicleId,
-    });
-    if (!parsed.success) {
+
+    if (!activeLearnerId) {
+      setError({ title: "Check your booking details", message: "Choose a learner." });
+      return;
+    }
+    if (!date) {
+      setError({ title: "Check your booking details", message: "Choose a date." });
+      return;
+    }
+    if (!startTime) {
+      setError({ title: "Check your booking details", message: "Choose a start time." });
+      return;
+    }
+    if (startTimeError) {
+      setError({ title: "Check your booking details", message: startTimeError });
+      return;
+    }
+    if (durationCheck.error || durationCheck.minutes === undefined) {
       setError({
-        title: "400 Validation failed",
-        message: parsed.error.issues[0]?.message ?? "Choose a learner and an available slot.",
+        title: "Check your booking details",
+        message: durationCheck.error ?? "Enter a valid duration.",
       });
       return;
     }
+    if (!selectedInstructorId) {
+      setError({ title: "Check your booking details", message: "Choose an instructor." });
+      return;
+    }
+    if (!selectedVehicleId) {
+      setError({ title: "Check your booking details", message: "Choose a vehicle." });
+      return;
+    }
+
+    const startsAtIso = toIstIsoFromDateTimeInput(`${date}T${startTime}`);
+    const instructorName =
+      instructorsById[selectedInstructorId]?.name ??
+      availability?.instructors.find((item) => item.id === selectedInstructorId)?.name;
+    const vehicleRegistration =
+      vehiclesById[selectedVehicleId]?.registration ??
+      availability?.vehicles.find((item) => item.id === selectedVehicleId)?.registration;
 
     setIsBooking(true);
     const result = await bookLesson({
-      learnerId: parsed.data.learnerId,
-      instructorId: parsed.data.instructorId,
-      vehicleId: parsed.data.vehicleId,
-      startsAt: parsed.data.startsAt,
+      learnerId: activeLearnerId,
+      instructorId: selectedInstructorId,
+      vehicleId: selectedVehicleId,
+      startsAt: startsAtIso,
+      durationMinutes: durationCheck.minutes,
       pickupAddress: pickupAddress.trim() || undefined,
       isTrial: session?.role === "LEARNER" ? false : isTrial,
     });
     setIsBooking(false);
+
     if ("error" in result) {
       const apiError = result.error.error;
       if (apiError.code === "LESSON_OVERLAP") {
-        setOverlapBanner(
-          renderOverlapErrorMessage(apiError, {
-            instructorName: selectedBookingTarget?.instructorName,
-            vehicleRegistration: selectedBookingTarget?.vehicleRegistration,
-            learnerName: selectedLearner?.name ?? session?.name,
-          })
-        );
+        setOverlapBanner({
+          message: renderOverlapErrorMessage(apiError, {
+            instructorName,
+            vehicleRegistration,
+            learnerName: selectedLearnerDetail?.name ?? selectedLearnerSummary?.name ?? session?.name,
+          }),
+          suggestions: parseOverlapSuggestions(apiError),
+        });
         return;
       }
       setError({
-        title: apiError.code.replaceAll("_", " "),
+        title: "Unable to book lesson",
         message: apiError.message,
       });
       return;
@@ -474,10 +630,11 @@ function BookingContent() {
         ? `Extra lesson booked (charge ${result.data.chargeAmount}).`
         : "Lesson booked."
     );
-    setSelectedStart("");
+    setStartTime("");
     setSelectedInstructorId("");
     setSelectedVehicleId("");
-    await loadSlotsAndLessons();
+    setAvailability(null);
+    await loadDayLessons();
   }
 
   async function handleConfirmCancel() {
@@ -496,7 +653,7 @@ function BookingContent() {
         : "Late cancellation — credit used and slot freed.";
     setCancelTarget(null);
     setSuccessMessage(statusMsg);
-    await loadSlotsAndLessons();
+    await Promise.all([loadDayLessons(), fetchAvailability()]);
   }
 
   async function handleMoveSubmit(event: FormEvent<HTMLFormElement>) {
@@ -504,21 +661,29 @@ function BookingContent() {
     if (!moveTarget) return;
     setMoveError(null);
     if (!moveStartsAt) {
-      setMoveErrorTitle("400 Validation failed");
+      setMoveErrorTitle("Check the new time");
       setMoveError("Choose a new lesson date and time.");
       return;
     }
+    const moveDurationCheck = validateDurationInput(moveDuration);
+    if (moveDurationCheck.error || moveDurationCheck.minutes === undefined) {
+      setMoveErrorTitle("Check the duration");
+      setMoveError(moveDurationCheck.error ?? "Enter a valid duration.");
+      return;
+    }
+
     setBusyLessonId(moveTarget.id);
     const result = await moveLesson(moveTarget.id, {
       startsAt: toIstIsoFromDateTimeInput(moveStartsAt),
+      durationMinutes: moveDurationCheck.minutes,
     });
     setBusyLessonId(null);
     if ("error" in result) {
       const apiError = result.error.error;
       setMoveErrorTitle(
         apiError.code === "LESSON_OVERLAP"
-          ? "409 Lesson overlap"
-          : apiError.code.replaceAll("_", " ")
+          ? "This time is already booked"
+          : "Unable to move lesson"
       );
       setMoveError(
         renderOverlapErrorMessage(apiError, {
@@ -531,36 +696,35 @@ function BookingContent() {
     }
     setMoveTarget(null);
     setSuccessMessage("Lesson moved.");
-    await loadSlotsAndLessons();
+    await Promise.all([loadDayLessons(), fetchAvailability()]);
   }
 
   if (isLoading) {
     return (
       <div className="flex min-h-64 items-center justify-center">
-        <Spinner label="Loading available slots" />
+        <Spinner label="Loading booking screen" />
       </div>
     );
   }
 
-  const isStaffOrOwner = session?.role === "OWNER" || session?.role === "STAFF";
+  const parsedDate = date ? new Date(`${date}T00:00:00+05:30`) : new Date();
+  const formattedSelectedDate = formatDateIST(parsedDate);
+  const showAvailabilityNotice =
+    Boolean(availability?.reason) && !isOverrideMode && !isCheckingAvailability;
+  const readyToQueryAvailability =
+    Boolean(activeLearnerId) &&
+    Boolean(date) &&
+    Boolean(startTime) &&
+    !startTimeError &&
+    !durationCheck.error;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
-        description="Select a learner, date (IST), and open slot; move or cancel scheduled lessons."
+        description="Choose a learner, date, start time, and lesson length. Move or cancel scheduled lessons below."
         title="Booking"
       />
 
-      {error ? (
-        <ErrorBanner message={error.message} onDismiss={() => setError(null)} title={error.title} />
-      ) : null}
-      {overlapBanner ? (
-        <ErrorBanner
-          message={overlapBanner}
-          onDismiss={() => setOverlapBanner(null)}
-          title="409 Lesson overlap — cannot double-book"
-        />
-      ) : null}
       {successMessage ? (
         <Toast
           message={successMessage}
@@ -570,16 +734,18 @@ function BookingContent() {
       ) : null}
 
       <Card>
-        <form className="space-y-5" onSubmit={handleSubmit}>
+        <form className="space-y-5" noValidate onSubmit={handleSubmit}>
           <div className="grid gap-4 sm:grid-cols-2">
             {session?.role !== "LEARNER" ? (
               <Select
                 label="Learner"
                 onChange={(event) => {
                   setLearnerId(event.target.value);
-                  setSelectedStart("");
                   setSelectedInstructorId("");
                   setSelectedVehicleId("");
+                  setAvailability(null);
+                  setError(null);
+                  setOverlapBanner(null);
                 }}
                 placeholder="Choose a learner"
                 value={learnerId}
@@ -602,34 +768,104 @@ function BookingContent() {
               min={formatDateInputIST(new Date())}
               onChange={(event) => {
                 setDate(event.target.value);
-                setSelectedStart("");
                 setSelectedInstructorId("");
                 setSelectedVehicleId("");
+                setError(null);
+                setOverlapBanner(null);
               }}
               type="date"
               value={date}
             />
           </div>
 
-          {selectedLearner ? (
+          {selectedLearnerSummary ? (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-              <StatusBadge status={selectedLearner.status} />
-              {selectedLearner.activeEnrollment ? (
+              <StatusBadge status={selectedLearnerSummary.status} />
+              {selectedLearnerSummary.activeEnrollment ? (
                 <span className="tabular-nums">
-                  {selectedLearner.activeEnrollment.courseName} · Lesson{" "}
+                  {selectedLearnerSummary.activeEnrollment.courseName} · Lesson{" "}
                   {Math.max(
                     0,
-                    selectedLearner.activeEnrollment.lessonCount -
-                      selectedLearner.activeEnrollment.lessonsRemaining
+                    selectedLearnerSummary.activeEnrollment.lessonCount -
+                      selectedLearnerSummary.activeEnrollment.lessonsRemaining
                   )}{" "}
-                  of {selectedLearner.activeEnrollment.lessonCount} (
-                  {selectedLearner.activeEnrollment.lessonsRemaining} left)
+                  of {selectedLearnerSummary.activeEnrollment.lessonCount} (
+                  {selectedLearnerSummary.activeEnrollment.lessonsRemaining} left)
                 </span>
               ) : (
                 <span>No active course — trial lesson applies</span>
               )}
+              {selectedLearnerDetail?.prefersWomanInstructor ? (
+                <Badge variant="neutral">Prefers woman instructor</Badge>
+              ) : null}
             </div>
           ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              error={startTimeError}
+              hint={`Open ${formatHhmmLabel(schoolSchedule.openTime)} – ${formatHhmmLabel(schoolSchedule.closeTime)} IST, in 5-minute steps`}
+              label="Start time (IST)"
+              max={schoolSchedule.closeTime}
+              min={schoolSchedule.openTime}
+              onChange={(event) => {
+                setStartTime(event.target.value);
+                setError(null);
+                setOverlapBanner(null);
+              }}
+              step={300}
+              type="time"
+              value={startTime}
+            />
+
+            <div className="space-y-2">
+              <Input
+                error={durationCheck.error}
+                label="Duration (minutes)"
+                max={120}
+                min={20}
+                onChange={(event) => {
+                  setDurationInput(event.target.value);
+                  setError(null);
+                  setOverlapBanner(null);
+                }}
+                step={5}
+                type="number"
+                value={durationInput}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick durations">
+                  {QUICK_DURATIONS.map((minutes) => {
+                    const active = durationInput === String(minutes);
+                    return (
+                      <button
+                        aria-pressed={active}
+                        className={`min-h-8 rounded-md border px-2.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                          active
+                            ? "border-primary bg-primary text-white"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                        key={minutes}
+                        onClick={() => {
+                          setDurationInput(String(minutes));
+                          setError(null);
+                          setOverlapBanner(null);
+                        }}
+                        type="button"
+                      >
+                        {minutes} min
+                      </button>
+                    );
+                  })}
+                </div>
+                {endTimeLabel && !durationCheck.error ? (
+                  <p className="text-xs font-medium text-slate-700 tabular-nums">
+                    Ends at {endTimeLabel}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
@@ -644,7 +880,13 @@ function BookingContent() {
                   <input
                     checked={isTrial}
                     className="size-4 accent-primary"
-                    onChange={(event) => setIsTrial(event.target.checked)}
+                    onChange={(event) => {
+                      const nextTrial = event.target.checked;
+                      setIsTrial(nextTrial);
+                      setDurationInput(
+                        String(getDefaultDuration(selectedLearnerDetail, nextTrial))
+                      );
+                    }}
                     type="checkbox"
                   />
                   Book as trial lesson (prospect, no enrollment)
@@ -655,190 +897,197 @@ function BookingContent() {
                     className="size-4 accent-primary"
                     onChange={(event) => {
                       setAllowAnySelection(event.target.checked);
-                      setSelectedStart("");
-                      setSelectedInstructorId("");
-                      setSelectedVehicleId("");
                       setError(null);
                       setOverlapBanner(null);
                     }}
                     type="checkbox"
                   />
-                  Allow choosing any time, instructor &amp; vehicle (Car / Scooter — test 409 &amp;
-                  422 guards)
+                  Override availability (choose any time, instructor, or vehicle)
                 </label>
               </div>
             ) : null}
           </div>
 
-          {timeOptions.length ? (
-            <div className="max-w-sm">
-              <Select
-                label={`1. Time on ${formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00 am–08:00 pm IST)`}
-                onChange={(event) => handleSelectTime(event.target.value)}
-                placeholder="Choose a start time"
-                value={selectedStart}
-              >
-                {timeOptions.map((option) => (
-                  <option key={option.startsAt} value={option.startsAt}>
-                    {option.labelIST} – {formatTimeIST(option.endsAt)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          ) : (
-            <div>
-              <p className="text-sm font-medium text-slate-800">
-                1. Time on {formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00 am–08:00 pm
-                IST)
-              </p>
-              <div className="mt-3">
-                <EmptyState
-                  description={
-                    session?.role !== "LEARNER" && !learnerId
-                      ? "Choose a learner above to see free start times."
-                      : "Try another date or learner to see available times."
-                  }
-                  title={
-                    session?.role !== "LEARNER" && !learnerId ? "Select a learner" : "No free times"
-                  }
-                />
-              </div>
-            </div>
-          )}
-
-          {timeOptions.length && !selectedStart ? (
+          {!activeLearnerId && session?.role !== "LEARNER" ? (
             <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
-              <span className="font-medium text-slate-800">2. Instructor &amp; 3. Vehicle:</span>{" "}
-              Choose a start time above to see available instructors and Car / Scooter vehicles.
+              Choose a learner, start time, and duration to check free instructors and vehicles.
             </div>
-          ) : null}
-
-          {selectedStart ? (
-            <fieldset>
-              <legend className="text-sm font-medium text-slate-800">
-                2. Instructor free at {formatTimeIST(selectedStart)} IST
-              </legend>
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                {instructorOptions.map((option) => {
-                  const isSelected = selectedInstructorId === option.instructorId;
-                  return (
-                    <label
-                      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 focus-within:ring-2 focus-within:ring-primary ${
-                        isSelected
-                          ? "border-primary bg-indigo-50"
-                          : "border-slate-200 bg-white hover:bg-slate-50"
-                      }`}
-                      key={option.instructorId}
-                    >
-                      <input
-                        checked={isSelected}
-                        className="size-4 accent-primary"
-                        name="instructor"
-                        onChange={() => handleSelectInstructor(option.instructorId)}
-                        type="radio"
-                        value={option.instructorId}
-                      />
-                      <span>
-                        <span className="block text-sm font-medium text-slate-900">
-                          {option.instructorName}
-                        </span>
-                        {option.detail ? (
-                          <span className="block text-xs text-slate-600">{option.detail}</span>
-                        ) : null}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          ) : null}
-
-          {selectedStart && !selectedInstructorId ? (
+          ) : !startTime ? (
             <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
-              <span className="font-medium text-slate-800">3. Vehicle:</span> Pick an instructor
-              above to choose a vehicle (Car or Scooter).
+              Enter a start time to see free instructors and auto-select a vehicle.
             </div>
-          ) : null}
-
-          {selectedInstructorId ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-slate-800">3. Vehicle</span>
-                {selectedVehicleLabel ? (
-                  <span className="text-sm font-medium text-slate-900 tabular-nums">
-                    {selectedVehicleLabel}
-                  </span>
-                ) : null}
-              </div>
-              {isOverrideMode ? (
-                <div className="flex flex-wrap gap-2">
-                  {(["ALL", "CAR", "SCOOTER"] as const).map((kind) => {
-                    const active = vehicleTypeFilter === kind;
-                    const label = kind === "ALL" ? "All vehicles" : VEHICLE_TYPE_LABEL[kind];
-                    return (
+          ) : isCheckingAvailability ? (
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700">
+              <Spinner label="Checking availability" />
+            </div>
+          ) : availabilityError ? (
+            <ErrorBanner
+              message={availabilityError}
+              onDismiss={() => setAvailabilityError(null)}
+              title="Unable to check availability"
+            />
+          ) : readyToQueryAvailability && showAvailabilityNotice ? (
+            <div className="space-y-3 rounded-lg border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50 p-4 text-amber-900">
+              <p className="text-sm font-medium">{availability?.reason}</p>
+              {availability?.suggestions && availability.suggestions.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-amber-800">Try one of these open times:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {availability.suggestions.map((suggestion) => (
                       <button
-                        aria-pressed={active}
-                        className={`min-h-9 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                          active
-                            ? "border-primary bg-primary text-white"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                        }`}
-                        key={kind}
-                        onClick={() => handleSelectVehicleTypeFilter(kind)}
+                        className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 transition-colors hover:border-primary hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary tabular-nums"
+                        key={`${suggestion.startsAt}-${suggestion.instructorId}-${suggestion.vehicleId}`}
+                        onClick={() => handleApplySuggestion(suggestion)}
                         type="button"
                       >
-                        {label}
+                        {formatTimeIST(suggestion.startsAt)} · {suggestion.instructorName} ·{" "}
+                        {suggestion.vehicleRegistration}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
               ) : null}
-              {vehicleOptions.length ? (
-                <div className="max-w-sm">
-                  <Select
-                    aria-label="Vehicle"
-                    label="Choose vehicle"
-                    onChange={(event) => {
-                      setSelectedVehicleId(event.target.value);
-                      setError(null);
-                      setOverlapBanner(null);
-                    }}
-                    value={selectedVehicleId}
-                  >
-                    {vehicleOptions.map((option) => (
-                      <option key={option.vehicleId} value={option.vehicleId}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              ) : (
-                <p className="text-sm text-slate-600">No free vehicles for this filter.</p>
-              )}
+            </div>
+          ) : readyToQueryAvailability ? (
+            <div className="space-y-5">
+              <fieldset>
+                <legend className="text-sm font-medium text-slate-800">
+                  Free instructors
+                  {endTimeLabel
+                    ? ` (${formatHhmmLabel(startTime)} – ${formatHhmmLabel(endTimeLabel)})`
+                    : ""}
+                </legend>
+                {instructorOptions.length > 0 ? (
+                  <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {instructorOptions.map((option) => {
+                      const isSelected = selectedInstructorId === option.instructorId;
+                      return (
+                        <label
+                          className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 focus-within:ring-2 focus-within:ring-primary ${
+                            isSelected
+                              ? "border-primary bg-indigo-50"
+                              : "border-slate-200 bg-white hover:bg-slate-50"
+                          }`}
+                          key={option.instructorId}
+                        >
+                          <input
+                            checked={isSelected}
+                            className="size-4 accent-primary"
+                            name="instructor"
+                            onChange={() => {
+                              setSelectedInstructorId(option.instructorId);
+                              setError(null);
+                              setOverlapBanner(null);
+                            }}
+                            type="radio"
+                            value={option.instructorId}
+                          />
+                          <span>
+                            <span className="block text-sm font-medium text-slate-900">
+                              {option.instructorName}
+                            </span>
+                            <span className="block text-xs text-slate-600">{option.detail}</span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm text-slate-600">
+                    No free instructors for this time.
+                  </p>
+                )}
+              </fieldset>
+
+              <div className="space-y-3">
+                {isOverrideMode ? (
+                  <div className="flex flex-wrap gap-2">
+                    {(["ALL", "CAR", "SCOOTER"] as const).map((kind) => {
+                      const active = vehicleTypeFilter === kind;
+                      const label = kind === "ALL" ? "All vehicles" : VEHICLE_TYPE_LABEL[kind];
+                      return (
+                        <button
+                          aria-pressed={active}
+                          className={`min-h-9 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-primary bg-primary text-white"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                          key={kind}
+                          onClick={() => handleSelectVehicleTypeFilter(kind)}
+                          type="button"
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                {vehicleOptions.length > 0 ? (
+                  <div className="max-w-sm">
+                    <Select
+                      hint={
+                        isOverrideMode
+                          ? undefined
+                          : "Auto-selected from available vehicles — you can change it."
+                      }
+                      label="Vehicle"
+                      onChange={(event) => {
+                        setSelectedVehicleId(event.target.value);
+                        setError(null);
+                        setOverlapBanner(null);
+                      }}
+                      value={selectedVehicleId}
+                    >
+                      {vehicleOptions.map((option) => (
+                        <option key={option.vehicleId} value={option.vehicleId}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                    {selectedVehicleLabel ? (
+                      <p className="sr-only">{selectedVehicleLabel}</p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-600">No free vehicles for this time.</p>
+                )}
+              </div>
             </div>
           ) : null}
 
           {error ? (
-            <ErrorBanner
-              message={error.message}
-              onDismiss={() => setError(null)}
-              title={error.title}
-            />
+            <ErrorBanner message={error.message} onDismiss={() => setError(null)} title={error.title} />
           ) : null}
           {overlapBanner ? (
-            <ErrorBanner
-              message={overlapBanner}
-              onDismiss={() => setOverlapBanner(null)}
-              title="409 Lesson overlap — cannot double-book"
-            />
+            <div className="space-y-3">
+              <ErrorBanner
+                message={overlapBanner.message}
+                onDismiss={() => setOverlapBanner(null)}
+                title="This time is already booked"
+              />
+              {overlapBanner.suggestions.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-slate-700">Open alternatives:</span>
+                  {overlapBanner.suggestions.map((suggestion) => (
+                    <button
+                      className="min-h-8 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 hover:border-primary hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary tabular-nums"
+                      key={`${suggestion.startsAt}-${suggestion.instructorId}-${suggestion.vehicleId}`}
+                      onClick={() => handleApplySuggestion(suggestion)}
+                      type="button"
+                    >
+                      {formatTimeIST(suggestion.startsAt)} · {suggestion.instructorName} ·{" "}
+                      {suggestion.vehicleRegistration}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           ) : null}
 
           <div className="flex justify-end pt-2">
-            <Button
-              disabled={!selectedBookingTarget || (session?.role !== "LEARNER" && !learnerId)}
-              isLoading={isBooking}
-              type="submit"
-            >
+            <Button disabled={!canBookWindow} isLoading={isBooking} type="submit">
               {isTrial && isStaffOrOwner ? "Book trial lesson" : "Book lesson"}
             </Button>
           </div>
@@ -848,7 +1097,7 @@ function BookingContent() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-slate-900">
-            Scheduled lessons on {formatDateIST(new Date(`${date}T00:00:00+05:30`))}
+            Scheduled lessons on {formattedSelectedDate}
           </h2>
           <Badge variant="neutral">{dayLessons.length}</Badge>
         </div>
@@ -859,6 +1108,7 @@ function BookingContent() {
               const vehicleTypeText = lessonVehicle
                 ? `${VEHICLE_TYPE_LABEL[lessonVehicle.type]} · `
                 : "";
+              const durationMins = getLessonDurationMinutes(lesson);
               return (
                 <li
                   className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
@@ -866,8 +1116,8 @@ function BookingContent() {
                 >
                   <div>
                     <p className="font-medium text-slate-900 tabular-nums">
-                      {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)} ·{" "}
-                      {lesson.learnerName}
+                      {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)} (
+                      {durationMins} min) · {lesson.learnerName}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-600">
                       {lesson.instructorName} · {vehicleTypeText}
@@ -883,6 +1133,7 @@ function BookingContent() {
                           onClick={() => {
                             setMoveError(null);
                             setMoveStartsAt(formatDateTimeInputIST(lesson.startsAt));
+                            setMoveDuration(String(durationMins));
                             setMoveTarget(lesson);
                           }}
                           size="small"
@@ -925,7 +1176,7 @@ function BookingContent() {
 
       <Modal isOpen={Boolean(moveTarget)} onClose={() => setMoveTarget(null)} title="Move lesson">
         {moveTarget ? (
-          <form className="space-y-4" onSubmit={handleMoveSubmit}>
+          <form className="space-y-4" noValidate onSubmit={handleMoveSubmit}>
             <p className="text-sm text-slate-600">
               Moving a lesson requires at least 3 hours notice before its current start time.
             </p>
@@ -943,6 +1194,20 @@ function BookingContent() {
               required
               type="datetime-local"
               value={moveStartsAt}
+            />
+            <Input
+              hint={(() => {
+                const startPart = moveStartsAt.split("T")[1] ?? "";
+                const endLabel = formatEndClockHHMM(startPart, Number(moveDuration));
+                return endLabel ? `Ends at ${endLabel}` : "20 to 120 minutes, in 5-minute steps";
+              })()}
+              label="Duration (minutes)"
+              max={120}
+              min={20}
+              onChange={(event) => setMoveDuration(event.target.value)}
+              step={5}
+              type="number"
+              value={moveDuration}
             />
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <Button onClick={() => setMoveTarget(null)} variant="secondary">
@@ -964,7 +1229,7 @@ export default function BookingPage() {
     <Suspense
       fallback={
         <div className="flex min-h-64 items-center justify-center">
-          <Spinner label="Loading booking workspace" />
+          <Spinner label="Loading booking screen" />
         </div>
       }
     >

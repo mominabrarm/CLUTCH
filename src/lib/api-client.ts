@@ -91,8 +91,45 @@ export type LearnerSummary = {
     courseName: string;
     lessonsRemaining: number;
     lessonCount: number;
+    lessonMinutes?: number;
     status: EnrollmentStatus;
   };
+};
+
+export type SchoolSchedule = {
+  openTime: string;
+  closeTime: string;
+  slotStepMinutes: number;
+  morningShiftEnd: string;
+};
+
+export type OverlapSuggestion = {
+  startsAt: string;
+  instructorId: string;
+  instructorName: string;
+  vehicleId: string;
+  vehicleRegistration: string;
+};
+
+export type AvailabilityInstructor = {
+  id: string;
+  name: string;
+  gender: "FEMALE" | "MALE" | "OTHER";
+  shift: "MORNING" | "EVENING";
+};
+
+export type AvailabilityVehicle = {
+  id: string;
+  registration: string;
+  type: "CAR" | "SCOOTER";
+  isDualControl: boolean;
+};
+
+export type AvailabilityResponse = {
+  instructors: AvailabilityInstructor[];
+  vehicles: AvailabilityVehicle[];
+  reason?: string;
+  suggestions?: OverlapSuggestion[];
 };
 
 export type Slot = {
@@ -218,6 +255,7 @@ export type LearnerDetail = LearnerSummary & {
     courseName: string;
     lessonsRemaining: number;
     lessonCount: number;
+    lessonMinutes?: number;
     status: EnrollmentStatus;
     testDate: string | null;
   }>;
@@ -265,10 +303,12 @@ type RawLearnerEnrollment = {
   status: EnrollmentStatus;
   courseName?: string;
   lessonCount?: number;
+  lessonMinutes?: number;
   testDate?: string | null;
   course?: {
     name: string;
     lessonCount: number;
+    lessonMinutes?: number;
   };
 };
 
@@ -386,6 +426,10 @@ export async function getInstructors(): Promise<ApiResult<{ items: Instructor[] 
   return request<{ items: Instructor[] }>("/api/instructors");
 }
 
+export async function getSchoolSchedule(): Promise<ApiResult<SchoolSchedule>> {
+  return request<SchoolSchedule>("/api/school");
+}
+
 export async function getSlots(input: {
   learnerId?: string;
   date: string;
@@ -393,6 +437,19 @@ export async function getSlots(input: {
   const params = new URLSearchParams({ date: input.date });
   if (input.learnerId) params.set("learnerId", input.learnerId);
   return request<{ items: Slot[] }>(`/api/slots?${params.toString()}`);
+}
+
+export async function getAvailability(input: {
+  learnerId?: string;
+  startsAt: string;
+  durationMinutes?: number;
+}): Promise<ApiResult<AvailabilityResponse>> {
+  const params = new URLSearchParams({ startsAt: input.startsAt });
+  if (input.learnerId) params.set("learnerId", input.learnerId);
+  if (input.durationMinutes !== undefined) {
+    params.set("durationMinutes", String(input.durationMinutes));
+  }
+  return request<AvailabilityResponse>(`/api/availability?${params.toString()}`);
 }
 
 export async function getLessons(input: {
@@ -415,6 +472,7 @@ export async function bookLesson(input: {
   instructorId: string;
   vehicleId: string;
   startsAt: string;
+  durationMinutes?: number;
   pickupAddress?: string;
   isTrial?: boolean;
 }): Promise<ApiResult<Lesson>> {
@@ -426,7 +484,12 @@ export async function bookLesson(input: {
 
 export async function moveLesson(
   lessonId: string,
-  input: { startsAt?: string; instructorId?: string; vehicleId?: string }
+  input: {
+    startsAt?: string;
+    durationMinutes?: number;
+    instructorId?: string;
+    vehicleId?: string;
+  }
 ): Promise<ApiResult<Lesson>> {
   return request<Lesson>(`/api/lessons/${lessonId}`, {
     method: "PATCH",
@@ -459,6 +522,7 @@ function normalizeLearnerDetail(raw: RawLearnerDetail): LearnerDetail {
     courseName: enrollment.courseName ?? enrollment.course?.name ?? "Course",
     lessonsRemaining: enrollment.lessonsRemaining,
     lessonCount: enrollment.lessonCount ?? enrollment.course?.lessonCount ?? 0,
+    lessonMinutes: enrollment.lessonMinutes ?? enrollment.course?.lessonMinutes,
     status: enrollment.status,
     testDate: enrollment.testDate ?? null,
   }));
