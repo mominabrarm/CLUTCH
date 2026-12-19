@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { formatRupees } from "@/lib/format";
 import type { Session } from "@/lib/auth/session";
+import { getSchoolProfile } from "@/server/catalog/service";
 import type {
   CreateInvoiceInput,
   ListInvoicesQuery,
@@ -48,9 +49,18 @@ type ComputedLine = DraftLineInput & {
   lineTotal: Prisma.Decimal;
 };
 
+type SchoolHeader = {
+  schoolName: string;
+  schoolAddress: string;
+  schoolGstin: string | null;
+};
+
 export type InvoiceDto = {
   id: string;
   number: string;
+  schoolName: string;
+  schoolAddress: string;
+  schoolGstin: string | null;
   learnerId: string;
   learnerName: string;
   courseName: string;
@@ -128,13 +138,25 @@ function sumPayments(payments: Array<{ amount: Prisma.Decimal }>): Prisma.Decima
   return roundMoney(payments.reduce((total, payment) => total.plus(payment.amount), ZERO));
 }
 
-function formatInvoice(invoice: InvoiceWithRelations): InvoiceDto {
+async function loadSchoolHeader(): Promise<SchoolHeader> {
+  const school = await getSchoolProfile();
+  return {
+    schoolName: school.name,
+    schoolAddress: school.address,
+    schoolGstin: school.gstin,
+  };
+}
+
+function formatInvoice(invoice: InvoiceWithRelations, school: SchoolHeader): InvoiceDto {
   const paidTotal = sumPayments(invoice.payments);
   const balance = roundMoney(invoice.grandTotal.minus(paidTotal));
 
   return {
     id: invoice.id,
     number: invoice.number,
+    schoolName: school.schoolName,
+    schoolAddress: school.schoolAddress,
+    schoolGstin: school.schoolGstin,
     learnerId: invoice.enrollment.learnerId,
     learnerName: invoice.enrollment.learner.name,
     courseName: invoice.enrollment.course.name,
@@ -322,7 +344,7 @@ export async function createDraftInvoice(input: CreateInvoiceInput): Promise<Inv
         });
       });
 
-      return formatInvoice(created);
+      return formatInvoice(created, await loadSchoolHeader());
     } catch (error) {
       const targetFields = getUniqueTargetFields(error);
       if (!targetFields) {
@@ -424,7 +446,7 @@ export async function issueInvoice(invoiceId: string): Promise<InvoiceDto> {
     });
   });
 
-  return formatInvoice(issued);
+  return formatInvoice(issued, await loadSchoolHeader());
 }
 
 export async function recordPayment(
@@ -496,7 +518,7 @@ export async function recordPayment(
     });
   });
 
-  return formatInvoice(updated);
+  return formatInvoice(updated, await loadSchoolHeader());
 }
 
 export async function listInvoices(
@@ -523,7 +545,8 @@ export async function listInvoices(
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
 
-  return { items: invoices.map(formatInvoice) };
+  const school = await loadSchoolHeader();
+  return { items: invoices.map((invoice) => formatInvoice(invoice, school)) };
 }
 
 export async function getInvoiceById(invoiceId: string, session: Session): Promise<InvoiceDto> {
@@ -543,7 +566,7 @@ export async function getInvoiceById(invoiceId: string, session: Session): Promi
     throw new AppError("FORBIDDEN", 403, "You can only view your own invoices.");
   }
 
-  return formatInvoice(invoice);
+  return formatInvoice(invoice, await loadSchoolHeader());
 }
 
 export async function getLearnerDues(
