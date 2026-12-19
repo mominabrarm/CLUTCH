@@ -1,0 +1,114 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { z } from "zod";
+import { changePassword, getAuthMe, type Role } from "@/lib/api-client";
+import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { Input } from "@/components/ui/input";
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Enter your current password."),
+  newPassword: z.string().min(6, "New password must be at least 6 characters."),
+});
+
+function getLandingRoute(role: Role): string {
+  if (role === "OWNER") return "/dashboard";
+  if (role === "STAFF") return "/learners";
+  if (role === "INSTRUCTOR") return "/today";
+  return "/my-lessons";
+}
+
+export default function ChangePasswordPage() {
+  const router = useRouter();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    currentPassword?: string;
+    newPassword?: string;
+  }>({});
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setFieldErrors({});
+    const parsed = changePasswordSchema.safeParse({ currentPassword, newPassword });
+    if (!parsed.success) {
+      const nextErrors: { currentPassword?: string; newPassword?: string } = {};
+      for (const issue of parsed.error.issues) {
+        if (issue.path[0] === "currentPassword") nextErrors.currentPassword = issue.message;
+        if (issue.path[0] === "newPassword") nextErrors.newPassword = issue.message;
+      }
+      setFieldErrors(nextErrors);
+      return;
+    }
+
+    setIsLoading(true);
+    const result = await changePassword(parsed.data);
+    setIsLoading(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+
+    const session = await getAuthMe();
+    router.replace("error" in session ? "/login" : getLandingRoute(session.data.role));
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+          FirstGear Driving School
+        </p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+          Change password
+        </h1>
+        <p className="mt-1.5 text-sm text-slate-600">
+          Set a new password before continuing to Clutch.
+        </p>
+
+        {error ? (
+          <div className="mt-5">
+            <ErrorBanner
+              message={error}
+              onDismiss={() => setError(null)}
+              title="Password not changed"
+            />
+          </div>
+        ) : null}
+
+        <form className="mt-6 space-y-4" noValidate onSubmit={handleSubmit}>
+          <Input
+            autoComplete="current-password"
+            error={fieldErrors.currentPassword}
+            label="Current password"
+            name="currentPassword"
+            onChange={(event) => setCurrentPassword(event.target.value)}
+            required
+            type="password"
+            value={currentPassword}
+          />
+          <Input
+            autoComplete="new-password"
+            error={fieldErrors.newPassword}
+            label="New password"
+            name="newPassword"
+            onChange={(event) => setNewPassword(event.target.value)}
+            required
+            type="password"
+            value={newPassword}
+          />
+          <div className="flex justify-end pt-2">
+            <Button className="w-full sm:w-auto" isLoading={isLoading} type="submit">
+              Save password
+            </Button>
+          </div>
+        </form>
+      </div>
+    </main>
+  );
+}

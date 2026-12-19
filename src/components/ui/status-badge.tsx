@@ -10,12 +10,20 @@ export type Status =
   | "COURSE_DONE"
   | "FAILED"
   | "IN_SERVICE"
+  | "ISSUED"
+  | "DRAFT"
+  | "LOST"
+  | "NEW"
   | "NO_SHOW"
   | "ON_LEAVE"
+  | "PART_PAID"
   | "PASSED"
+  | "PAID"
   | "PROSPECT"
   | "SCHEDULED"
-  | "TEST_BOOKED";
+  | "TEST_BOOKED"
+  | "TRIAL_BOOKED"
+  | "CONVERTED";
 
 const statusVariants: Record<Status, BadgeVariant> = {
   ACTIVE: "success",
@@ -25,14 +33,22 @@ const statusVariants: Record<Status, BadgeVariant> = {
   CANCELLED_LATE: "warning",
   COMPLETED: "success",
   COURSE_DONE: "teal",
+  CONVERTED: "success",
+  DRAFT: "neutral",
   FAILED: "danger",
   IN_SERVICE: "warning",
+  ISSUED: "info",
+  LOST: "neutral",
+  NEW: "info",
   NO_SHOW: "danger",
   ON_LEAVE: "warning",
+  PART_PAID: "warning",
+  PAID: "success",
   PASSED: "success",
   PROSPECT: "violet",
   SCHEDULED: "info",
   TEST_BOOKED: "primary",
+  TRIAL_BOOKED: "primary",
 };
 
 type StatusBadgeProps = {

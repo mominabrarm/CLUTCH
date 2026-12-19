@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 export type TableColumn<Row> = {
+  align?: "left" | "right";
   className?: string;
   header: ReactNode;
   key: string;
@@ -21,23 +22,30 @@ export function Table<Row>({
   rows,
 }: TableProps<Row>) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
       <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
           <tr>
             {columns.map((column) => (
-              <th className={`px-4 py-3 ${column.className ?? ""}`} key={column.key} scope="col">
+              <th
+                className={`h-11 px-4 py-2.5 ${column.align === "right" ? "text-right" : "text-left"} ${column.className ?? ""}`}
+                key={column.key}
+                scope="col"
+              >
                 {column.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-slate-100 bg-white">
           {rows.length ? (
             rows.map((row) => (
-              <tr className="text-slate-700" key={getRowKey(row)}>
+              <tr className="h-11 text-slate-900 hover:bg-slate-50" key={getRowKey(row)}>
                 {columns.map((column) => (
-                  <td className={`px-4 py-3 ${column.className ?? ""}`} key={column.key}>
+                  <td
+                    className={`px-4 py-2.5 ${column.align === "right" ? "text-right tabular-nums" : "text-left"} ${column.className ?? ""}`}
+                    key={column.key}
+                  >
                     {column.render(row)}
                   </td>
                 ))}
@@ -45,7 +53,7 @@ export function Table<Row>({
             ))
           ) : (
             <tr>
-              <td className="px-4 py-8 text-center text-slate-500" colSpan={columns.length}>
+              <td className="px-4 py-8 text-center text-slate-600" colSpan={columns.length}>
                 {emptyMessage}
               </td>
             </tr>

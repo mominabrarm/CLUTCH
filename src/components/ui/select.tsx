@@ -33,15 +33,15 @@ export function Select({
     .join(" ");
 
   return (
-    <div className="space-y-1">
-      <label className="block text-sm font-medium text-slate-700" htmlFor={selectId}>
+    <div className="space-y-1.5">
+      <label className="block text-sm font-medium text-slate-800" htmlFor={selectId}>
         {label}
       </label>
       <select
         {...props}
         aria-describedby={describedBy || undefined}
         aria-invalid={error ? true : ariaInvalid}
-        className={`min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:bg-slate-100 ${error ? "border-red-500" : ""} ${className}`}
+        className={`h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:bg-slate-100 disabled:text-slate-600 ${error ? "border-red-600" : ""} ${className}`}
         id={selectId}
       >
         {placeholder ? (
@@ -52,12 +52,12 @@ export function Select({
         {children}
       </select>
       {hint ? (
-        <p className="text-sm text-slate-500" id={`${selectId}-hint`}>
+        <p className="text-xs text-slate-600" id={`${selectId}-hint`}>
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p className="text-sm text-red-700" id={`${selectId}-error`} role="alert">
+        <p className="text-xs font-medium text-red-700" id={`${selectId}-error`} role="alert">
           {error}
         </p>
       ) : null}
