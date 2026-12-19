@@ -1548,15 +1548,43 @@ async function seedShareLink(): Promise<void> {
   });
 }
 
+async function seedSchoolProfile(): Promise<void> {
+  await prisma.schoolProfile.upsert({
+    where: { id: "school-profile-default" },
+    update: {
+      name: "FirstGear Driving School",
+      address: "Pune",
+      phone: "9820000001",
+      email: "owner@firstgear.local",
+      openTime: "06:00",
+      closeTime: "20:00",
+      slotStepMinutes: 15,
+      morningShiftEnd: "13:00",
+    },
+    create: {
+      id: "school-profile-default",
+      name: "FirstGear Driving School",
+      address: "Pune",
+      phone: "9820000001",
+      email: "owner@firstgear.local",
+      openTime: "06:00",
+      closeTime: "20:00",
+      slotStepMinutes: 15,
+      morningShiftEnd: "13:00",
+    },
+  });
+}
+
 async function main(): Promise<void> {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
   if (process.env.SEED_MODE === "minimal") {
+    await seedSchoolProfile();
     await seedOwnerOnly(passwordHash);
     await seedCourses();
     process.stdout.write(
       [
-        "Seeded minimal mode (owner account + 4 courses).",
+        "Seeded minimal mode (school profile + owner account + 4 courses).",
         `  OWNER: 9820000001 / owner@firstgear.local (password: ${DEMO_PASSWORD})`,
         "",
       ].join("\n")
@@ -1564,6 +1592,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  await seedSchoolProfile();
   await seedCoreUsers(passwordHash);
   await seedCourses();
   await seedInstructors(passwordHash);
