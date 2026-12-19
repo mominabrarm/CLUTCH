@@ -1,0 +1,632 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { z } from "zod";
+import {
+  cancelLesson,
+  completeLesson,
+  createProgressNote,
+  getAuthMe,
+  getLessons,
+  markLessonNoShow,
+  moveLesson,
+  reportVehicleBreakdown,
+  type ApiError,
+  type AuthSession,
+  type Lesson,
+} from "@/lib/api-client";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Textarea } from "@/components/ui/textarea";
+import { Toast } from "@/components/ui/toast";
+import {
+  formatDateInputIST,
+  formatDateTimeIST,
+  formatDateTimeInputIST,
+  formatTimeIST,
+  getIstDayRange,
+  toIstIsoFromDateTimeInput,
+} from "@/lib/format";
+
+type BoardMode = "instructor" | "learner" | "staff";
+
+const progressNoteSchema = z.object({
+  lessonId: z.string().min(1),
+  skills: z.array(z.string()).min(1, "Select at least one skill practised."),
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().optional(),
+});
+
+const moveLessonSchema = z.object({
+  startsAt: z.string().min(1, "Choose a new lesson time."),
+});
+
+const overlapDetailsSchema = z.object({
+  resource: z.enum(["instructor", "vehicle", "learner"]),
+  clashingLessonId: z.string(),
+  startsAt: z.string().datetime({ offset: true }),
+  endsAt: z.string().datetime({ offset: true }),
+});
+
+const skillOptions = [
+  "Clutch",
+  "Brake",
+  "Hill start",
+  "Steering",
+  "Gear shift",
+  "Parking",
+  "Reversing",
+  "Traffic judgement",
+];
+
+function getOverlapResourceName(
+  resource: "instructor" | "vehicle" | "learner",
+  context: { instructorName?: string; vehicleRegistration?: string; learnerName?: string }
+): string {
+  if (resource === "instructor") return context.instructorName ?? "Instructor";
+  if (resource === "vehicle") return context.vehicleRegistration ?? "Vehicle";
+  return context.learnerName ?? "Learner";
+}
+
+export function renderOverlapErrorMessage(
+  apiError: ApiError["error"],
+  context: { instructorName?: string; vehicleRegistration?: string; learnerName?: string }
+): ReactNode {
+  if (apiError.code !== "LESSON_OVERLAP") return apiError.message;
+  const details = overlapDetailsSchema.safeParse(apiError.details);
+  if (!details.success) return apiError.message;
+  const resourceName = getOverlapResourceName(details.data.resource, context);
+  return (
+    <span>
+      <strong>{resourceName}</strong> ({details.data.resource}) already has a lesson from{" "}
+      <strong className="tabular-nums">
+        {formatDateTimeIST(details.data.startsAt)} – {formatTimeIST(details.data.endsAt)}
+      </strong>
+      .
+    </span>
+  );
+}
+
+function getHoursUntilStart(startsAt: string): number {
+  return (new Date(startsAt).getTime() - Date.now()) / 3_600_000;
+}
+
+function formatRemainingDuration(hours: number): string {
+  if (hours <= 0) return "already started";
+  const totalMinutes = Math.round(hours * 60);
+  const wholeHours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (wholeHours === 0) return `${minutes} min`;
+  return `${wholeHours}h ${minutes}m`;
+}
+
+type CancelLessonDialogProps = {
+  isLoading: boolean;
+  lesson: Lesson | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+export function CancelLessonDialog({
+  isLoading,
+  lesson,
+  onCancel,
+  onConfirm,
+}: CancelLessonDialogProps) {
+  if (!lesson) return null;
+  const hoursUntilStart = getHoursUntilStart(lesson.startsAt);
+  const isFreeCancel = lesson.isTrial || hoursUntilStart >= 3;
+
+  return (
+    <Modal isOpen={Boolean(lesson)} onClose={onCancel} title="Cancel this lesson?">
+      <div className="space-y-4">
+        <p className="text-sm text-slate-700 tabular-nums">
+          {formatDateTimeIST(lesson.startsAt)} · {lesson.learnerName} · {lesson.vehicleRegistration}
+        </p>
+
+        {lesson.isTrial ? (
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+            This is a trial lesson with no course credit attached. Cancelling frees the slot for
+            other learners.
+          </div>
+        ) : isFreeCancel ? (
+          <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+            <p className="font-semibold">Free cancellation — lesson credit will be returned</p>
+            <p className="mt-1">
+              Starts in {formatRemainingDuration(hoursUntilStart)} (at least 3 hours before start).
+              Cancelling frees the slot and restores the lesson credit.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-red-200 border-l-4 border-l-red-600 bg-red-50 p-3 text-sm text-red-800">
+            <p className="font-semibold">Late cancellation — lesson credit will be lost</p>
+            <p className="mt-1">
+              Less than 3 hours remain ({formatRemainingDuration(hoursUntilStart)} until start).
+              Under FirstGear&apos;s 3-hour rule, the credit stays used, and the slot is freed.
+            </p>
+          </div>
+        )}
+
+        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+          <Button onClick={onCancel} variant="secondary">
+            Keep lesson
+          </Button>
+          <Button isLoading={isLoading} onClick={onConfirm} variant="danger">
+            {isFreeCancel ? "Cancel lesson (free)" : "Cancel lesson (lose credit)"}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+type LessonBoardProps = {
+  fromDate?: string;
+  mode: BoardMode;
+  onChanged?: () => void;
+  toDate?: string;
+};
+
+export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardProps) {
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [error, setError] = useState<ReactNode | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
+  const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
+  const [moveStartsAt, setMoveStartsAt] = useState("");
+  const [moveError, setMoveError] = useState<ReactNode | null>(null);
+  const [noteTarget, setNoteTarget] = useState<Lesson | null>(null);
+  const [skills, setSkills] = useState<string[]>([]);
+  const [rating, setRating] = useState("4");
+  const [comment, setComment] = useState("");
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [breakdownLessons, setBreakdownLessons] = useState<Lesson[] | null>(null);
+  const [breakdownVehicleName, setBreakdownVehicleName] = useState<string | null>(null);
+
+  const dateRange = useMemo(() => {
+    if (fromDate && toDate) return { from: fromDate, to: toDate };
+    return getIstDayRange(formatDateInputIST(new Date()));
+  }, [fromDate, toDate]);
+
+  const loadLessons = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    const sessionResult = await getAuthMe();
+    if ("error" in sessionResult) {
+      setError(sessionResult.error.error.message);
+      setIsLoading(false);
+      return;
+    }
+
+    setSession(sessionResult.data);
+    const result = await getLessons({
+      from: dateRange.from,
+      to: dateRange.to,
+      instructorId: mode === "instructor" ? sessionResult.data.instructorId : undefined,
+      learnerId: mode === "learner" ? sessionResult.data.learnerId : undefined,
+    });
+    if ("error" in result) {
+      setError(result.error.error.message);
+      setLessons([]);
+    } else {
+      setLessons(result.data.items);
+    }
+    setIsLoading(false);
+  }, [dateRange, mode]);
+
+  useEffect(() => {
+    loadLessons();
+  }, [loadLessons, refreshKey]);
+
+  function triggerRefresh() {
+    setRefreshKey((value) => value + 1);
+    onChanged?.();
+  }
+
+  async function handleComplete(lesson: Lesson) {
+    setError(null);
+    setBusyLessonId(lesson.id);
+    const result = await completeLesson(lesson.id);
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setSuccess("Lesson marked complete.");
+    triggerRefresh();
+  }
+
+  async function handleNoShow(lesson: Lesson) {
+    setError(null);
+    setBusyLessonId(lesson.id);
+    const result = await markLessonNoShow(lesson.id);
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setSuccess("Lesson marked as no-show.");
+    triggerRefresh();
+  }
+
+  async function handleReportBreakdown(lesson: Lesson) {
+    setError(null);
+    setBusyLessonId(lesson.id);
+    const result = await reportVehicleBreakdown(lesson.vehicleId);
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setBreakdownVehicleName(result.data.vehicle.registration);
+    setBreakdownLessons(result.data.affectedLessons);
+    setSuccess(`${result.data.vehicle.registration} reported as breakdown.`);
+    triggerRefresh();
+  }
+
+  async function handleCancel() {
+    if (!cancelTarget) return;
+    setError(null);
+    setBusyLessonId(cancelTarget.id);
+    const result = await cancelLesson(cancelTarget.id);
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    const statusText =
+      result.data.status === "CANCELLED_FREE"
+        ? "Lesson cancelled (credit returned)."
+        : "Lesson cancelled (late cancellation, credit used).";
+    setCancelTarget(null);
+    setSuccess(statusText);
+    triggerRefresh();
+  }
+
+  async function handleMove(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!moveTarget) return;
+    setMoveError(null);
+    const parsed = moveLessonSchema.safeParse({ startsAt: moveStartsAt });
+    if (!parsed.success) {
+      setMoveError(parsed.error.issues[0]?.message ?? "Choose a new time.");
+      return;
+    }
+
+    setBusyLessonId(moveTarget.id);
+    const startsAt = toIstIsoFromDateTimeInput(parsed.data.startsAt);
+    const result = await moveLesson(moveTarget.id, { startsAt });
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setMoveError(
+        renderOverlapErrorMessage(result.error.error, {
+          instructorName: moveTarget.instructorName,
+          vehicleRegistration: moveTarget.vehicleRegistration,
+          learnerName: moveTarget.learnerName,
+        })
+      );
+      return;
+    }
+    setMoveTarget(null);
+    setSuccess("Lesson time updated.");
+    triggerRefresh();
+  }
+
+  async function handleSaveNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!noteTarget) return;
+    setNoteError(null);
+    const parsed = progressNoteSchema.safeParse({
+      lessonId: noteTarget.id,
+      skills,
+      rating,
+      comment: comment || undefined,
+    });
+    if (!parsed.success) {
+      setNoteError(parsed.error.issues[0]?.message ?? "Check the progress note.");
+      return;
+    }
+
+    setBusyLessonId(noteTarget.id);
+    const result = await createProgressNote(parsed.data);
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setNoteError(result.error.error.message);
+      return;
+    }
+    setNoteTarget(null);
+    setSkills([]);
+    setRating("4");
+    setComment("");
+    setSuccess("Progress note saved.");
+    triggerRefresh();
+  }
+
+  function toggleSkill(skill: string) {
+    setSkills((current) =>
+      current.includes(skill) ? current.filter((item) => item !== skill) : [...current, skill]
+    );
+  }
+
+  const isInstructor = mode === "instructor" && session?.role === "INSTRUCTOR";
+  const canCancelAndMove =
+    mode !== "instructor" &&
+    (session?.role === "LEARNER" || session?.role === "STAFF" || session?.role === "OWNER");
+
+  return (
+    <div className="space-y-5">
+      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {success ? (
+        <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
+      ) : null}
+
+      {breakdownLessons !== null ? (
+        <Card className="border-l-4 border-l-red-600 bg-red-50/60">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-red-900">
+                {breakdownVehicleName} · Breakdown reported
+              </h2>
+              <p className="mt-1 text-sm text-red-800">
+                {breakdownLessons.length
+                  ? `${breakdownLessons.length} future scheduled lesson(s) need to be moved by staff:`
+                  : "No future scheduled lessons were affected on this vehicle."}
+              </p>
+            </div>
+            <Button onClick={() => setBreakdownLessons(null)} size="small" variant="ghost">
+              Dismiss
+            </Button>
+          </div>
+          {breakdownLessons.length ? (
+            <ul className="mt-3 divide-y divide-red-200 rounded-md border border-red-200 bg-white">
+              {breakdownLessons.map((affected) => (
+                <li
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm text-slate-900"
+                  key={affected.id}
+                >
+                  <span className="font-medium tabular-nums">
+                    {formatDateTimeIST(affected.startsAt)}
+                  </span>
+                  <span>
+                    {affected.learnerName} · {affected.instructorName}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {isLoading ? (
+        <div className="flex min-h-56 items-center justify-center">
+          <Spinner label="Loading lessons" />
+        </div>
+      ) : error && lessons.length === 0 ? (
+        <EmptyState
+          description="Try again when the service is available."
+          title="Lessons could not be loaded"
+        />
+      ) : lessons.length === 0 ? (
+        <EmptyState
+          description="There are no lessons scheduled for this date."
+          title="No lessons scheduled"
+        />
+      ) : (
+        <div className="space-y-3">
+          {lessons.map((lesson) => (
+            <Card className="space-y-4" key={lesson.id}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="font-semibold text-slate-900 tabular-nums">
+                    {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {lesson.learnerName} · {lesson.instructorName} · {lesson.vehicleRegistration}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                    Lesson {lesson.lessonNumber} of {lesson.lessonCount}
+                    {lesson.isTrial ? " · Trial" : ""}
+                    {lesson.isExtra ? ` · Extra (₹${lesson.chargeAmount})` : ""}
+                  </p>
+                  {lesson.pickupAddress ? (
+                    <p className="mt-1 text-xs text-slate-600">Pickup: {lesson.pickupAddress}</p>
+                  ) : null}
+                </div>
+                <StatusBadge status={lesson.status} />
+              </div>
+
+              {isInstructor || canCancelAndMove ? (
+                <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                  {isInstructor ? (
+                    <>
+                      <Button
+                        disabled={lesson.status !== "SCHEDULED"}
+                        isLoading={busyLessonId === lesson.id}
+                        onClick={() => handleComplete(lesson)}
+                        size="small"
+                      >
+                        Complete
+                      </Button>
+                      <Button
+                        disabled={lesson.status !== "SCHEDULED"}
+                        isLoading={busyLessonId === lesson.id}
+                        onClick={() => handleNoShow(lesson)}
+                        size="small"
+                        variant="secondary"
+                      >
+                        No-show
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          setNoteError(null);
+                          setNoteTarget(lesson);
+                        }}
+                        size="small"
+                        variant="secondary"
+                      >
+                        Add progress note
+                      </Button>
+                      <Button
+                        isLoading={busyLessonId === lesson.id}
+                        onClick={() => handleReportBreakdown(lesson)}
+                        size="small"
+                        variant="danger"
+                      >
+                        Report breakdown
+                      </Button>
+                    </>
+                  ) : null}
+                  {canCancelAndMove && lesson.status === "SCHEDULED" ? (
+                    <>
+                      <Button
+                        onClick={() => {
+                          setMoveError(null);
+                          setMoveStartsAt(formatDateTimeInputIST(lesson.startsAt));
+                          setMoveTarget(lesson);
+                        }}
+                        size="small"
+                        variant="secondary"
+                      >
+                        Move
+                      </Button>
+                      <Button onClick={() => setCancelTarget(lesson)} size="small" variant="danger">
+                        Cancel
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <CancelLessonDialog
+        isLoading={busyLessonId === cancelTarget?.id}
+        lesson={cancelTarget}
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={handleCancel}
+      />
+
+      <Modal isOpen={Boolean(moveTarget)} onClose={() => setMoveTarget(null)} title="Move lesson">
+        {moveTarget ? (
+          <form className="space-y-4" onSubmit={handleMove}>
+            <p className="text-sm leading-6 text-slate-600">
+              Lessons can be moved at least 3 hours before their current start time without using an
+              extra credit.
+            </p>
+            {moveError ? (
+              <ErrorBanner
+                message={moveError}
+                onDismiss={() => setMoveError(null)}
+                title="Unable to move lesson"
+              />
+            ) : null}
+            <Input
+              label="New lesson date and time (IST)"
+              min={formatDateTimeInputIST(new Date())}
+              onChange={(event) => setMoveStartsAt(event.target.value)}
+              required
+              type="datetime-local"
+              value={moveStartsAt}
+            />
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button onClick={() => setMoveTarget(null)} variant="secondary">
+                Keep current time
+              </Button>
+              <Button isLoading={busyLessonId === moveTarget.id} type="submit">
+                Save new time
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(noteTarget)}
+        onClose={() => setNoteTarget(null)}
+        title="Add progress note"
+      >
+        {noteTarget ? (
+          <form className="space-y-5" onSubmit={handleSaveNote}>
+            {noteError ? (
+              <ErrorBanner message={noteError} onDismiss={() => setNoteError(null)} />
+            ) : null}
+            <fieldset>
+              <legend className="text-sm font-medium text-slate-800">Skills practised</legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {skillOptions.map((skill) => {
+                  const isSelected = skills.includes(skill);
+                  return (
+                    <button
+                      aria-pressed={isSelected}
+                      className={`min-h-10 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        isSelected
+                          ? "border-indigo-500 bg-indigo-50 text-indigo-800"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                      key={skill}
+                      onClick={() => toggleSkill(skill)}
+                      type="button"
+                    >
+                      {skill}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="text-sm font-medium text-slate-800">Rating (1–5)</legend>
+              <div className="mt-2 flex gap-2">
+                {[1, 2, 3, 4, 5].map((score) => (
+                  <label
+                    className={`flex size-11 cursor-pointer items-center justify-center rounded-lg border text-sm font-semibold tabular-nums ${
+                      rating === String(score)
+                        ? "border-primary bg-indigo-50 text-primary"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                    key={score}
+                  >
+                    <input
+                      checked={rating === String(score)}
+                      className="sr-only"
+                      name="rating"
+                      onChange={() => setRating(String(score))}
+                      type="radio"
+                      value={score}
+                    />
+                    {score}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <Textarea
+              label="Comment (optional)"
+              onChange={(event) => setComment(event.target.value)}
+              rows={3}
+              value={comment}
+            />
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button onClick={() => setNoteTarget(null)} variant="secondary">
+                Cancel
+              </Button>
+              <Button isLoading={busyLessonId === noteTarget.id} type="submit">
+                Save note
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}
