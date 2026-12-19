@@ -92,6 +92,20 @@ describe("database constraints", () => {
     ).toBe(true);
   });
 
+  it("keeps unique invoice_lines.lesson_id index and vehicles.breakdown_count column", async () => {
+    const indexes = await prisma.$queryRaw<Array<{ indexname: string }>>`
+      SELECT indexname FROM pg_indexes
+      WHERE tablename = 'invoice_lines' AND indexname = 'invoice_lines_lesson_id_key'
+    `;
+    expect(indexes).toHaveLength(1);
+
+    const columns = await prisma.$queryRaw<Array<{ column_name: string }>>`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_name = 'vehicles' AND column_name = 'breakdown_count'
+    `;
+    expect(columns).toHaveLength(1);
+  });
+
   it("rejects overlapping lessons directly in Postgres with SQLSTATE 23P01", async () => {
     const fx = await createIsolatedFixtures("pg-overlap");
     try {

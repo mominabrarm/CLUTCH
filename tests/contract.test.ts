@@ -270,13 +270,184 @@ describe("licence clock contract", () => {
         where: { id: fx.learnerId },
         data: { llrIssueDate: daysAgoUtc(31) },
       });
+      const unpaidInvoice = await prisma.invoice.create({
+        data: {
+          number: `INV-TST-${Date.now()}`,
+          enrollmentId: fx.enrollmentId,
+          status: "ISSUED",
+          issuedAt: new Date(),
+          taxableSubtotal: "1000.00",
+          gstTotal: "180.00",
+          govtFeeTotal: "0.00",
+          grandTotal: "1180.00",
+        },
+      });
+      const dueBlocked = await apiRequest(`/api/enrollments/${fx.enrollmentId}/test`, {
+        method: "POST",
+        cookie: ownerCookie,
+        body: { testDate },
+      });
+      expect(dueBlocked.status).toBe(422);
+      expect(readErrorBody(dueBlocked.body).code).toBe("BALANCE_DUE");
+
+      await prisma.invoice.update({
+        where: { id: unpaidInvoice.id },
+        data: { status: "PAID" },
+      });
+      await prisma.payment.create({
+        data: {
+          invoiceId: unpaidInvoice.id,
+          amount: "1180.00",
+          method: "UPI",
+          paidAt: new Date(),
+        },
+      });
+
       const valid = await apiRequest(`/api/enrollments/${fx.enrollmentId}/test`, {
         method: "POST",
         cookie: ownerCookie,
         body: { testDate },
       });
       expect(valid.status).toBe(201);
-      expect(valid.body.status).toBe("TEST_BOOKED");
+      const enrollmentBody =
+        typeof valid.body.enrollment === "object" && valid.body.enrollment !== null
+          ? (valid.body.enrollment as Record<string, unknown>)
+          : valid.body;
+      expect(enrollmentBody.status).toBe("TEST_BOOKED");
+    } finally {
+      await fx.cleanup();
+    }
+  });
+});
+
+describe("billing GST and payment contract", () => {
+  it("computes 18% GST on taxable lines, keeps GOVT_FEE untaxed, and refuses over-payments", async () => {
+    const fx = await createIsolatedFixtures("billing");
+    try {
+      const draft = await apiRequest("/api/invoices", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: { enrollmentId: fx.enrollmentId, govtFeeAmount: "500.00" },
+      });
+      expect(draft.status).toBe(201);
+      expect(draft.body.status).toBe("DRAFT");
+      expect(draft.body.taxableSubtotal).toBe("6500.00");
+      expect(draft.body.gstTotal).toBe("1170.00");
+      expect(draft.body.govtFeeTotal).toBe("500.00");
+      expect(draft.body.grandTotal).toBe("8170.00");
+
+      const invoiceId = typeof draft.body.id === "string" ? draft.body.id : "";
+      const issued = await apiRequest(`/api/invoices/${invoiceId}/issue`, {
+        method: "POST",
+        cookie: ownerCookie,
+      });
+      expect(issued.status).toBe(200);
+      expect(issued.body.status).toBe("ISSUED");
+
+      const doubleIssue = await apiRequest(`/api/invoices/${invoiceId}/issue`, {
+        method: "POST",
+        cookie: ownerCookie,
+      });
+      expect(doubleIssue.status).toBe(409);
+      expect(readErrorBody(doubleIssue.body).code).toBe("ILLEGAL_TRANSITION");
+
+      const overPay = await apiRequest(`/api/invoices/${invoiceId}/payments`, {
+        method: "POST",
+        cookie: ownerCookie,
+        body: { amount: "9000.00", method: "UPI" },
+      });
+      expect(overPay.status).toBe(400);
+      expect(readErrorBody(overPay.body).code).toBe("VALIDATION_FAILED");
+
+      const partPay = await apiRequest(`/api/invoices/${invoiceId}/payments`, {
+        method: "POST",
+        cookie: ownerCookie,
+        body: { amount: "3170.00", method: "CASH" },
+      });
+      expect(partPay.status).toBe(200);
+      expect(partPay.body.status).toBe("PART_PAID");
+      expect(partPay.body.balance).toBe("5000.00");
+
+      const finalPay = await apiRequest(`/api/invoices/${invoiceId}/payments`, {
+        method: "POST",
+        cookie: ownerCookie,
+        body: { amount: "5000.00", method: "CARD" },
+      });
+      expect(finalPay.status).toBe(200);
+      expect(finalPay.body.status).toBe("PAID");
+      expect(finalPay.body.balance).toBe("0.00");
+    } finally {
+      await fx.cleanup();
+    }
+  });
+});
+
+describe("share link privacy contract", () => {
+  it("serves progress publicly and omits private learner fields", async () => {
+    const fx = await createIsolatedFixtures("share");
+    try {
+      const created = await apiRequest(`/api/learners/${fx.learnerId}/share-links`, {
+        method: "POST",
+        cookie: ownerCookie,
+      });
+      expect(created.status).toBe(201);
+      const token = typeof created.body.token === "string" ? created.body.token : "";
+      expect(token.length).toBeGreaterThan(0);
+
+      const shared = await apiRequest(`/api/share/${token}`);
+      expect(shared.status).toBe(200);
+      expect(shared.body.learnerName).toBeDefined();
+      expect(shared.body.notes).toBeDefined();
+      expect(shared.body.phone).toBeUndefined();
+      expect(shared.body.address).toBeUndefined();
+      expect(shared.body.pickupAddress).toBeUndefined();
+      expect(shared.body.llrIssueDate).toBeUndefined();
+      expect(shared.body.idProofPath).toBeUndefined();
+      expect(shared.body.addressProofPath).toBeUndefined();
+      expect(shared.body.photoPath).toBeUndefined();
+      expect(shared.body.dues).toBeUndefined();
+    } finally {
+      await fx.cleanup();
+    }
+  });
+});
+
+describe("vehicle state transition contract", () => {
+  it("enforces breakdown -> in_service -> available and blocks breakdown -> available", async () => {
+    const fx = await createIsolatedFixtures("vehicle");
+    try {
+      const breakdown = await apiRequest(`/api/vehicles/${fx.vehicleId}/breakdown`, {
+        method: "POST",
+        cookie: ownerCookie,
+      });
+      expect(breakdown.status).toBe(200);
+      expect(breakdown.body.status).toBe("BREAKDOWN");
+      expect(breakdown.body.hasOpenAlert).toBe(true);
+
+      const illegal = await apiRequest(`/api/vehicles/${fx.vehicleId}/status`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { status: "AVAILABLE" },
+      });
+      expect(illegal.status).toBe(409);
+      expect(readErrorBody(illegal.body).code).toBe("ILLEGAL_TRANSITION");
+
+      const inService = await apiRequest(`/api/vehicles/${fx.vehicleId}/status`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { status: "IN_SERVICE" },
+      });
+      expect(inService.status).toBe(200);
+      expect(inService.body.status).toBe("IN_SERVICE");
+
+      const available = await apiRequest(`/api/vehicles/${fx.vehicleId}/status`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { status: "AVAILABLE" },
+      });
+      expect(available.status).toBe(200);
+      expect(available.body.status).toBe("AVAILABLE");
+      expect(available.body.hasOpenAlert).toBe(false);
     } finally {
       await fx.cleanup();
     }

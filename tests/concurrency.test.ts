@@ -64,6 +64,9 @@ describe("concurrent overlapping bookings", () => {
         }
       }
 
+      process.stdout.write(
+        `Concurrency test: ${ROUNDS} overlapping rounds, ${doubleBookings} double-bookings\n`
+      );
       expect(lessons).toHaveLength(ROUNDS);
       expect(doubleBookings).toBe(0);
     } finally {

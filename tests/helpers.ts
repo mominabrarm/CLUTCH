@@ -176,6 +176,27 @@ export async function createIsolatedFixtures(prefix: string): Promise<{
   });
 
   const cleanup = async (): Promise<void> => {
+    await prisma.payment.deleteMany({
+      where: { invoice: { enrollment: { learnerId: learner.id } } },
+    });
+    await prisma.invoiceLine.deleteMany({
+      where: { invoice: { enrollment: { learnerId: learner.id } } },
+    });
+    await prisma.invoice.deleteMany({
+      where: { enrollment: { learnerId: learner.id } },
+    });
+    await prisma.licenceTest.deleteMany({
+      where: { learnerId: learner.id },
+    });
+    await prisma.shareLink.deleteMany({
+      where: { learnerId: learner.id },
+    });
+    await prisma.enquiry.deleteMany({
+      where: { learnerId: learner.id },
+    });
+    await prisma.vehicleCost.deleteMany({
+      where: { vehicleId: vehicle.id },
+    });
     await prisma.progressNote.deleteMany({
       where: { lesson: { learnerId: learner.id } },
     });
