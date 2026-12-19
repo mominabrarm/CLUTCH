@@ -15,14 +15,18 @@ import {
   bookLesson,
   cancelLesson,
   getAuthMe,
+  getInstructors,
   getLearners,
   getLessons,
   getSlots,
+  getVehicles,
   moveLesson,
   type AuthSession,
+  type Instructor,
   type LearnerSummary,
   type Lesson,
   type Slot,
+  type Vehicle,
 } from "@/lib/api-client";
 import { CancelLessonDialog, renderOverlapErrorMessage } from "@/components/lesson-board";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +60,22 @@ const bookingSchema = z.object({
   vehicleId: z.string().min(1),
 });
 
+const GENDER_LABEL: Record<Instructor["gender"], string> = {
+  FEMALE: "Female",
+  MALE: "Male",
+  OTHER: "Other",
+};
+
+const SHIFT_LABEL: Record<Instructor["shift"], string> = {
+  MORNING: "Morning (06:00–13:00)",
+  EVENING: "Evening (13:00–20:00)",
+};
+
+const VEHICLE_TYPE_LABEL: Record<Vehicle["type"], string> = {
+  CAR: "Car",
+  SCOOTER: "Scooter",
+};
+
 function BookingContent() {
   const searchParams = useSearchParams();
   const initialLearnerId = searchParams.get("learnerId") ?? "";
@@ -63,11 +83,15 @@ function BookingContent() {
 
   const [session, setSession] = useState<AuthSession | null>(null);
   const [learners, setLearners] = useState<LearnerSummary[]>([]);
+  const [instructorsById, setInstructorsById] = useState<Record<string, Instructor>>({});
+  const [vehiclesById, setVehiclesById] = useState<Record<string, Vehicle>>({});
   const [learnerId, setLearnerId] = useState(initialLearnerId);
   const [date, setDate] = useState(formatDateInputIST(new Date()));
   const [slots, setSlots] = useState<Slot[]>([]);
   const [dayLessons, setDayLessons] = useState<Lesson[]>([]);
   const [selectedStart, setSelectedStart] = useState("");
+  const [selectedInstructorId, setSelectedInstructorId] = useState("");
+  const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const [pickupAddress, setPickupAddress] = useState("");
   const [isTrial, setIsTrial] = useState(initialTrial);
   const [isLoading, setIsLoading] = useState(true);
@@ -81,9 +105,73 @@ function BookingContent() {
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
 
+  const timeOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const grouped: Array<{ startsAt: string; endsAt: string; labelIST: string }> = [];
+    for (const slot of slots) {
+      if (seen.has(slot.startsAt)) continue;
+      seen.add(slot.startsAt);
+      grouped.push({
+        startsAt: slot.startsAt,
+        endsAt: slot.endsAt,
+        labelIST: formatDateTimeInputIST(slot.startsAt).slice(11, 16),
+      });
+    }
+    return grouped.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  }, [slots]);
+
+  const instructorOptions = useMemo(() => {
+    if (!selectedStart) return [];
+    const byId = new Map<
+      string,
+      { instructorId: string; instructorName: string; detail: string }
+    >();
+    for (const slot of slots) {
+      if (slot.startsAt !== selectedStart || byId.has(slot.instructorId)) continue;
+      const meta = instructorsById[slot.instructorId];
+      const metaParts = meta ? [GENDER_LABEL[meta.gender], SHIFT_LABEL[meta.shift]] : [];
+      byId.set(slot.instructorId, {
+        instructorId: slot.instructorId,
+        instructorName: slot.instructorName,
+        detail: metaParts.join(" · "),
+      });
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      a.instructorName.localeCompare(b.instructorName)
+    );
+  }, [instructorsById, selectedStart, slots]);
+
+  const vehicleOptions = useMemo(() => {
+    if (!selectedStart || !selectedInstructorId) return [];
+    return slots
+      .filter(
+        (slot) => slot.startsAt === selectedStart && slot.instructorId === selectedInstructorId
+      )
+      .sort((a, b) => a.vehicleRegistration.localeCompare(b.vehicleRegistration))
+      .map((slot) => {
+        const vehicle = vehiclesById[slot.vehicleId];
+        const typeLabel = vehicle ? VEHICLE_TYPE_LABEL[vehicle.type] : "Vehicle";
+        return {
+          vehicleId: slot.vehicleId,
+          label: `${typeLabel} · ${slot.vehicleRegistration}`,
+        };
+      });
+  }, [selectedInstructorId, selectedStart, slots, vehiclesById]);
+
+  const selectedVehicleLabel = useMemo(
+    () => vehicleOptions.find((option) => option.vehicleId === selectedVehicleId)?.label ?? "",
+    [selectedVehicleId, vehicleOptions]
+  );
+
   const selectedSlot = useMemo(
-    () => slots.find((slot) => slot.startsAt === selectedStart),
-    [selectedStart, slots]
+    () =>
+      slots.find(
+        (slot) =>
+          slot.startsAt === selectedStart &&
+          slot.instructorId === selectedInstructorId &&
+          slot.vehicleId === selectedVehicleId
+      ),
+    [selectedInstructorId, selectedStart, selectedVehicleId, slots]
   );
   const selectedLearner = useMemo(
     () => learners.find((learner) => learner.id === learnerId),
@@ -111,9 +199,23 @@ function BookingContent() {
       }
 
       setSession(sessionResult.data);
-      if (sessionResult.data.role !== "LEARNER") {
-        const learnerResult = await getLearners();
-        if (!isMounted) return;
+      const [instructorsResult, vehiclesResult, learnerResult] = await Promise.all([
+        getInstructors(),
+        getVehicles(),
+        sessionResult.data.role !== "LEARNER" ? getLearners() : Promise.resolve(null),
+      ]);
+      if (!isMounted) return;
+      if ("data" in instructorsResult) {
+        setInstructorsById(
+          Object.fromEntries(instructorsResult.data.items.map((item) => [item.id, item]))
+        );
+      }
+      if ("data" in vehiclesResult) {
+        setVehiclesById(
+          Object.fromEntries(vehiclesResult.data.items.map((item) => [item.id, item]))
+        );
+      }
+      if (learnerResult) {
         if ("error" in learnerResult) {
           setError(learnerResult.error.error.message);
         } else {
@@ -136,12 +238,26 @@ function BookingContent() {
     const currentLearnerId = session.role === "LEARNER" ? session.learnerId : learnerId;
     const dayRange = getIstDayRange(date);
 
+    setSelectedStart("");
+    setSelectedInstructorId("");
+    setSelectedVehicleId("");
+
+    if (!currentLearnerId) {
+      setSlots([]);
+      setError(null);
+      const lessonsResult = await getLessons({ from: dayRange.from, to: dayRange.to });
+      if ("data" in lessonsResult) {
+        setDayLessons(lessonsResult.data.items);
+      }
+      return;
+    }
+
     const [slotsResult, lessonsResult] = await Promise.all([
-      getSlots({ learnerId: currentLearnerId || undefined, date }),
+      getSlots({ learnerId: currentLearnerId, date }),
       getLessons({
         from: dayRange.from,
         to: dayRange.to,
-        learnerId: currentLearnerId || undefined,
+        learnerId: currentLearnerId,
       }),
     ]);
 
@@ -156,12 +272,25 @@ function BookingContent() {
     if ("data" in lessonsResult) {
       setDayLessons(lessonsResult.data.items);
     }
-    setSelectedStart("");
   }, [date, learnerId, session]);
 
   useEffect(() => {
     loadSlotsAndLessons();
   }, [loadSlotsAndLessons]);
+
+  function handleSelectTime(startsAt: string) {
+    setSelectedStart(startsAt);
+    setSelectedInstructorId("");
+    setSelectedVehicleId("");
+  }
+
+  function handleSelectInstructor(instructorId: string) {
+    const matching = slots
+      .filter((slot) => slot.startsAt === selectedStart && slot.instructorId === instructorId)
+      .sort((a, b) => a.vehicleRegistration.localeCompare(b.vehicleRegistration));
+    setSelectedInstructorId(instructorId);
+    setSelectedVehicleId(matching[0]?.vehicleId ?? "");
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -198,7 +327,7 @@ function BookingContent() {
           renderOverlapErrorMessage(apiError, {
             instructorName: selectedSlot?.instructorName,
             vehicleRegistration: selectedSlot?.vehicleRegistration,
-            learnerName: selectedLearner?.name,
+            learnerName: selectedLearner?.name ?? session?.name,
           })
         );
         return;
@@ -213,6 +342,8 @@ function BookingContent() {
         : "Lesson booked."
     );
     setSelectedStart("");
+    setSelectedInstructorId("");
+    setSelectedVehicleId("");
     await loadSlotsAndLessons();
   }
 
@@ -302,7 +433,12 @@ function BookingContent() {
             {session?.role !== "LEARNER" ? (
               <Select
                 label="Learner"
-                onChange={(event) => setLearnerId(event.target.value)}
+                onChange={(event) => {
+                  setLearnerId(event.target.value);
+                  setSelectedStart("");
+                  setSelectedInstructorId("");
+                  setSelectedVehicleId("");
+                }}
                 placeholder="Choose a learner"
                 value={learnerId}
               >
@@ -322,7 +458,12 @@ function BookingContent() {
             <Input
               label="Lesson date (IST)"
               min={formatDateInputIST(new Date())}
-              onChange={(event) => setDate(event.target.value)}
+              onChange={(event) => {
+                setDate(event.target.value);
+                setSelectedStart("");
+                setSelectedInstructorId("");
+                setSelectedVehicleId("");
+              }}
               type="date"
               value={date}
             />
@@ -372,54 +513,115 @@ function BookingContent() {
 
           <fieldset>
             <legend className="text-sm font-medium text-slate-800">
-              Free slots on {formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00–20:00 IST)
+              1. Time on {formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00–20:00 IST)
             </legend>
-            {slots.length ? (
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {slots.map((slot) => {
-                  const isSelected = selectedStart === slot.startsAt;
+            {timeOptions.length ? (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {timeOptions.map((option) => {
+                  const isSelected = selectedStart === option.startsAt;
                   return (
-                    <label
-                      className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-lg border p-3 focus-within:ring-2 focus-within:ring-primary ${
+                    <button
+                      aria-pressed={isSelected}
+                      className={`min-h-10 rounded-lg border px-3 text-sm font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
                         isSelected
-                          ? "border-primary bg-indigo-50"
-                          : "border-slate-200 bg-white hover:bg-slate-50"
+                          ? "border-primary bg-primary text-white hover:bg-primary-dark"
+                          : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
                       }`}
-                      key={`${slot.instructorId}-${slot.vehicleId}-${slot.startsAt}`}
+                      key={option.startsAt}
+                      onClick={() => handleSelectTime(option.startsAt)}
+                      type="button"
                     >
-                      <input
-                        checked={isSelected}
-                        className="size-4 accent-primary"
-                        name="slot"
-                        onChange={() => setSelectedStart(slot.startsAt)}
-                        type="radio"
-                        value={slot.startsAt}
-                      />
-                      <span>
-                        <span className="block font-semibold text-slate-900 tabular-nums">
-                          {formatTimeIST(slot.startsAt)} – {formatTimeIST(slot.endsAt)}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-slate-600">
-                          {slot.instructorName} · {slot.vehicleRegistration}
-                        </span>
-                      </span>
-                    </label>
+                      {option.labelIST}
+                    </button>
                   );
                 })}
               </div>
             ) : (
               <div className="mt-3">
                 <EmptyState
-                  description="Try another date or learner to see available instructor and vehicle slots."
-                  title="No free slots"
+                  description={
+                    session?.role !== "LEARNER" && !learnerId
+                      ? "Choose a learner above to see free start times."
+                      : "Try another date or learner to see available times."
+                  }
+                  title={
+                    session?.role !== "LEARNER" && !learnerId ? "Select a learner" : "No free times"
+                  }
                 />
               </div>
             )}
           </fieldset>
 
+          {selectedStart ? (
+            <fieldset>
+              <legend className="text-sm font-medium text-slate-800">
+                2. Instructor free at {formatDateTimeInputIST(selectedStart).slice(11, 16)} IST
+              </legend>
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                {instructorOptions.map((option) => {
+                  const isSelected = selectedInstructorId === option.instructorId;
+                  return (
+                    <label
+                      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 focus-within:ring-2 focus-within:ring-primary ${
+                        isSelected
+                          ? "border-primary bg-indigo-50"
+                          : "border-slate-200 bg-white hover:bg-slate-50"
+                      }`}
+                      key={option.instructorId}
+                    >
+                      <input
+                        checked={isSelected}
+                        className="size-4 accent-primary"
+                        name="instructor"
+                        onChange={() => handleSelectInstructor(option.instructorId)}
+                        type="radio"
+                        value={option.instructorId}
+                      />
+                      <span>
+                        <span className="block text-sm font-medium text-slate-900">
+                          {option.instructorName}
+                        </span>
+                        {option.detail ? (
+                          <span className="block text-xs text-slate-600">{option.detail}</span>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
+
+          {selectedInstructorId && vehicleOptions.length ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium text-slate-800">3. Vehicle</span>
+                {selectedVehicleLabel ? (
+                  <span className="text-sm font-medium text-slate-900 tabular-nums">
+                    {selectedVehicleLabel}
+                  </span>
+                ) : null}
+              </div>
+              <div className="max-w-xs">
+                <Select
+                  aria-label="Vehicle"
+                  label="Switch free vehicle"
+                  onChange={(event) => setSelectedVehicleId(event.target.value)}
+                  value={selectedVehicleId}
+                >
+                  {vehicleOptions.map((option) => (
+                    <option key={option.vehicleId} value={option.vehicleId}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex justify-end pt-2">
             <Button
-              disabled={!selectedStart || (session?.role !== "LEARNER" && !learnerId)}
+              disabled={!selectedSlot || (session?.role !== "LEARNER" && !learnerId)}
               isLoading={isBooking}
               type="submit"
             >
