@@ -2,6 +2,7 @@ import { Prisma, Shift, VehicleType } from "@prisma/client";
 import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { markTrialBooked } from "@/server/enquiries/service";
 import type {
   BookLessonInput,
   LessonsQueryInput,
@@ -549,7 +550,7 @@ export async function bookLesson(input: BookLessonInput, session: Session): Prom
       });
       endsAtForCatch = endsAt;
 
-      return tx.lesson.create({
+      const createdLesson = await tx.lesson.create({
         data: {
           learnerId: learner.id,
           enrollmentId,
@@ -565,6 +566,12 @@ export async function bookLesson(input: BookLessonInput, session: Session): Prom
         },
         include: lessonInclude,
       });
+
+      if (isTrial) {
+        await markTrialBooked(tx, learner.id);
+      }
+
+      return createdLesson;
     });
 
     return formatLesson(created);
