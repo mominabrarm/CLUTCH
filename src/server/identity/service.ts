@@ -8,7 +8,7 @@ const ALL_ROLES_USER_SELECT = {
   id: true,
   name: true,
   role: true,
-  active: true,
+  isActive: true,
   learner: { select: { id: true } },
   instructor: { select: { id: true } },
 } as const;
@@ -32,14 +32,14 @@ export async function loginUser(input: LoginInput) {
       name: true,
       role: true,
       passwordHash: true,
-      active: true,
+      isActive: true,
       mustChangePassword: true,
       learner: { select: { id: true } },
       instructor: { select: { id: true } },
     },
   });
 
-  if (!user || !user.active) {
+  if (!user || !user.isActive) {
     throw new AppError("UNAUTHENTICATED", 401, "Invalid credentials");
   }
 
@@ -72,7 +72,7 @@ export async function getCurrentUser(session: Session) {
     select: ALL_ROLES_USER_SELECT,
   });
 
-  if (!user || !user.active) {
+  if (!user || !user.isActive) {
     throw new AppError("UNAUTHENTICATED", 401, "Authentication required");
   }
 
@@ -88,10 +88,10 @@ export async function getCurrentUser(session: Session) {
 export async function changePassword(input: ChangePasswordInput, session: Session): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, passwordHash: true, active: true },
+    select: { id: true, passwordHash: true, isActive: true },
   });
 
-  if (!user || !user.active) {
+  if (!user || !user.isActive) {
     throw new AppError("UNAUTHENTICATED", 401, "Authentication required");
   }
 
@@ -123,7 +123,7 @@ export async function createUser(input: CreateUserInput) {
           email: normalizedEmail,
           role: input.role,
           passwordHash,
-          active: true,
+          isActive: true,
           mustChangePassword: true,
         },
         select: {
@@ -132,7 +132,7 @@ export async function createUser(input: CreateUserInput) {
           phone: true,
           email: true,
           role: true,
-          active: true,
+          isActive: true,
           mustChangePassword: true,
         },
       });

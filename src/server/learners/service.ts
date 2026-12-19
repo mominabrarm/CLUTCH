@@ -395,7 +395,7 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
           phone: learner.phone,
           role: "LEARNER",
           passwordHash,
-          active: true,
+          isActive: true,
           mustChangePassword: true,
         },
         select: { id: true },
