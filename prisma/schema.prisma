@@ -317,6 +317,7 @@ model Payment {
   updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([invoiceId, paidAt])
+  @@index([paidAt])
   @@map("payments")
 }
 
@@ -367,6 +368,7 @@ model LicenceTest {
   updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([learnerId, testDate])
+  @@index([learnerId, attemptNumber])
   @@index([enrollmentId, attemptNumber])
   @@map("licence_tests")
 }
