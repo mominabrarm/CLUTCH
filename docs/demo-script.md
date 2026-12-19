@@ -23,7 +23,7 @@
    - Attempt test booking on Karan Verma (no LLR), Riya Sharma (day 20 — shows the first eligible date), Neha Kulkarni (day 190 — expired), and Siddharth Rao (day 31, zero dues — accepted `201`).
 6. **Close with live KPIs & proof**
    - Show `/dashboard` (`GET /api/kpis?range=month`, CSV export, and `/api/alerts` for Car 7 breakdown, Tanvi Joshi's expiring LLR, scooter insurance, and car service).
-   - Quote the three proof numbers from `README.md`: `Test Files 6 passed (6)`, `Tests 31 passed (31)` (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `duration.test.ts`, `events.test.ts`, `timing.test.ts`), `20` rounds (`20` accepted, `20` refused, `0` double-bookings), and `about 155 ms on 2,000+ seeded lessons`.
+   - Quote the three proof numbers from `README.md`: `Test Files 6 passed (6)`, `Tests 32 passed (32)` (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `duration.test.ts`, `events.test.ts`, `timing.test.ts`), `20` rounds (`20` accepted, `20` refused, `0` double-bookings), and `about 155 ms on 2,000+ seeded lessons`.
 
 ## If the network dies
 
