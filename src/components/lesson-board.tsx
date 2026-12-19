@@ -190,6 +190,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
+  const [moveErrorTitle, setMoveErrorTitle] = useState("Unable to move lesson");
   const [noteTarget, setNoteTarget] = useState<Lesson | null>(null);
   const [skills, setSkills] = useState<string[]>([]);
   const [rating, setRating] = useState("4");
@@ -313,8 +314,14 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     const result = await moveLesson(moveTarget.id, { startsAt });
     setBusyLessonId(null);
     if ("error" in result) {
+      const apiError = result.error.error;
+      setMoveErrorTitle(
+        apiError.code === "LESSON_OVERLAP"
+          ? "409 Lesson overlap"
+          : apiError.code.replaceAll("_", " ")
+      );
       setMoveError(
-        renderOverlapErrorMessage(result.error.error, {
+        renderOverlapErrorMessage(apiError, {
           instructorName: moveTarget.instructorName,
           vehicleRegistration: moveTarget.vehicleRegistration,
           learnerName: moveTarget.learnerName,
@@ -545,12 +552,12 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
               <ErrorBanner
                 message={moveError}
                 onDismiss={() => setMoveError(null)}
-                title="Unable to move lesson"
+                title={moveErrorTitle}
               />
             ) : null}
             <Input
+              hint="24-hour IST format (for 7:30 pm enter 19:30; 7:30 am tomorrow is 20-12-2026 07:30)"
               label="New lesson date and time (IST)"
-              min={formatDateTimeInputIST(new Date())}
               onChange={(event) => setMoveStartsAt(event.target.value)}
               required
               type="datetime-local"
