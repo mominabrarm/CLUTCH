@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { generateTemporaryPassword, hashPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
+import { getLearnerDues } from "@/server/billing/service";
 import type {
   ConvertLearnerInput,
   CreateLearnerInput,
@@ -351,6 +352,7 @@ export async function getLearnerById(learnerId: string, session: Session) {
   });
 
   const ratings = progressNotes.map((note) => note.rating);
+  const dues = await getLearnerDues(prisma, learnerId);
 
   return {
     ...serializeLearner(learner),
@@ -358,6 +360,7 @@ export async function getLearnerById(learnerId: string, session: Session) {
     lessons,
     progressNotes,
     isReady: computeIsReady(ratings),
+    dues: dues.toFixed(2),
   };
 }
 
