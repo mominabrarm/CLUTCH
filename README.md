@@ -30,7 +30,7 @@ Postgres 16 runs in Docker (`clutch-db`, database `clutch`, port `5434`).
 
 ## Run checks
 
-The test suite makes real HTTP calls against a running app server and Postgres. Run `npm run test:proof` (builds, starts, tests, stops) once merged with Harshit's script; otherwise run `npm run lint`, `npm run typecheck`, start `npm run start`, and run `npm test` in a second terminal.
+The test suite makes real HTTP calls against a running app server and Postgres. Start with `npm run test:proof` (builds, starts the server, runs tests, stops). You can also run `npm run lint`, `npm run typecheck`, start `npm run start`, and run `npm test` in a second terminal.
 
 `db:reset` drops and reseeds; use `db:migrate` + `seed` to keep data.
 
