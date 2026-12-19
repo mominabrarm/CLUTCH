@@ -156,7 +156,6 @@ model Vehicle {
   lessons         Lesson[]
   costs           VehicleCost[]
   licenceTests    LicenceTest[]
-  testEnrollments Enrollment[]  @relation("EnrollmentTestVehicle")
 
   @@map("vehicles")
 }
@@ -212,9 +211,6 @@ model Enrollment {
   course           Course           @relation(fields: [courseId], references: [id], onDelete: Restrict)
   lessonsRemaining Int              @map("lessons_remaining")
   status           EnrollmentStatus @default(ACTIVE)
-  testDate         DateTime?        @map("test_date") @db.Timestamptz(3)
-  testVehicleId    String?          @map("test_vehicle_id")
-  testVehicle      Vehicle?         @relation("EnrollmentTestVehicle", fields: [testVehicleId], references: [id], onDelete: SetNull)
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   lessons          Lesson[]
