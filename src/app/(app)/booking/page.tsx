@@ -511,32 +511,27 @@ function BookingContent() {
             ) : null}
           </div>
 
-          <fieldset>
-            <legend className="text-sm font-medium text-slate-800">
-              1. Time on {formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00 am–08:00 pm IST)
-            </legend>
-            {timeOptions.length ? (
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {timeOptions.map((option) => {
-                  const isSelected = selectedStart === option.startsAt;
-                  return (
-                    <button
-                      aria-pressed={isSelected}
-                      className={`min-h-10 rounded-lg border px-3 text-sm font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
-                        isSelected
-                          ? "border-primary bg-primary text-white hover:bg-primary-dark"
-                          : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
-                      }`}
-                      key={option.startsAt}
-                      onClick={() => handleSelectTime(option.startsAt)}
-                      type="button"
-                    >
-                      {option.labelIST}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
+          {timeOptions.length ? (
+            <div className="max-w-sm">
+              <Select
+                label={`1. Time on ${formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00 am–08:00 pm IST)`}
+                onChange={(event) => handleSelectTime(event.target.value)}
+                placeholder="Choose a start time"
+                value={selectedStart}
+              >
+                {timeOptions.map((option) => (
+                  <option key={option.startsAt} value={option.startsAt}>
+                    {option.labelIST} – {formatTimeIST(option.endsAt)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : (
+            <div>
+              <p className="text-sm font-medium text-slate-800">
+                1. Time on {formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00 am–08:00 pm
+                IST)
+              </p>
               <div className="mt-3">
                 <EmptyState
                   description={
@@ -549,8 +544,8 @@ function BookingContent() {
                   }
                 />
               </div>
-            )}
-          </fieldset>
+            </div>
+          )}
 
           {selectedStart ? (
             <fieldset>
