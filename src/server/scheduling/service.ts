@@ -42,7 +42,7 @@ const RESOURCE_FILTER: Record<OverlapResource, (c: OverlapCandidate) => Prisma.L
   learner: (c) => ({ learnerId: c.learnerId }),
 };
 
-export type SlotDto = {
+type SlotDto = {
   startsAt: string;
   endsAt: string;
   instructorId: string;

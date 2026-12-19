@@ -7,7 +7,7 @@ import type {
   UpdateInstructorInput,
 } from "@/server/catalog/schemas";
 
-export type CourseDto = {
+type CourseDto = {
   id: string;
   name: string;
   vehicleType: string;
@@ -20,7 +20,7 @@ export type CourseDto = {
   updatedAt: string;
 };
 
-export type InstructorDto = {
+type InstructorDto = {
   id: string;
   userId: string;
   name: string;
