@@ -2,7 +2,10 @@ import { z } from "zod";
 
 export const createEnquirySchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120),
-  phone: z.string().trim().regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid phone number"),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid phone number"),
   source: z.enum(["CALL", "WALK_IN", "WHATSAPP"]),
   vehicleType: z.enum(["CAR", "SCOOTER"]),
   llrIssueDate: z

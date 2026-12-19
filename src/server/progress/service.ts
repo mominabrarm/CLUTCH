@@ -93,9 +93,14 @@ export async function createProgressNote(
     };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      throw new AppError("ILLEGAL_TRANSITION", 409, "Progress note already exists for this lesson", {
-        lessonId: input.lessonId,
-      });
+      throw new AppError(
+        "ILLEGAL_TRANSITION",
+        409,
+        "Progress note already exists for this lesson",
+        {
+          lessonId: input.lessonId,
+        }
+      );
     }
     throw error;
   }

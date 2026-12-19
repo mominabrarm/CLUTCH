@@ -6,14 +6,14 @@
 
 FirstGear trains about 120 new learners every month across 12 dual-control cars, 6 scooters, 10 instructors, and 4 courses. Today, incoming calls slip through the cracks, the daily timetable sits on a whiteboard edited over the phone, lesson feedback disappears whenever an instructor changes, learner's licence deadlines get missed, and the owner cannot see net revenue or per-vehicle running costs. Clutch replaces that patchwork with one web app where the hardest rules live in PostgreSQL, not just the interface: no instructor, car, or learner can ever be double-booked; cancellations less than 3 hours before a lesson still use a credit; test booking respects the 30-day wait and 6-month expiry on a learner's licence; and every GST invoice separates taxable school fees from untaxed government charges.
 
-| PS scene | Module |
-| --- | --- |
-| A nervous beginner calls | Enquiries, prospect-to-learner convert, and trial booking |
-| The 7 AM rush | Scheduling with shifts, woman-instructor filter, overlap guards, and late-cancel window |
-| Clutch, brake and the hill start | Progress notes (rating 1-5), readiness flag, and parent share link |
-| From learner's licence to test day | Licence clock guards, dues check, test history, and retakes |
-| Car 7 won't start | Fleet status state machine, breakdown alerts, vehicle costs, and fine tracing |
-| The owner, at the end of the month | GST-split invoices, partial payments, live SQL KPIs, CSV export, and alerts |
+| PS scene                           | Module                                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| A nervous beginner calls           | Enquiries, prospect-to-learner convert, and trial booking                               |
+| The 7 AM rush                      | Scheduling with shifts, woman-instructor filter, overlap guards, and late-cancel window |
+| Clutch, brake and the hill start   | Progress notes (rating 1-5), readiness flag, and parent share link                      |
+| From learner's licence to test day | Licence clock guards, dues check, test history, and retakes                             |
+| Car 7 won't start                  | Fleet status state machine, breakdown alerts, vehicle costs, and fine tracing           |
+| The owner, at the end of the month | GST-split invoices, partial payments, live SQL KPIs, CSV export, and alerts             |
 
 ## Run in 4 commands
 
@@ -35,6 +35,7 @@ The test suite makes real HTTP calls against a running app server and Postgres. 
 `db:reset` drops and reseeds; use `db:migrate` + `seed` to keep data.
 
 Seed modes:
+
 - Default (`npm run seed`): full demo seed with all PS scenes, 2,070 historical lessons across the past 60 days, Meera's `07:00-07:45 IST` lesson tomorrow (`lesson-meera-demo-0700`), and a `SCHEDULED` course lesson starting ~2 hours after seed time (`lesson-late-cancel-demo`) for live late-cancel demos.
 - Minimal (`SEED_MODE=minimal npm run seed`): seeds only the owner account and the 4 courses.
 
@@ -394,12 +395,12 @@ sequenceDiagram
 
 All seeded accounts share the password `Clutch@123`:
 
-| Role | Phone | Email | Person |
-| --- | --- | --- | --- |
-| OWNER | `9820000001` | `owner@firstgear.local` | Rajiv Chitale |
-| STAFF | `9820000002` | `staff@firstgear.local` | Sneha Pawar |
+| Role       | Phone        | Email                   | Person         |
+| ---------- | ------------ | ----------------------- | -------------- |
+| OWNER      | `9820000001` | `owner@firstgear.local` | Rajiv Chitale  |
+| STAFF      | `9820000002` | `staff@firstgear.local` | Sneha Pawar    |
 | INSTRUCTOR | `9820000101` | `meera@firstgear.local` | Meera Deshmukh |
-| LEARNER | `9820000201` | `aarav@firstgear.local` | Aarav Mehta |
+| LEARNER    | `9820000201` | `aarav@firstgear.local` | Aarav Mehta    |
 
 ## Proof numbers
 

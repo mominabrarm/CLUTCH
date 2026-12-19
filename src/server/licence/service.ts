@@ -52,7 +52,11 @@ function assertLicenceWindow(llrIssueDate: Date | null, testDate: Date): void {
 
   const latestEligible = addUtcMonths(llrDay, MAX_LLR_VALIDITY_MONTHS);
   if (testDay > latestEligible) {
-    throw new AppError("LICENCE_EXPIRED", 422, "Learner's licence expires 6 months after issue date");
+    throw new AppError(
+      "LICENCE_EXPIRED",
+      422,
+      "Learner's licence expires 6 months after issue date"
+    );
   }
 }
 
@@ -197,10 +201,7 @@ export async function bookLicenceTest(enrollmentId: string, input: BookLicenceTe
   });
 }
 
-export async function recordLicenceTestResult(
-  licenceTestId: string,
-  input: RecordTestResultInput
-) {
+export async function recordLicenceTestResult(licenceTestId: string, input: RecordTestResultInput) {
   return prisma.$transaction(async (tx) => {
     const licenceTest = await tx.licenceTest.findUnique({
       where: { id: licenceTestId },

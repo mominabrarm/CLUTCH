@@ -130,15 +130,9 @@ function escapeCsvCell(value: string | number | null): string {
 export async function getKpis(range: KpiRange): Promise<KpisResult> {
   const { start, end } = resolveIstRangeBounds(range);
 
-  const [
-    instructorRows,
-    incomeRows,
-    debtorRows,
-    vehicleCostRows,
-    passRateRows,
-    enquiryRows,
-  ] = await Promise.all([
-    prisma.$queryRaw<InstructorKpiRow[]>`
+  const [instructorRows, incomeRows, debtorRows, vehicleCostRows, passRateRows, enquiryRows] =
+    await Promise.all([
+      prisma.$queryRaw<InstructorKpiRow[]>`
       SELECT
         i.id AS "instructorId",
         i.name AS "name",
@@ -153,7 +147,7 @@ export async function getKpis(range: KpiRange): Promise<KpisResult> {
       GROUP BY i.id, i.name
       ORDER BY "hours" DESC, i.name ASC
     `,
-    prisma.$queryRaw<IncomeByCourseRow[]>`
+      prisma.$queryRaw<IncomeByCourseRow[]>`
       SELECT
         c.name AS "courseName",
         COALESCE(SUM(p.amount), 0)::numeric(12,2)::text AS "amount"
@@ -167,7 +161,7 @@ export async function getKpis(range: KpiRange): Promise<KpisResult> {
       GROUP BY c.id, c.name
       ORDER BY COALESCE(SUM(p.amount), 0) DESC, c.name ASC
     `,
-    prisma.$queryRaw<DebtorRow[]>`
+      prisma.$queryRaw<DebtorRow[]>`
       WITH invoice_balances AS (
         SELECT
           i.id,
@@ -189,7 +183,7 @@ export async function getKpis(range: KpiRange): Promise<KpisResult> {
       GROUP BY l.id, l.name
       ORDER BY SUM(ib.balance) DESC, l.name ASC
     `,
-    prisma.$queryRaw<VehicleCostRow[]>`
+      prisma.$queryRaw<VehicleCostRow[]>`
       SELECT
         v.id AS "vehicleId",
         v.registration AS "registration",
@@ -203,20 +197,20 @@ export async function getKpis(range: KpiRange): Promise<KpisResult> {
       GROUP BY v.id, v.registration, v.breakdown_count
       ORDER BY COALESCE(SUM(vc.amount), 0) DESC, v.registration ASC
     `,
-    prisma.$queryRaw<RatioRow[]>`
+      prisma.$queryRaw<RatioRow[]>`
       SELECT
         COUNT(*) FILTER (WHERE result = 'PASSED')::int AS "numerator",
         COUNT(*)::int AS "denominator"
       FROM licence_tests
       WHERE attempt_number = 1 AND result IS NOT NULL
     `,
-    prisma.$queryRaw<RatioRow[]>`
+      prisma.$queryRaw<RatioRow[]>`
       SELECT
         COUNT(*) FILTER (WHERE status = 'CONVERTED')::int AS "numerator",
         COUNT(*)::int AS "denominator"
       FROM enquiries
     `,
-  ]);
+    ]);
 
   const lessonsCount = instructorRows.reduce((sum, row) => sum + row.lessonsCount, 0);
   const instructorHours = instructorRows.map((row) => ({

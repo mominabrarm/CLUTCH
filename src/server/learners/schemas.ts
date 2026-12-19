@@ -31,7 +31,10 @@ export const listLearnersQuerySchema = z.object({
 
 export const createLearnerSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120),
-  phone: z.string().trim().regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid phone number"),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid phone number"),
   address: z.string().trim().max(300).optional(),
   pickupAddress: z.string().trim().max(300).optional(),
   vehicleType: z.enum(["CAR", "SCOOTER"]),
