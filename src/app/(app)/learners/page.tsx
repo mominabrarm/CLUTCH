@@ -1,0 +1,363 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { z } from "zod";
+import { createProspect, getLearners, type LearnerSummary } from "@/lib/api-client";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { PageHeader } from "@/components/ui/page-header";
+import { Select } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, type TableColumn } from "@/components/ui/table";
+import { Toast } from "@/components/ui/toast";
+import { formatDateIST, toIstIsoFromDateInput } from "@/lib/format";
+
+const prospectSchema = z.object({
+  name: z.string().trim().min(1, "Enter the learner name."),
+  phone: z.string().trim().min(1, "Enter a phone number."),
+  address: z.string().optional(),
+  pickupAddress: z.string().optional(),
+  vehicleType: z.enum(["CAR", "SCOOTER"]),
+  llrIssueDate: z.string().optional(),
+  prefersWomanInstructor: z.boolean(),
+});
+
+function formatCourseProgress(learner: LearnerSummary): string {
+  const active = learner.activeEnrollment;
+  if (!active) return "—";
+  const used = Math.max(0, active.lessonCount - active.lessonsRemaining);
+  return `Lesson ${used} of ${active.lessonCount}`;
+}
+
+export default function LearnersPage() {
+  const [learners, setLearners] = useState<LearnerSummary[]>([]);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; phone?: string }>({});
+  const [success, setSuccess] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [pickupAddress, setPickupAddress] = useState("");
+  const [vehicleType, setVehicleType] = useState<"CAR" | "SCOOTER">("CAR");
+  const [llrIssueDate, setLlrIssueDate] = useState("");
+  const [prefersWomanInstructor, setPrefersWomanInstructor] = useState(false);
+
+  const loadLearners = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    const result = await getLearners(search);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      setLearners([]);
+    } else {
+      setLearners(result.data.items);
+    }
+    setIsLoading(false);
+  }, [search]);
+
+  useEffect(() => {
+    loadLearners();
+  }, [loadLearners]);
+
+  async function handleCreateProspect(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setFieldErrors({});
+    const parsed = prospectSchema.safeParse({
+      name,
+      phone,
+      address: address || undefined,
+      pickupAddress: pickupAddress || undefined,
+      vehicleType,
+      llrIssueDate: llrIssueDate ? toIstIsoFromDateInput(llrIssueDate) : undefined,
+      prefersWomanInstructor,
+    });
+    if (!parsed.success) {
+      const nextErrors: { name?: string; phone?: string } = {};
+      for (const issue of parsed.error.issues) {
+        if (issue.path[0] === "name") nextErrors.name = issue.message;
+        if (issue.path[0] === "phone") nextErrors.phone = issue.message;
+      }
+      setFieldErrors(nextErrors);
+      return;
+    }
+
+    setIsCreating(true);
+    const result = await createProspect(parsed.data);
+    setIsCreating(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+
+    setIsModalOpen(false);
+    setName("");
+    setPhone("");
+    setAddress("");
+    setPickupAddress("");
+    setLlrIssueDate("");
+    setPrefersWomanInstructor(false);
+    setSuccess("Prospect created.");
+    await loadLearners();
+  }
+
+  const columns: TableColumn<LearnerSummary>[] = [
+    {
+      key: "learner",
+      header: "Learner",
+      render: (learner) => (
+        <div>
+          <Link
+            className="font-medium text-primary hover:underline"
+            href={`/learners/${learner.id}`}
+          >
+            {learner.name}
+          </Link>
+          <p className="text-xs text-slate-600 tabular-nums">{learner.phone}</p>
+        </div>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (learner) => <StatusBadge status={learner.status} />,
+    },
+    {
+      key: "documents",
+      header: "Documents",
+      render: (learner) => (
+        <Badge variant={learner.documentsComplete ? "success" : "warning"}>
+          {learner.documentsComplete ? "Complete" : "Missing"}
+        </Badge>
+      ),
+    },
+    {
+      key: "readiness",
+      header: "Readiness",
+      render: (learner) => (
+        <Badge variant={learner.isReady ? "success" : "neutral"}>
+          {learner.isReady ? "Ready" : "Not ready"}
+        </Badge>
+      ),
+    },
+    {
+      key: "llr",
+      header: "LLR",
+      render: (learner) =>
+        learner.llrIssueDate ? (
+          <span className="text-xs text-slate-700 tabular-nums">
+            {formatDateIST(learner.llrIssueDate)}
+          </span>
+        ) : (
+          <Badge variant="warning">No LLR</Badge>
+        ),
+    },
+    {
+      key: "course",
+      header: "Course",
+      render: (learner) =>
+        learner.activeEnrollment ? (
+          <div>
+            <span className="text-slate-900">{learner.activeEnrollment.courseName}</span>
+            <span className="block text-xs text-slate-600 tabular-nums">
+              {formatCourseProgress(learner)}
+            </span>
+          </div>
+        ) : (
+          <span className="text-slate-600">—</span>
+        ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (learner) => (
+        <Link
+          className="text-xs font-medium text-primary hover:underline"
+          href={`/learners/${learner.id}`}
+        >
+          Open
+        </Link>
+      ),
+    },
+  ];
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        action={<Button onClick={() => setIsModalOpen(true)}>Create prospect</Button>}
+        description="Search learners, inspect documents, readiness, LLR dates, and enrollments."
+        title="Learners"
+      />
+
+      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {success ? (
+        <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
+      ) : null}
+
+      <form
+        className="flex flex-col gap-3 sm:flex-row sm:items-end"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSearch(query.trim());
+        }}
+      >
+        <div className="flex-1">
+          <Input
+            label="Search learners"
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Name or phone"
+            value={query}
+          />
+        </div>
+        <div className="flex gap-2">
+          <Button type="submit" variant="secondary">
+            Search
+          </Button>
+          {search ? (
+            <Button
+              onClick={() => {
+                setQuery("");
+                setSearch("");
+              }}
+              variant="ghost"
+            >
+              Clear
+            </Button>
+          ) : null}
+        </div>
+      </form>
+
+      {isLoading ? (
+        <div className="flex min-h-56 items-center justify-center">
+          <Spinner label="Loading learners" />
+        </div>
+      ) : error && learners.length === 0 ? (
+        <EmptyState
+          description="Try again when the service is available."
+          title="Learners could not be loaded"
+        />
+      ) : learners.length ? (
+        <>
+          <div className="hidden md:block">
+            <Table columns={columns} getRowKey={(learner) => learner.id} rows={learners} />
+          </div>
+          <ul className="space-y-3 md:hidden">
+            {learners.map((learner) => (
+              <li key={learner.id}>
+                <Link
+                  className="block rounded-lg border border-slate-200 bg-white p-4 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  href={`/learners/${learner.id}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-slate-900">{learner.name}</p>
+                      <p className="mt-0.5 text-xs text-slate-600 tabular-nums">{learner.phone}</p>
+                    </div>
+                    <StatusBadge status={learner.status} />
+                  </div>
+                  {learner.activeEnrollment ? (
+                    <p className="mt-2 text-xs font-medium text-slate-700 tabular-nums">
+                      {learner.activeEnrollment.courseName} · {formatCourseProgress(learner)}
+                    </p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Badge variant={learner.documentsComplete ? "success" : "warning"}>
+                      {learner.documentsComplete ? "Documents complete" : "Documents missing"}
+                    </Badge>
+                    <Badge variant={learner.isReady ? "success" : "neutral"}>
+                      {learner.isReady ? "Ready for test" : "Not ready"}
+                    </Badge>
+                    {!learner.llrIssueDate ? <Badge variant="warning">No LLR</Badge> : null}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <EmptyState
+          description={
+            search
+              ? "No learners match your search."
+              : "Create a prospect to begin a learner record."
+          }
+          title="No learners found"
+        />
+      )}
+
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Create prospect">
+        <form className="space-y-4" noValidate onSubmit={handleCreateProspect}>
+          <Input
+            error={fieldErrors.name}
+            label="Name"
+            onChange={(event) => setName(event.target.value)}
+            required
+            value={name}
+          />
+          <Input
+            autoComplete="tel"
+            error={fieldErrors.phone}
+            label="Phone"
+            onChange={(event) => setPhone(event.target.value)}
+            required
+            type="tel"
+            value={phone}
+          />
+          <Input
+            label="Address (optional)"
+            onChange={(event) => setAddress(event.target.value)}
+            value={address}
+          />
+          <Input
+            label="Pickup address (optional)"
+            onChange={(event) => setPickupAddress(event.target.value)}
+            value={pickupAddress}
+          />
+          <Select
+            label="Vehicle wanted"
+            onChange={(event) => setVehicleType(event.target.value as "CAR" | "SCOOTER")}
+            value={vehicleType}
+          >
+            <option value="CAR">Car</option>
+            <option value="SCOOTER">Scooter</option>
+          </Select>
+          <Input
+            label="Learner's licence issue date (optional)"
+            onChange={(event) => setLlrIssueDate(event.target.value)}
+            type="date"
+            value={llrIssueDate}
+          />
+          <label className="flex min-h-11 items-center gap-3 text-sm text-slate-800">
+            <input
+              checked={prefersWomanInstructor}
+              className="size-4 accent-primary"
+              onChange={(event) => setPrefersWomanInstructor(event.target.checked)}
+              type="checkbox"
+            />
+            Prefers a woman instructor
+          </label>
+          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+            <Button onClick={() => setIsModalOpen(false)} variant="secondary">
+              Cancel
+            </Button>
+            <Button isLoading={isCreating} type="submit">
+              Create prospect
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

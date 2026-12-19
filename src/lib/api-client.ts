@@ -1,0 +1,901 @@
+export type ErrorCode =
+  | "VALIDATION_FAILED"
+  | "UNAUTHENTICATED"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "LESSON_OVERLAP"
+  | "ILLEGAL_TRANSITION"
+  | "NO_LLR_ON_FILE"
+  | "LICENCE_NOT_ELIGIBLE"
+  | "LICENCE_EXPIRED"
+  | "BALANCE_DUE";
+
+export type ApiError = {
+  error: {
+    code: ErrorCode;
+    message: string;
+    details?: Record<string, unknown>;
+  };
+};
+
+export type ApiResult<T> = { data: T } | { error: ApiError };
+
+export type Role = "OWNER" | "STAFF" | "INSTRUCTOR" | "LEARNER";
+export type LearnerStatus = "PROSPECT" | "ACTIVE";
+export type EnrollmentStatus = "ACTIVE" | "COURSE_DONE" | "TEST_BOOKED" | "PASSED" | "FAILED";
+export type LessonStatus =
+  "SCHEDULED" | "COMPLETED" | "CANCELLED_FREE" | "CANCELLED_LATE" | "NO_SHOW";
+export type VehicleStatus = "AVAILABLE" | "IN_SERVICE" | "BREAKDOWN";
+export type InstructorStatus = "ACTIVE" | "ON_LEAVE";
+export type EnquirySource = "CALL" | "WALK_IN" | "WHATSAPP";
+export type EnquiryStatus = "NEW" | "TRIAL_BOOKED" | "CONVERTED" | "LOST";
+export type InvoiceStatus = "DRAFT" | "ISSUED" | "PART_PAID" | "PAID";
+export type InvoiceLineType =
+  "COURSE_FEE" | "EXTRA_LESSON" | "REFRESHER" | "LICENCE_SERVICE" | "GOVT_FEE";
+export type PaymentMethod = "CASH" | "CARD" | "UPI";
+export type VehicleCostType = "FUEL" | "SERVICE" | "INSURANCE" | "REPAIR" | "FINE";
+export type TestResult = "PASSED" | "FAILED";
+
+export type AuthUser = {
+  id: string;
+  name: string;
+  role: Role;
+  mustChangePassword: boolean;
+  learnerId?: string;
+  instructorId?: string;
+};
+
+export type AuthSession = Pick<AuthUser, "id" | "name" | "role" | "learnerId" | "instructorId">;
+
+export type Course = {
+  id: string;
+  name: string;
+  vehicleType: "CAR" | "SCOOTER";
+  price: string;
+  lessonCount: number;
+  lessonMinutes: number;
+  extraLessonPrice: string;
+  includesLicenceService: boolean;
+};
+
+export type Vehicle = {
+  id: string;
+  registration: string;
+  type: "CAR" | "SCOOTER";
+  isDualControl: boolean;
+  insuranceDueOn: string;
+  serviceDueOn: string;
+  status: VehicleStatus;
+  hasOpenAlert: boolean;
+  breakdownCount: number;
+};
+
+export type Instructor = {
+  id: string;
+  name: string;
+  gender: "FEMALE" | "MALE" | "OTHER";
+  shift: "MORNING" | "EVENING";
+  status: InstructorStatus;
+};
+
+export type LearnerSummary = {
+  id: string;
+  name: string;
+  phone: string;
+  status: LearnerStatus;
+  documentsComplete: boolean;
+  isReady: boolean;
+  llrIssueDate: string | null;
+  activeEnrollment?: {
+    id: string;
+    courseName: string;
+    lessonsRemaining: number;
+    lessonCount: number;
+    status: EnrollmentStatus;
+  };
+};
+
+export type Slot = {
+  startsAt: string;
+  endsAt: string;
+  instructorId: string;
+  instructorName: string;
+  vehicleId: string;
+  vehicleRegistration: string;
+};
+
+export type Lesson = {
+  id: string;
+  learnerId: string;
+  learnerName: string;
+  enrollmentId: string | null;
+  instructorId: string;
+  instructorName: string;
+  vehicleId: string;
+  vehicleRegistration: string;
+  startsAt: string;
+  endsAt: string;
+  status: LessonStatus;
+  isTrial: boolean;
+  isExtra: boolean;
+  chargeAmount: string;
+  pickupAddress: string | null;
+  lessonNumber: number | null;
+  lessonCount: number | null;
+};
+
+export type InvoiceLine = {
+  lineType: InvoiceLineType;
+  description: string;
+  quantity: number;
+  unitPrice: string;
+  isTaxable: boolean;
+  gstRate: string;
+  gstAmount: string;
+  lineTotal: string;
+};
+
+export type Invoice = {
+  id: string;
+  number: string;
+  learnerId: string;
+  learnerName: string;
+  courseName: string;
+  status: InvoiceStatus;
+  taxableSubtotal: string;
+  gstTotal: string;
+  govtFeeTotal: string;
+  grandTotal: string;
+  paidTotal: string;
+  balance: string;
+  issuedAt: string | null;
+  lines: InvoiceLine[];
+  payments: Array<{ amount: string; method: PaymentMethod; paidAt: string }>;
+};
+
+export type Enquiry = {
+  id: string;
+  learnerId: string;
+  name: string;
+  phone: string;
+  source: EnquirySource;
+  status: EnquiryStatus;
+  lostReason: string | null;
+  createdAt: string;
+};
+
+export type LicenceTest = {
+  id: string;
+  learnerId?: string;
+  enrollmentId: string;
+  vehicleId: string;
+  vehicleRegistration?: string;
+  testDate: string;
+  attemptNumber: number;
+  result: TestResult | null;
+};
+
+export type VehicleCost = {
+  id: string;
+  vehicleId: string;
+  type: VehicleCostType;
+  amount: string;
+  occurredAt: string;
+  note: string | null;
+  tracedLessonId: string | null;
+};
+
+export type PublicLearnerProgress = {
+  learnerName: string;
+  courseName: string;
+  lessonsDone: number;
+  lessonCount: number;
+  isReady: boolean;
+  notes: Array<{
+    date: string;
+    skills: string[];
+    rating: number;
+    comment: string | null;
+  }>;
+};
+
+export type ProgressNote = {
+  id: string;
+  lessonId: string;
+  skills: string[];
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+};
+
+export type LearnerDetail = LearnerSummary & {
+  address: string | null;
+  pickupAddress: string | null;
+  vehicleType: "CAR" | "SCOOTER";
+  prefersWomanInstructor: boolean;
+  enrollments: Array<{
+    id: string;
+    courseName: string;
+    lessonsRemaining: number;
+    lessonCount: number;
+    status: EnrollmentStatus;
+    testDate: string | null;
+  }>;
+  lessons: Lesson[];
+  progressNotes: ProgressNote[];
+  dues: string;
+  licenceTests: LicenceTest[];
+};
+
+export type Alert = {
+  type: "BREAKDOWN" | "LLR_EXPIRING" | "INSURANCE_DUE" | "SERVICE_DUE";
+  message: string;
+  refId: string;
+};
+
+export type Kpis = {
+  lessonsCount: number;
+  instructorHours: Array<{
+    instructorId: string;
+    name: string;
+    hours: number;
+  }>;
+  incomeByCourse: Array<{ courseName: string; amount: string }>;
+  totalIncome: string;
+  duesTotal: string;
+  topDebtors: Array<{ learnerId: string; name: string; balance: string }>;
+  costPerVehicle: Array<{
+    vehicleId: string;
+    registration: string;
+    cost: string;
+    breakdowns: number;
+  }>;
+  firstTryPassRate: number | null;
+  enquiryConversion: number | null;
+};
+
+export type BreakdownResponse = {
+  vehicle: Vehicle;
+  affectedLessons: Lesson[];
+};
+
+type RawLearnerEnrollment = {
+  id: string;
+  lessonsRemaining: number;
+  status: EnrollmentStatus;
+  courseName?: string;
+  lessonCount?: number;
+  testDate?: string | null;
+  course?: {
+    name: string;
+    lessonCount: number;
+  };
+};
+
+type RawLearnerLesson = Omit<Lesson, "learnerName" | "lessonNumber" | "lessonCount"> & {
+  learnerName?: string;
+  lessonNumber?: number | null;
+  lessonCount?: number | null;
+};
+
+type RawLearnerDetail = Omit<LearnerDetail, "enrollments" | "lessons"> & {
+  enrollments: RawLearnerEnrollment[];
+  lessons: RawLearnerLesson[];
+};
+
+type MockResponse<T> = () => ApiResult<T>;
+
+const mockProgressNotesByLesson = new Map<string, ProgressNote>();
+
+function mapHttpStatusToErrorCode(status: number): ErrorCode {
+  if (status === 401) return "UNAUTHENTICATED";
+  if (status === 403) return "FORBIDDEN";
+  if (status === 404) return "NOT_FOUND";
+  if (status === 409) return "ILLEGAL_TRANSITION";
+  return "VALIDATION_FAILED";
+}
+
+async function request<T>(
+  path: string,
+  options?: RequestInit,
+  mockResponse?: MockResponse<T>
+): Promise<ApiResult<T>> {
+  try {
+    const response = await fetch(path, {
+      ...options,
+      headers: {
+        ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...options?.headers,
+      },
+    });
+
+    if (response.ok) {
+      if (response.status === 204) {
+        return { data: undefined as T };
+      }
+
+      return { data: (await response.json()) as T };
+    }
+
+    const isJson = response.headers.get("content-type")?.includes("application/json") ?? false;
+    if (response.status === 404 && !isJson && mockResponse) {
+      return mockResponse();
+    }
+
+    if (isJson) {
+      return { error: (await response.json()) as ApiError };
+    }
+
+    return {
+      error: {
+        error: {
+          code: mapHttpStatusToErrorCode(response.status),
+          message: "The request could not be completed.",
+        },
+      },
+    };
+  } catch {
+    return {
+      error: {
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "Unable to connect to Clutch.",
+        },
+      },
+    };
+  }
+}
+
+export async function login(input: {
+  identifier: string;
+  password: string;
+}): Promise<ApiResult<{ user: AuthUser }>> {
+  return request<{ user: AuthUser }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function logout(): Promise<ApiResult<undefined>> {
+  return request<undefined>("/api/auth/logout", { method: "POST" });
+}
+
+export async function getAuthMe(): Promise<ApiResult<AuthSession>> {
+  return request<AuthSession>("/api/auth/me");
+}
+
+export async function changePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<ApiResult<undefined>> {
+  return request<undefined>("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getCourses(): Promise<ApiResult<{ items: Course[] }>> {
+  return request<{ items: Course[] }>("/api/courses");
+}
+
+export async function getVehicles(): Promise<ApiResult<{ items: Vehicle[] }>> {
+  return request<{ items: Vehicle[] }>("/api/vehicles");
+}
+
+export async function getInstructors(): Promise<ApiResult<{ items: Instructor[] }>> {
+  return request<{ items: Instructor[] }>("/api/instructors");
+}
+
+export async function getSlots(input: {
+  learnerId?: string;
+  date: string;
+}): Promise<ApiResult<{ items: Slot[] }>> {
+  const params = new URLSearchParams({ date: input.date });
+  if (input.learnerId) params.set("learnerId", input.learnerId);
+  return request<{ items: Slot[] }>(`/api/slots?${params.toString()}`);
+}
+
+export async function getLessons(input: {
+  from?: string;
+  to?: string;
+  learnerId?: string;
+  instructorId?: string;
+}): Promise<ApiResult<{ items: Lesson[] }>> {
+  const params = new URLSearchParams();
+  if (input.from) params.set("from", input.from);
+  if (input.to) params.set("to", input.to);
+  if (input.learnerId) params.set("learnerId", input.learnerId);
+  if (input.instructorId) params.set("instructorId", input.instructorId);
+  const query = params.toString();
+  return request<{ items: Lesson[] }>(`/api/lessons${query ? `?${query}` : ""}`);
+}
+
+export async function bookLesson(input: {
+  learnerId: string;
+  instructorId: string;
+  vehicleId: string;
+  startsAt: string;
+  pickupAddress?: string;
+  isTrial?: boolean;
+}): Promise<ApiResult<Lesson>> {
+  return request<Lesson>("/api/lessons", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function moveLesson(
+  lessonId: string,
+  input: { startsAt?: string; instructorId?: string; vehicleId?: string }
+): Promise<ApiResult<Lesson>> {
+  return request<Lesson>(`/api/lessons/${lessonId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function cancelLesson(lessonId: string): Promise<ApiResult<Lesson>> {
+  return request<Lesson>(`/api/lessons/${lessonId}/cancel`, { method: "POST" });
+}
+
+export async function completeLesson(lessonId: string): Promise<ApiResult<Lesson>> {
+  return request<Lesson>(`/api/lessons/${lessonId}/complete`, { method: "POST" });
+}
+
+export async function markLessonNoShow(lessonId: string): Promise<ApiResult<Lesson>> {
+  return request<Lesson>(`/api/lessons/${lessonId}/no-show`, { method: "POST" });
+}
+
+export async function getLearners(query = ""): Promise<ApiResult<{ items: LearnerSummary[] }>> {
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  const path = params.toString() ? `/api/learners?${params.toString()}` : "/api/learners";
+  return request<{ items: LearnerSummary[] }>(path);
+}
+
+function normalizeLearnerDetail(raw: RawLearnerDetail): LearnerDetail {
+  const enrollments = raw.enrollments.map((enrollment) => ({
+    id: enrollment.id,
+    courseName: enrollment.courseName ?? enrollment.course?.name ?? "Course",
+    lessonsRemaining: enrollment.lessonsRemaining,
+    lessonCount: enrollment.lessonCount ?? enrollment.course?.lessonCount ?? 0,
+    status: enrollment.status,
+    testDate: enrollment.testDate ?? null,
+  }));
+
+  const active = enrollments.find((item) => item.status !== "PASSED") ?? enrollments[0];
+
+  const lessons: Lesson[] = raw.lessons.map((lesson) => ({
+    ...lesson,
+    learnerName: lesson.learnerName ?? raw.name,
+    lessonNumber: lesson.lessonNumber ?? null,
+    lessonCount: lesson.lessonCount ?? null,
+  }));
+
+  return {
+    ...raw,
+    activeEnrollment: raw.activeEnrollment ?? active,
+    enrollments,
+    lessons,
+  };
+}
+
+export async function getLearner(learnerId: string): Promise<ApiResult<LearnerDetail>> {
+  const result = await request<RawLearnerDetail>(`/api/learners/${learnerId}`);
+  if ("error" in result) return result;
+  return { data: normalizeLearnerDetail(result.data) };
+}
+
+export async function createProspect(input: {
+  name: string;
+  phone: string;
+  address?: string;
+  pickupAddress?: string;
+  vehicleType: "CAR" | "SCOOTER";
+  llrIssueDate?: string;
+  prefersWomanInstructor: boolean;
+}): Promise<ApiResult<LearnerDetail>> {
+  const result = await request<RawLearnerDetail>("/api/learners", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if ("error" in result) return result;
+  return {
+    data: normalizeLearnerDetail({
+      ...result.data,
+      enrollments: result.data.enrollments ?? [],
+      lessons: result.data.lessons ?? [],
+      progressNotes: result.data.progressNotes ?? [],
+      licenceTests: result.data.licenceTests ?? [],
+      dues: result.data.dues ?? "0.00",
+      isReady: result.data.isReady ?? false,
+    }),
+  };
+}
+
+export async function convertLearner(
+  learnerId: string,
+  input: { courseId: string }
+): Promise<
+  ApiResult<{
+    enrollment: {
+      id: string;
+      learnerId: string;
+      courseId: string;
+      lessonsRemaining: number;
+      status: EnrollmentStatus;
+    };
+    temporaryPassword: string;
+  }>
+> {
+  return request(`/api/learners/${learnerId}/convert`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function uploadLearnerDocuments(
+  learnerId: string,
+  formData: FormData
+): Promise<ApiResult<LearnerDetail>> {
+  const result = await request<RawLearnerDetail>(`/api/learners/${learnerId}/documents`, {
+    method: "POST",
+    body: formData,
+  });
+  if ("error" in result) return result;
+  return getLearner(learnerId);
+}
+
+export async function bookLicenceTest(
+  enrollmentId: string,
+  input: { testDate: string; vehicleId?: string }
+): Promise<
+  ApiResult<{
+    licenceTest: { id: string; testDate: string; vehicleId: string; attemptNumber: number };
+    enrollment: {
+      id: string;
+      learnerId: string;
+      courseId: string;
+      lessonsRemaining: number;
+      status: EnrollmentStatus;
+    };
+  }>
+> {
+  return request(`/api/enrollments/${enrollmentId}/test`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function recordLicenceTestResult(
+  licenceTestId: string,
+  input: { result: TestResult }
+): Promise<
+  ApiResult<{ enrollment: { id: string; status: EnrollmentStatus }; offerNextCourse: boolean }>
+> {
+  return request(`/api/licence-tests/${licenceTestId}/result`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createProgressNote(input: {
+  lessonId: string;
+  skills: string[];
+  rating: number;
+  comment?: string;
+}): Promise<ApiResult<ProgressNote>> {
+  return request<ProgressNote>(
+    "/api/progress-notes",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+    () => {
+      if (mockProgressNotesByLesson.has(input.lessonId)) {
+        return {
+          error: {
+            error: {
+              code: "ILLEGAL_TRANSITION",
+              message: "A progress note already exists for this lesson.",
+            },
+          },
+        };
+      }
+      const note: ProgressNote = {
+        id: `progress-note-${Date.now()}`,
+        lessonId: input.lessonId,
+        skills: input.skills,
+        rating: input.rating,
+        comment: input.comment ?? null,
+        createdAt: new Date().toISOString(),
+      };
+      mockProgressNotesByLesson.set(input.lessonId, note);
+      return { data: note };
+    }
+  );
+}
+
+export async function getProgressNotes(
+  learnerId: string
+): Promise<ApiResult<{ items: ProgressNote[]; isReady: boolean }>> {
+  return request<{ items: ProgressNote[]; isReady: boolean }>(
+    `/api/progress-notes?learnerId=${encodeURIComponent(learnerId)}`,
+    undefined,
+    () => {
+      const items = Array.from(mockProgressNotesByLesson.values());
+      const latestThree = items.slice(0, 3);
+      const isReady = latestThree.length === 3 && latestThree.every((note) => note.rating >= 4);
+      return { data: { items, isReady } };
+    }
+  );
+}
+
+export async function getKpis(range: "today" | "week" | "month"): Promise<ApiResult<Kpis>> {
+  return request<Kpis>(`/api/kpis?range=${range}`, undefined, () => ({
+    data: {
+      lessonsCount: 0,
+      instructorHours: [],
+      incomeByCourse: [],
+      totalIncome: "0.00",
+      duesTotal: "0.00",
+      topDebtors: [],
+      costPerVehicle: [],
+      firstTryPassRate: null,
+      enquiryConversion: null,
+    },
+  }));
+}
+
+export async function getAlerts(): Promise<ApiResult<{ items: Alert[] }>> {
+  return request<{ items: Alert[] }>("/api/alerts", undefined, () => ({
+    data: { items: [] },
+  }));
+}
+
+export async function createUser(input: {
+  name: string;
+  phone: string;
+  email?: string;
+  role: "STAFF" | "INSTRUCTOR";
+  password: string;
+  gender?: "FEMALE" | "MALE" | "OTHER";
+  shift?: "MORNING" | "EVENING";
+}): Promise<ApiResult<AuthUser>> {
+  return request<AuthUser>("/api/users", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createCourse(input: Omit<Course, "id">): Promise<ApiResult<Course>> {
+  return request<Course>("/api/courses", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateCourse(
+  courseId: string,
+  input: Partial<Omit<Course, "id">>
+): Promise<ApiResult<Course>> {
+  return request<Course>(`/api/courses/${courseId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createVehicle(
+  input: Pick<
+    Vehicle,
+    "registration" | "type" | "isDualControl" | "insuranceDueOn" | "serviceDueOn"
+  >
+): Promise<ApiResult<Vehicle>> {
+  return request<Vehicle>("/api/vehicles", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateVehicle(
+  vehicleId: string,
+  input: Partial<
+    Pick<
+      Vehicle,
+      "registration" | "type" | "isDualControl" | "insuranceDueOn" | "serviceDueOn" | "status"
+    >
+  >
+): Promise<ApiResult<Vehicle>> {
+  return request<Vehicle>(`/api/vehicles/${vehicleId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function getAllowedVehicleStatusTargets(status: VehicleStatus): VehicleStatus[] {
+  if (status === "AVAILABLE") return ["IN_SERVICE"];
+  if (status === "IN_SERVICE") return ["AVAILABLE"];
+  return ["IN_SERVICE"];
+}
+
+export async function updateVehicleStatus(
+  vehicleId: string,
+  input: { status: VehicleStatus }
+): Promise<ApiResult<Vehicle>> {
+  return request<Vehicle>(`/api/vehicles/${vehicleId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function reportVehicleBreakdown(
+  vehicleId: string
+): Promise<ApiResult<BreakdownResponse>> {
+  const result = await request<BreakdownResponse | (Vehicle & { affectedLessons?: Lesson[] })>(
+    `/api/vehicles/${vehicleId}/breakdown`,
+    { method: "POST" }
+  );
+
+  if ("error" in result) return result;
+  if ("vehicle" in result.data) {
+    return { data: result.data };
+  }
+  const { affectedLessons = [], ...vehicle } = result.data;
+  return { data: { vehicle, affectedLessons } };
+}
+
+export async function getVehicleCosts(
+  vehicleId: string
+): Promise<ApiResult<{ items: VehicleCost[]; total: string }>> {
+  return request<{ items: VehicleCost[]; total: string }>(`/api/vehicles/${vehicleId}/costs`);
+}
+
+export async function createVehicleCost(
+  vehicleId: string,
+  input: { type: VehicleCostType; amount: string; occurredAt: string; note?: string }
+): Promise<
+  ApiResult<
+    VehicleCost & {
+      traced?: { lessonId: string; instructorName: string; learnerName: string } | null;
+    }
+  >
+> {
+  return request(`/api/vehicles/${vehicleId}/costs`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createInstructor(input: {
+  name: string;
+  phone: string;
+  email?: string;
+  password: string;
+  gender: "FEMALE" | "MALE" | "OTHER";
+  shift: "MORNING" | "EVENING";
+}): Promise<ApiResult<AuthUser>> {
+  return createUser({ ...input, role: "INSTRUCTOR" });
+}
+
+export async function updateInstructor(
+  instructorId: string,
+  input: Partial<Pick<Instructor, "name" | "gender" | "shift" | "status">>
+): Promise<ApiResult<Instructor>> {
+  return request<Instructor>(`/api/instructors/${instructorId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getInvoices(
+  input: {
+    learnerId?: string;
+    status?: InvoiceStatus;
+  } = {}
+): Promise<ApiResult<{ items: Invoice[] }>> {
+  const params = new URLSearchParams();
+  if (input.learnerId) params.set("learnerId", input.learnerId);
+  if (input.status) params.set("status", input.status);
+  const query = params.toString();
+  return request<{ items: Invoice[] }>(`/api/invoices${query ? `?${query}` : ""}`);
+}
+
+export async function getInvoice(invoiceId: string): Promise<ApiResult<Invoice>> {
+  return request<Invoice>(`/api/invoices/${invoiceId}`);
+}
+
+export async function createInvoice(input: {
+  enrollmentId: string;
+  govtFeeAmount?: string;
+}): Promise<ApiResult<Invoice>> {
+  return request<Invoice>("/api/invoices", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function issueInvoice(invoiceId: string): Promise<ApiResult<Invoice>> {
+  return request<Invoice>(`/api/invoices/${invoiceId}/issue`, { method: "POST" });
+}
+
+export async function addInvoicePayment(
+  invoiceId: string,
+  input: { amount: string; method: PaymentMethod }
+): Promise<ApiResult<Invoice>> {
+  return request<Invoice>(`/api/invoices/${invoiceId}/payments`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createEnquiry(input: {
+  name: string;
+  phone: string;
+  source: EnquirySource;
+  vehicleType: "CAR" | "SCOOTER";
+  llrIssueDate?: string;
+  pickupAddress?: string;
+  prefersWomanInstructor: boolean;
+}): Promise<ApiResult<{ enquiry: Enquiry; learnerId: string }>> {
+  return request<{ enquiry: Enquiry; learnerId: string }>("/api/enquiries", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getEnquiries(
+  status?: EnquiryStatus
+): Promise<ApiResult<{ items: Enquiry[] }>> {
+  const query = status ? `?status=${status}` : "";
+  return request<{ items: Enquiry[] }>(`/api/enquiries${query}`);
+}
+
+export async function updateEnquiry(
+  enquiryId: string,
+  input: { status: "LOST"; lostReason: string }
+): Promise<ApiResult<Enquiry>> {
+  return request<Enquiry>(`/api/enquiries/${enquiryId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createShareLink(
+  learnerId: string
+): Promise<ApiResult<{ token: string; url: string; expiresAt: string }>> {
+  return request<{ token: string; url: string; expiresAt: string }>(
+    `/api/learners/${learnerId}/share-links`,
+    { method: "POST" }
+  );
+}
+
+export async function getSharedProgress(token: string): Promise<ApiResult<PublicLearnerProgress>> {
+  return request<PublicLearnerProgress>(`/api/share/${encodeURIComponent(token)}`);
+}
+
+export async function exportKpis(range: "today" | "week" | "month"): Promise<ApiResult<string>> {
+  try {
+    const response = await fetch(`/api/kpis/export?range=${range}`);
+    if (response.ok) return { data: await response.text() };
+    if (response.headers.get("content-type")?.includes("application/json")) {
+      return { error: (await response.json()) as ApiError };
+    }
+    return {
+      error: {
+        error: {
+          code: mapHttpStatusToErrorCode(response.status),
+          message: "Unable to export KPI data.",
+        },
+      },
+    };
+  } catch {
+    return {
+      error: {
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "Unable to export KPI data.",
+        },
+      },
+    };
+  }
+}

@@ -1,0 +1,888 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useParams } from "next/navigation";
+import { z } from "zod";
+import {
+  bookLicenceTest,
+  convertLearner,
+  createShareLink,
+  getCourses,
+  getInvoices,
+  getLearner,
+  getVehicles,
+  recordLicenceTestResult,
+  uploadLearnerDocuments,
+  type Course,
+  type Invoice,
+  type LearnerDetail,
+  type TestResult,
+  type Vehicle,
+} from "@/lib/api-client";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { PageHeader } from "@/components/ui/page-header";
+import { Select } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, type TableColumn } from "@/components/ui/table";
+import { Toast } from "@/components/ui/toast";
+import {
+  addDaysToDate,
+  addMonthsToDate,
+  formatDateIST,
+  formatDateInputIST,
+  formatDateTimeIST,
+  formatLessonProgressLabel,
+  formatRupees,
+  toIstIsoFromDateInput,
+} from "@/lib/format";
+
+const convertSchema = z.object({ courseId: z.string().min(1, "Choose a course.") });
+const documentSchema = z.object({
+  idProof: z.instanceof(File, { message: "Choose an ID proof." }),
+  addressProof: z.instanceof(File, { message: "Choose an address proof." }),
+  photo: z.instanceof(File, { message: "Choose a photo." }),
+});
+const licenceTestSchema = z.object({
+  enrollmentId: z.string().min(1, "Choose an enrollment."),
+  testDate: z.string().min(1, "Choose a test date."),
+  vehicleId: z.string().optional(),
+});
+
+function formatTestErrorMessage(
+  code: string,
+  fallbackMessage: string,
+  learner: LearnerDetail,
+  selectedDate: string
+): string {
+  const llrText = learner.llrIssueDate ? formatDateIST(learner.llrIssueDate) : null;
+  const eligibleFromText = learner.llrIssueDate
+    ? formatDateIST(addDaysToDate(learner.llrIssueDate, 30))
+    : null;
+  const expiryText = learner.llrIssueDate
+    ? formatDateIST(addMonthsToDate(learner.llrIssueDate, 6))
+    : null;
+  const selectedText = selectedDate ? formatDateIST(toIstIsoFromDateInput(selectedDate)) : "";
+
+  if (code === "NO_LLR_ON_FILE") {
+    return "No learner's licence (LLR) is on file for this learner. Record their LLR issue date before booking a test.";
+  }
+  if (code === "LICENCE_NOT_ELIGIBLE" && llrText && eligibleFromText) {
+    return `Test date ${selectedText} is before the 30-day wait. LLR was issued on ${llrText}; eligible from ${eligibleFromText}.`;
+  }
+  if (code === "LICENCE_EXPIRED" && llrText && expiryText) {
+    return `Learner's licence expired on ${expiryText} (6 months from LLR issue on ${llrText}). Cannot book for ${selectedText}.`;
+  }
+  if (code === "BALANCE_DUE") {
+    return `Outstanding balance of ${formatRupees(learner.dues)} must be cleared before booking a licence test.`;
+  }
+  return fallbackMessage;
+}
+
+export default function LearnerDetailPage() {
+  const params = useParams<{ id: string }>();
+  const learnerId = params.id;
+  const [learner, setLearner] = useState<LearnerDetail | null>(null);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [testError, setTestError] = useState<{ code: string; message: string } | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [offerNextCourse, setOfferNextCourse] = useState(false);
+  const [isConvertOpen, setIsConvertOpen] = useState(false);
+  const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
+  const [isTestOpen, setIsTestOpen] = useState(false);
+  const [convertedPassword, setConvertedPassword] = useState<string | null>(null);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [testEnrollmentId, setTestEnrollmentId] = useState("");
+  const [testDate, setTestDate] = useState("");
+  const [testVehicleId, setTestVehicleId] = useState("");
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const loadLearner = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    const [learnerResult, courseResult, vehicleResult, invoiceResult] = await Promise.all([
+      getLearner(learnerId),
+      getCourses(),
+      getVehicles(),
+      getInvoices({ learnerId }),
+    ]);
+
+    if ("error" in learnerResult) {
+      setLearner(null);
+      setError(learnerResult.error.error.message);
+    } else {
+      setLearner(learnerResult.data);
+    }
+
+    if ("data" in courseResult) setCourses(courseResult.data.items);
+    if ("data" in vehicleResult) setVehicles(vehicleResult.data.items);
+    if ("data" in invoiceResult) setInvoices(invoiceResult.data.items);
+    setIsLoading(false);
+  }, [learnerId]);
+
+  useEffect(() => {
+    loadLearner();
+  }, [loadLearner]);
+
+  async function handleConvert(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!learner) return;
+    setError(null);
+    const parsed = convertSchema.safeParse({ courseId: selectedCourseId });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Choose a course.");
+      return;
+    }
+
+    setIsSaving(true);
+    const result = await convertLearner(learner.id, parsed.data);
+    setIsSaving(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+
+    setIsConvertOpen(false);
+    setConvertedPassword(result.data.temporaryPassword);
+    setSuccess("Learner converted and enrolled.");
+    await loadLearner();
+  }
+
+  async function handleUploadDocuments(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!learner) return;
+    setUploadError(null);
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const parsed = documentSchema.safeParse({
+      idProof: data.get("idProof"),
+      addressProof: data.get("addressProof"),
+      photo: data.get("photo"),
+    });
+    if (!parsed.success) {
+      setUploadError(parsed.error.issues[0]?.message ?? "Choose all three documents.");
+      return;
+    }
+
+    setUploading(true);
+    const result = await uploadLearnerDocuments(learner.id, data);
+    setUploading(false);
+    if ("error" in result) {
+      setUploadError(result.error.error.message);
+      return;
+    }
+
+    setLearner(result.data);
+    setIsDocumentsOpen(false);
+    setSuccess("Learner documents uploaded.");
+  }
+
+  async function handleBookTest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!learner) return;
+    setError(null);
+    setTestError(null);
+    const parsed = licenceTestSchema.safeParse({
+      enrollmentId: testEnrollmentId,
+      testDate,
+      vehicleId: testVehicleId || undefined,
+    });
+    if (!parsed.success) {
+      setTestError({
+        code: "VALIDATION_FAILED",
+        message: parsed.error.issues[0]?.message ?? "Check the test details.",
+      });
+      return;
+    }
+
+    setIsSaving(true);
+    const result = await bookLicenceTest(parsed.data.enrollmentId, {
+      testDate: toIstIsoFromDateInput(parsed.data.testDate),
+      vehicleId: parsed.data.vehicleId,
+    });
+    setIsSaving(false);
+    if ("error" in result) {
+      const { code, message } = result.error.error;
+      setTestError({
+        code,
+        message: formatTestErrorMessage(code, message, learner, parsed.data.testDate),
+      });
+      return;
+    }
+
+    setIsTestOpen(false);
+    setSuccess("Licence test booked.");
+    await loadLearner();
+  }
+
+  async function handleRecordTestResult(testId: string, resultValue: TestResult) {
+    setError(null);
+    setOfferNextCourse(false);
+    setIsSaving(true);
+    const response = await recordLicenceTestResult(testId, { result: resultValue });
+    setIsSaving(false);
+    if ("error" in response) {
+      setError(response.error.error.message);
+      return;
+    }
+    if (response.data.offerNextCourse) {
+      setOfferNextCourse(true);
+      setSuccess("Test passed. You can offer the next course to this learner.");
+    } else {
+      setSuccess("Test failed recorded. Extra lessons and a retake test are allowed.");
+    }
+    await loadLearner();
+  }
+
+  async function handleCreateShareLink() {
+    if (!learner) return;
+    setError(null);
+    const result = await createShareLink(learner.id);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    const url = result.data.url.startsWith("http")
+      ? result.data.url
+      : `${window.location.origin}${result.data.url}`;
+    setShareUrl(url);
+  }
+
+  const lessonColumns: TableColumn<LearnerDetail["lessons"][number]>[] = [
+    {
+      key: "time",
+      header: "When (IST)",
+      render: (lesson) => (
+        <span className="tabular-nums">{formatDateTimeIST(lesson.startsAt)}</span>
+      ),
+    },
+    { key: "instructor", header: "Instructor", render: (lesson) => lesson.instructorName },
+    { key: "vehicle", header: "Vehicle", render: (lesson) => lesson.vehicleRegistration },
+    {
+      key: "lesson",
+      header: "Lesson",
+      render: (lesson) => <span className="tabular-nums">{formatLessonProgressLabel(lesson)}</span>,
+    },
+    { key: "status", header: "Status", render: (lesson) => <StatusBadge status={lesson.status} /> },
+  ];
+
+  const invoiceColumns: TableColumn<Invoice>[] = [
+    { key: "number", header: "Invoice", render: (invoice) => invoice.number },
+    { key: "course", header: "Course", render: (invoice) => invoice.courseName },
+    {
+      key: "status",
+      header: "Status",
+      render: (invoice) => <StatusBadge status={invoice.status} />,
+    },
+    {
+      key: "total",
+      header: "Total",
+      align: "right",
+      render: (invoice) => formatRupees(invoice.grandTotal),
+    },
+    {
+      key: "balance",
+      header: "Balance",
+      align: "right",
+      render: (invoice) => formatRupees(invoice.balance),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (invoice) => (
+        <Link className="text-xs font-medium text-primary hover:underline" href="/invoices">
+          Manage in Invoices
+        </Link>
+      ),
+    },
+  ];
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-64 items-center justify-center">
+        <Spinner label="Loading learner details" />
+      </div>
+    );
+  }
+
+  if (!learner) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+        {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+        <EmptyState description="The learner record is unavailable." title="Learner not found" />
+      </div>
+    );
+  }
+
+  const llrEligibleFrom = learner.llrIssueDate ? addDaysToDate(learner.llrIssueDate, 30) : null;
+  const llrExpiresOn = learner.llrIssueDate ? addMonthsToDate(learner.llrIssueDate, 6) : null;
+  const eligibleForTest = learner.enrollments.filter(
+    (enrollment) => enrollment.status === "COURSE_DONE" || enrollment.status === "FAILED"
+  );
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              href={`/booking?learnerId=${learner.id}${learner.status === "PROSPECT" ? "&trial=1" : ""}`}
+            >
+              {learner.status === "PROSPECT" ? "Book trial lesson" : "Book lesson"}
+            </Link>
+            <Button onClick={handleCreateShareLink} variant="secondary">
+              Share progress
+            </Button>
+            <Button onClick={() => setIsDocumentsOpen(true)} variant="secondary">
+              Upload documents
+            </Button>
+            {learner.status === "PROSPECT" ? (
+              <Button onClick={() => setIsConvertOpen(true)}>Convert learner</Button>
+            ) : null}
+          </div>
+        }
+        description={learner.phone}
+        title={learner.name}
+      />
+
+      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {testError ? (
+        <ErrorBanner
+          message={testError.message}
+          onDismiss={() => setTestError(null)}
+          title={testError.code.replaceAll("_", " ")}
+        />
+      ) : null}
+      {success ? (
+        <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
+      ) : null}
+
+      {offerNextCourse ? (
+        <Card className="border-l-4 border-l-indigo-600 bg-indigo-50/40">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                Licence passed — offer next course
+              </p>
+              <p className="mt-1 text-sm text-slate-600">
+                Recommend a refresher course or another vehicle category for {learner.name}.
+              </p>
+            </div>
+            <Link
+              className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
+              href="/courses"
+            >
+              View courses
+            </Link>
+          </div>
+        </Card>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Learner status</p>
+          <div className="mt-2">
+            <StatusBadge status={learner.status} />
+          </div>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Documents</p>
+          <div className="mt-2">
+            <Badge variant={learner.documentsComplete ? "success" : "warning"}>
+              {learner.documentsComplete ? "Complete" : "Missing"}
+            </Badge>
+          </div>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Test readiness</p>
+          <div className="mt-2">
+            <Badge variant={learner.isReady ? "success" : "neutral"}>
+              {learner.isReady ? "Ready for test" : "Not ready"}
+            </Badge>
+          </div>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Outstanding dues</p>
+          <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+            {formatRupees(learner.dues)}
+          </p>
+        </Card>
+      </div>
+
+      <Card>
+        <h2 className="text-base font-semibold text-slate-900">
+          Learner profile and licence clock
+        </h2>
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <dt className="text-xs font-medium text-slate-600">Address</dt>
+            <dd className="mt-1 text-sm text-slate-900">{learner.address ?? "Not provided"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-600">Pickup address</dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {learner.pickupAddress ?? "Not provided"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-600">Vehicle wanted</dt>
+            <dd className="mt-1 text-sm text-slate-900">{learner.vehicleType}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-600">Instructor preference</dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {learner.prefersWomanInstructor ? "Prefers a woman instructor" : "No preference"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-600">LLR issue date</dt>
+            <dd className="mt-1 text-sm text-slate-900 tabular-nums">
+              {learner.llrIssueDate ? formatDateIST(learner.llrIssueDate) : "Not on file"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-600">
+              Test window (30 days to 6 months)
+            </dt>
+            <dd className="mt-1 text-sm text-slate-900 tabular-nums">
+              {llrEligibleFrom && llrExpiresOn
+                ? `${formatDateIST(llrEligibleFrom)} – ${formatDateIST(llrExpiresOn)}`
+                : "Requires LLR date"}
+            </dd>
+          </div>
+        </dl>
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-900">Enrollments</h2>
+          {eligibleForTest.length ? (
+            <Button
+              onClick={() => {
+                setTestEnrollmentId(eligibleForTest[0]?.id ?? "");
+                setTestError(null);
+                setIsTestOpen(true);
+              }}
+              variant="secondary"
+            >
+              Book licence test
+            </Button>
+          ) : null}
+        </div>
+        {learner.enrollments.length ? (
+          <div className="mt-4 space-y-3">
+            {learner.enrollments.map((enrollment) => {
+              const lessonsUsed = Math.max(0, enrollment.lessonCount - enrollment.lessonsRemaining);
+              return (
+                <div className="rounded-lg border border-slate-200 p-4" key={enrollment.id}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium text-slate-900">{enrollment.courseName}</p>
+                      <p className="mt-1 text-sm text-slate-600 tabular-nums">
+                        Lesson {lessonsUsed} of {enrollment.lessonCount} ·{" "}
+                        {enrollment.lessonsRemaining} remaining
+                      </p>
+                      {enrollment.testDate ? (
+                        <p className="mt-1 text-sm text-slate-600 tabular-nums">
+                          Test date: {formatDateIST(enrollment.testDate)}
+                        </p>
+                      ) : null}
+                    </div>
+                    <StatusBadge status={enrollment.status} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-4">
+            <EmptyState
+              description="Convert this prospect to create an enrollment."
+              title="No enrollments"
+            />
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-900">Invoices and dues</h2>
+          <Link className="text-sm font-medium text-primary hover:underline" href="/invoices">
+            Open billing
+          </Link>
+        </div>
+        {invoices.length ? (
+          <>
+            <div className="mt-4 hidden md:block">
+              <Table columns={invoiceColumns} getRowKey={(inv) => inv.id} rows={invoices} />
+            </div>
+            <ul className="mt-4 space-y-3 md:hidden">
+              {invoices.map((invoice) => (
+                <li className="rounded-lg border border-slate-200 p-3" key={invoice.id}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-slate-900">{invoice.number}</p>
+                      <p className="text-xs text-slate-600">{invoice.courseName}</p>
+                    </div>
+                    <StatusBadge status={invoice.status} />
+                  </div>
+                  <div className="mt-2 flex justify-between text-xs text-slate-600 tabular-nums">
+                    <span>Total {formatRupees(invoice.grandTotal)}</span>
+                    <span className="font-semibold text-slate-900">
+                      Due {formatRupees(invoice.balance)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <div className="mt-4">
+            <EmptyState
+              description="Invoices for this learner will appear here."
+              title="No invoices"
+            />
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <h2 className="text-base font-semibold text-slate-900">Licence test history</h2>
+        {learner.licenceTests.length ? (
+          <ul className="mt-4 divide-y divide-slate-100">
+            {learner.licenceTests.map((test) => (
+              <li className="flex flex-wrap items-center justify-between gap-3 py-3" key={test.id}>
+                <span className="text-sm text-slate-800 tabular-nums">
+                  {formatDateIST(test.testDate)} · Attempt {test.attemptNumber}
+                </span>
+                {test.result ? (
+                  <StatusBadge status={test.result} />
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="info">Pending</Badge>
+                    <Button
+                      isLoading={isSaving}
+                      onClick={() => handleRecordTestResult(test.id, "PASSED")}
+                      size="small"
+                    >
+                      Mark passed
+                    </Button>
+                    <Button
+                      isLoading={isSaving}
+                      onClick={() => handleRecordTestResult(test.id, "FAILED")}
+                      size="small"
+                      variant="secondary"
+                    >
+                      Mark failed
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-4">
+            <EmptyState description="Licence tests will appear here." title="No test history" />
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <h2 className="text-base font-semibold text-slate-900">Lesson history</h2>
+        {learner.lessons.length ? (
+          <>
+            <div className="mt-4 hidden md:block">
+              <Table
+                columns={lessonColumns}
+                getRowKey={(lesson) => lesson.id}
+                rows={learner.lessons}
+              />
+            </div>
+            <ul className="mt-4 space-y-3 md:hidden">
+              {learner.lessons.map((lesson) => (
+                <li className="rounded-lg border border-slate-200 p-3" key={lesson.id}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-slate-900 tabular-nums">
+                        {formatDateTimeIST(lesson.startsAt)}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {lesson.instructorName} · {lesson.vehicleRegistration}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                        {formatLessonProgressLabel(lesson)}
+                      </p>
+                    </div>
+                    <StatusBadge status={lesson.status} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <div className="mt-4">
+            <EmptyState description="Booked lessons will appear here." title="No lesson history" />
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <h2 className="text-base font-semibold text-slate-900">Progress notes</h2>
+        {learner.progressNotes.length ? (
+          <ul className="mt-4 divide-y divide-slate-100">
+            {learner.progressNotes.map((note) => (
+              <li className="py-4" key={note.id}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <time className="text-sm text-slate-600 tabular-nums">
+                    {formatDateTimeIST(note.createdAt)}
+                  </time>
+                  <Badge variant="primary">Rating {note.rating}/5</Badge>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {note.skills.map((skill) => (
+                    <Badge key={skill} variant="neutral">
+                      {skill}
+                    </Badge>
+                  ))}
+                </div>
+                {note.comment ? (
+                  <p className="mt-2 text-sm text-slate-800">{note.comment}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-4">
+            <EmptyState
+              description="Instructor notes will appear after lessons."
+              title="No progress notes"
+            />
+          </div>
+        )}
+      </Card>
+
+      <Modal
+        isOpen={isConvertOpen}
+        onClose={() => setIsConvertOpen(false)}
+        title="Convert prospect"
+      >
+        {courses.length ? (
+          <form className="space-y-4" onSubmit={handleConvert}>
+            <Select
+              label="Course"
+              onChange={(event) => setSelectedCourseId(event.target.value)}
+              placeholder="Choose a course"
+              value={selectedCourseId}
+            >
+              {courses.map((course) => (
+                <option key={course.id} value={course.id}>
+                  {course.name} · {formatRupees(course.price)}
+                </option>
+              ))}
+            </Select>
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button onClick={() => setIsConvertOpen(false)} variant="secondary">
+                Cancel
+              </Button>
+              <Button isLoading={isSaving} type="submit">
+                Convert learner
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <EmptyState
+            description="A course must be available before this prospect can be converted."
+            title="No courses available"
+          />
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(convertedPassword)}
+        onClose={() => setConvertedPassword(null)}
+        title="Learner converted"
+      >
+        {convertedPassword ? (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              Share this temporary password with {learner.name}. It is shown only once.
+            </p>
+            <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-sm font-semibold text-slate-900">
+              {convertedPassword}
+            </p>
+            <div className="flex justify-end">
+              <Button onClick={() => setConvertedPassword(null)}>Done</Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        isOpen={isDocumentsOpen}
+        onClose={() => setIsDocumentsOpen(false)}
+        title="Upload learner documents"
+      >
+        <form className="space-y-4" onSubmit={handleUploadDocuments}>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-800">ID proof</span>
+            <input
+              accept="image/*,.pdf"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              name="idProof"
+              required
+              type="file"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-800">Address proof</span>
+            <input
+              accept="image/*,.pdf"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              name="addressProof"
+              required
+              type="file"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-800">Photo</span>
+            <input
+              accept="image/*"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              name="photo"
+              required
+              type="file"
+            />
+          </label>
+          {uploadError ? <ErrorBanner message={uploadError} /> : null}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button onClick={() => setIsDocumentsOpen(false)} variant="secondary">
+              Cancel
+            </Button>
+            <Button isLoading={uploading} type="submit">
+              Upload documents
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal isOpen={isTestOpen} onClose={() => setIsTestOpen(false)} title="Book a licence test">
+        <div className="mb-5 rounded-lg border border-slate-200 bg-slate-50 p-4">
+          <p className="text-sm font-medium text-slate-900">Eligibility summary</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-600">
+            <li>
+              LLR issue date:{" "}
+              <span className="font-medium text-slate-900">
+                {learner.llrIssueDate ? formatDateIST(learner.llrIssueDate) : "Not on file"}
+              </span>
+            </li>
+            {llrEligibleFrom && llrExpiresOn ? (
+              <li>
+                Valid test window:{" "}
+                <span className="font-medium text-slate-900">
+                  {formatDateIST(llrEligibleFrom)} to {formatDateIST(llrExpiresOn)}
+                </span>
+              </li>
+            ) : null}
+            <li>
+              Outstanding dues:{" "}
+              <span className="font-medium text-slate-900">{formatRupees(learner.dues)}</span>
+            </li>
+          </ul>
+        </div>
+        <form className="space-y-4" onSubmit={handleBookTest}>
+          <Select
+            label="Enrollment"
+            onChange={(event) => setTestEnrollmentId(event.target.value)}
+            placeholder="Choose an eligible enrollment"
+            value={testEnrollmentId}
+          >
+            {eligibleForTest.map((enrollment) => (
+              <option key={enrollment.id} value={enrollment.id}>
+                {enrollment.courseName}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label="Test date"
+            min={formatDateInputIST(new Date())}
+            onChange={(event) => setTestDate(event.target.value)}
+            required
+            type="date"
+            value={testDate}
+          />
+          <Select
+            label="Vehicle (optional)"
+            onChange={(event) => setTestVehicleId(event.target.value)}
+            value={testVehicleId}
+          >
+            <option value="">Use the most-used vehicle</option>
+            {vehicles.map((vehicle) => (
+              <option key={vehicle.id} value={vehicle.id}>
+                {vehicle.registration}
+              </option>
+            ))}
+          </Select>
+          {testError ? (
+            <ErrorBanner message={testError.message} title={testError.code.replaceAll("_", " ")} />
+          ) : null}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button onClick={() => setIsTestOpen(false)} variant="secondary">
+              Cancel
+            </Button>
+            <Button isLoading={isSaving} type="submit">
+              Book test
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(shareUrl)}
+        onClose={() => setShareUrl(null)}
+        title="Share learner progress"
+      >
+        {shareUrl ? (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              This read-only progress link expires in 30 days.
+            </p>
+            <a
+              className="block break-all text-sm font-medium text-primary underline"
+              href={shareUrl}
+            >
+              {shareUrl}
+            </a>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                onClick={() => {
+                  navigator.clipboard?.writeText(shareUrl);
+                  setSuccess("Share link copied.");
+                }}
+                variant="secondary"
+              >
+                Copy link
+              </Button>
+              <Button onClick={() => setShareUrl(null)}>Done</Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}

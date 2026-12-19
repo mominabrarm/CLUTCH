@@ -5,10 +5,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        brand: {
+        primary: {
           DEFAULT: "#4F46E5",
           dark: "#4338CA",
         },
+      },
+      fontFamily: {
+        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+      },
+      borderRadius: {
+        lg: "0.5rem",
       },
     },
   },

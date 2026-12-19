@@ -1,0 +1,426 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import {
+  cancelLesson,
+  getAuthMe,
+  getInvoices,
+  getLearner,
+  getLessons,
+  getProgressNotes,
+  moveLesson,
+  type Invoice,
+  type LearnerDetail,
+  type Lesson,
+  type ProgressNote,
+} from "@/lib/api-client";
+import { CancelLessonDialog, renderOverlapErrorMessage } from "@/components/lesson-board";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { PageHeader } from "@/components/ui/page-header";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Toast } from "@/components/ui/toast";
+import {
+  addDaysToDate,
+  addMonthsToDate,
+  formatDateIST,
+  formatDateInputIST,
+  formatDateTimeIST,
+  formatDateTimeInputIST,
+  formatLessonProgressLabel,
+  formatRupees,
+  formatTimeIST,
+  toIstIsoFromDateTimeInput,
+} from "@/lib/format";
+
+export default function MyLessonsPage() {
+  const [learner, setLearner] = useState<LearnerDetail | null>(null);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [notes, setNotes] = useState<ProgressNote[]>([]);
+  const [isReady, setIsReady] = useState(false);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
+  const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
+  const [moveStartsAt, setMoveStartsAt] = useState("");
+  const [moveError, setMoveError] = useState<ReactNode | null>(null);
+
+  const loadWorkspace = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    const sessionResult = await getAuthMe();
+    if ("error" in sessionResult) {
+      setError(sessionResult.error.error.message);
+      setIsLoading(false);
+      return;
+    }
+
+    const learnerId = sessionResult.data.learnerId;
+    if (!learnerId) {
+      setError("No learner profile is linked to this account.");
+      setIsLoading(false);
+      return;
+    }
+
+    const from = addDaysToDate(new Date(), -7).toISOString();
+    const to = addDaysToDate(new Date(), 30).toISOString();
+
+    const [learnerResult, lessonsResult, notesResult, invoicesResult] = await Promise.all([
+      getLearner(learnerId),
+      getLessons({ learnerId, from, to }),
+      getProgressNotes(learnerId),
+      getInvoices({ learnerId }),
+    ]);
+
+    if ("error" in learnerResult) {
+      setError(learnerResult.error.error.message);
+    } else {
+      setLearner(learnerResult.data);
+    }
+
+    if ("data" in lessonsResult) {
+      setLessons(lessonsResult.data.items);
+    }
+
+    if ("data" in notesResult) {
+      setNotes(notesResult.data.items);
+      setIsReady(notesResult.data.isReady);
+    }
+
+    if ("data" in invoicesResult) {
+      setInvoices(invoicesResult.data.items);
+    }
+
+    setIsLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadWorkspace();
+  }, [loadWorkspace]);
+
+  const tomorrowDateKey = useMemo(() => formatDateInputIST(addDaysToDate(new Date(), 1)), []);
+
+  const tomorrowLessons = useMemo(
+    () =>
+      lessons.filter(
+        (lesson) =>
+          lesson.status === "SCHEDULED" && formatDateInputIST(lesson.startsAt) === tomorrowDateKey
+      ),
+    [lessons, tomorrowDateKey]
+  );
+
+  async function handleConfirmCancel() {
+    if (!cancelTarget) return;
+    setError(null);
+    setBusyLessonId(cancelTarget.id);
+    const result = await cancelLesson(cancelTarget.id);
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    const statusText =
+      result.data.status === "CANCELLED_FREE"
+        ? "Lesson cancelled — credit returned."
+        : "Late cancellation — credit stays used, slot freed.";
+    setCancelTarget(null);
+    setSuccess(statusText);
+    await loadWorkspace();
+  }
+
+  async function handleMoveSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!moveTarget) return;
+    setMoveError(null);
+    if (!moveStartsAt) {
+      setMoveError("Choose a new lesson date and time.");
+      return;
+    }
+    setBusyLessonId(moveTarget.id);
+    const result = await moveLesson(moveTarget.id, {
+      startsAt: toIstIsoFromDateTimeInput(moveStartsAt),
+    });
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setMoveError(
+        renderOverlapErrorMessage(result.error.error, {
+          instructorName: moveTarget.instructorName,
+          vehicleRegistration: moveTarget.vehicleRegistration,
+          learnerName: moveTarget.learnerName,
+        })
+      );
+      return;
+    }
+    setMoveTarget(null);
+    setSuccess("Lesson rescheduled.");
+    await loadWorkspace();
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-64 items-center justify-center">
+        <Spinner label="Loading your lessons" />
+      </div>
+    );
+  }
+
+  const activeEnrollment = learner?.activeEnrollment ?? learner?.enrollments[0];
+  const lessonsUsed = activeEnrollment
+    ? Math.max(0, activeEnrollment.lessonCount - activeEnrollment.lessonsRemaining)
+    : 0;
+  const llrIssueDate = learner?.llrIssueDate ?? null;
+  const eligibleFrom = llrIssueDate ? addDaysToDate(llrIssueDate, 30) : null;
+  const expiresOn = llrIssueDate ? addMonthsToDate(llrIssueDate, 6) : null;
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        action={
+          <Link
+            className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
+            href="/booking"
+          >
+            Book lesson
+          </Link>
+        }
+        description="Upcoming lessons, progress readiness, bills, and learner's licence window."
+        title="My lessons"
+      />
+
+      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {success ? (
+        <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
+      ) : null}
+
+      {tomorrowLessons.length ? (
+        <Card className="border-l-4 border-l-indigo-600 bg-indigo-50/50">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-slate-900">
+              Tomorrow&apos;s lessons reminder
+            </h2>
+            <Badge variant="primary">{tomorrowLessons.length} scheduled</Badge>
+          </div>
+          <ul className="mt-3 space-y-2">
+            {tomorrowLessons.map((lesson) => (
+              <li
+                className="flex flex-col justify-between gap-1 rounded-md border border-indigo-200 bg-white px-3 py-2.5 text-sm sm:flex-row sm:items-center"
+                key={lesson.id}
+              >
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
+                </span>
+                <span className="text-slate-700">
+                  {lesson.instructorName} · {lesson.vehicleRegistration}
+                  {lesson.pickupAddress ? ` · Pickup: ${lesson.pickupAddress}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Course progress</p>
+          <p className="mt-1.5 text-xl font-semibold text-slate-900 tabular-nums">
+            {activeEnrollment
+              ? `Lesson ${lessonsUsed} of ${activeEnrollment.lessonCount}`
+              : "No active course"}
+          </p>
+          <p className="mt-1 text-xs text-slate-600 tabular-nums">
+            {activeEnrollment
+              ? `${activeEnrollment.lessonsRemaining} lessons remaining`
+              : "Trial or prospect"}
+          </p>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Test readiness</p>
+          <div className="mt-2">
+            <Badge variant={isReady ? "success" : "neutral"}>
+              {isReady ? "Ready for test" : "Not ready"}
+            </Badge>
+          </div>
+          <p className="mt-2 text-xs text-slate-600">Last 3 ratings all 4 or higher</p>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Bills and dues</p>
+          <p className="mt-1.5 text-xl font-semibold text-slate-900 tabular-nums">
+            {formatRupees(learner?.dues ?? "0.00")}
+          </p>
+          <p className="mt-1 text-xs">
+            <Link className="font-medium text-primary hover:underline" href="/my-invoices">
+              View {invoices.length} invoice{invoices.length === 1 ? "" : "s"}
+            </Link>
+          </p>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Learner&apos;s licence</p>
+          {llrIssueDate && eligibleFrom && expiresOn ? (
+            <dl className="mt-1.5 space-y-1 text-xs text-slate-700 tabular-nums">
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-600">LLR issued</dt>
+                <dd className="font-medium text-slate-900">{formatDateIST(llrIssueDate)}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-600">Eligible from</dt>
+                <dd className="font-medium text-slate-900">{formatDateIST(eligibleFrom)}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-600">Expires on</dt>
+                <dd className="font-medium text-slate-900">{formatDateIST(expiresOn)}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="mt-2 text-xs text-slate-600">LLR date not on file yet.</p>
+          )}
+        </Card>
+      </div>
+
+      <Card>
+        <h2 className="text-base font-semibold text-slate-900">Upcoming and recent lessons</h2>
+        {lessons.length ? (
+          <ul className="mt-4 divide-y divide-slate-100">
+            {lessons.map((lesson) => (
+              <li
+                className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                key={lesson.id}
+              >
+                <div>
+                  <p className="font-medium text-slate-900 tabular-nums">
+                    {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    {lesson.instructorName} · {lesson.vehicleRegistration} ·{" "}
+                    {formatLessonProgressLabel(lesson)}
+                  </p>
+                  {lesson.pickupAddress ? (
+                    <p className="mt-0.5 text-xs text-slate-600">Pickup: {lesson.pickupAddress}</p>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={lesson.status} />
+                  {lesson.status === "SCHEDULED" ? (
+                    <>
+                      <Button
+                        onClick={() => {
+                          setMoveError(null);
+                          setMoveStartsAt(formatDateTimeInputIST(lesson.startsAt));
+                          setMoveTarget(lesson);
+                        }}
+                        size="small"
+                        variant="secondary"
+                      >
+                        Move
+                      </Button>
+                      <Button onClick={() => setCancelTarget(lesson)} size="small" variant="danger">
+                        Cancel
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-4">
+            <EmptyState
+              description="Book a free slot to schedule your next driving lesson."
+              title="No lessons scheduled"
+            />
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">Instructor progress notes</h2>
+          <Badge variant={isReady ? "success" : "neutral"}>
+            {isReady ? "Ready for test" : "In progress"}
+          </Badge>
+        </div>
+        {notes.length ? (
+          <ul className="mt-4 divide-y divide-slate-100">
+            {notes.map((note) => (
+              <li className="py-3" key={note.id}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <time className="text-xs text-slate-600 tabular-nums">
+                    {formatDateTimeIST(note.createdAt)}
+                  </time>
+                  <Badge variant="primary">Rating {note.rating}/5</Badge>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {note.skills.map((skill) => (
+                    <Badge key={skill} variant="neutral">
+                      {skill}
+                    </Badge>
+                  ))}
+                </div>
+                {note.comment ? (
+                  <p className="mt-2 text-sm text-slate-800">{note.comment}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-4">
+            <EmptyState
+              description="Notes from your instructor will appear here after completed lessons."
+              title="No progress notes yet"
+            />
+          </div>
+        )}
+      </Card>
+
+      <CancelLessonDialog
+        isLoading={busyLessonId === cancelTarget?.id}
+        lesson={cancelTarget}
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+      />
+
+      <Modal isOpen={Boolean(moveTarget)} onClose={() => setMoveTarget(null)} title="Move lesson">
+        {moveTarget ? (
+          <form className="space-y-4" onSubmit={handleMoveSubmit}>
+            <p className="text-sm text-slate-600">
+              Lessons can be moved at least 3 hours before the scheduled start time.
+            </p>
+            {moveError ? (
+              <ErrorBanner
+                message={moveError}
+                onDismiss={() => setMoveError(null)}
+                title="Unable to move lesson"
+              />
+            ) : null}
+            <Input
+              label="New date and time (IST)"
+              min={formatDateTimeInputIST(new Date())}
+              onChange={(event) => setMoveStartsAt(event.target.value)}
+              required
+              type="datetime-local"
+              value={moveStartsAt}
+            />
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button onClick={() => setMoveTarget(null)} variant="secondary">
+                Keep current time
+              </Button>
+              <Button isLoading={busyLessonId === moveTarget.id} type="submit">
+                Save new time
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}
