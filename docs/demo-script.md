@@ -11,8 +11,7 @@
 ## Live final walkthrough
 
 1. **New owner setup (`/setup`)**
-   - On an empty database (or explain against the live seeded school + `201 -> 409` test), show `/setup` creating the school profile and first owner account, followed by adding courses, cars, instructors, and staff.
-   - Show a newly created staff user being blocked (`403`) until they change their temporary password.
+   - Open /setup on the running app — it sends you to sign in because this school is already set up. Say: on an empty database this screen creates the school and the first owner exactly once; a second attempt is refused.
 2. **Change closing time (school settings)**
    - As Owner (`9820000001` / `Clutch@123`), lower `closeTime` (e.g. `20:00` -> `18:00`) and show `/api/slots` immediately drops all later slots so no lesson ends after closing time. Restore `20:00` afterwards.
 3. **Book a lesson**
