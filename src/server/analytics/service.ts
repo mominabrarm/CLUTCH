@@ -1,14 +1,39 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { KpiRange } from "@/server/analytics/schemas";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ZERO = new Prisma.Decimal("0");
 
 type InstructorKpiRow = {
   instructorId: string;
   name: string;
   hours: number;
   lessonsCount: number;
+};
+
+type IncomeByCourseRow = {
+  courseName: string;
+  amount: string;
+};
+
+type DebtorRow = {
+  learnerId: string;
+  name: string;
+  balance: string;
+};
+
+type VehicleCostRow = {
+  vehicleId: string;
+  registration: string;
+  cost: string;
+  breakdowns: number;
+};
+
+type RatioRow = {
+  numerator: number;
+  denominator: number;
 };
 
 export type KpisResult = {
@@ -18,6 +43,25 @@ export type KpisResult = {
     name: string;
     hours: number;
   }>;
+  incomeByCourse: Array<{
+    courseName: string;
+    amount: string;
+  }>;
+  totalIncome: string;
+  duesTotal: string;
+  topDebtors: Array<{
+    learnerId: string;
+    name: string;
+    balance: string;
+  }>;
+  costPerVehicle: Array<{
+    vehicleId: string;
+    registration: string;
+    cost: string;
+    breakdowns: number;
+  }>;
+  firstTryPassRate: number | null;
+  enquiryConversion: number | null;
 };
 
 export type AlertType = "BREAKDOWN" | "LLR_EXPIRING" | "INSURANCE_DUE" | "SERVICE_DUE";
@@ -67,33 +111,183 @@ function formatIstDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function computeRatio(row: RatioRow | undefined): number | null {
+  if (!row || row.denominator === 0) {
+    return null;
+  }
+  return Math.round((row.numerator / row.denominator) * 10000) / 10000;
+}
+
+function escapeCsvCell(value: string | number | null): string {
+  const raw = value === null ? "" : String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
 export async function getKpis(range: KpiRange): Promise<KpisResult> {
   const { start, end } = resolveIstRangeBounds(range);
 
-  const rows = await prisma.$queryRaw<InstructorKpiRow[]>`
-    SELECT
-      i.id AS "instructorId",
-      i.name AS "name",
-      COALESCE(SUM(EXTRACT(EPOCH FROM (l.ends_at - l.starts_at)) / 3600.0), 0)::float8 AS "hours",
-      COUNT(l.id)::int AS "lessonsCount"
-    FROM instructors i
-    LEFT JOIN lessons l
-      ON l.instructor_id = i.id
-      AND l.status = 'COMPLETED'
-      AND l.starts_at >= ${start}
-      AND l.starts_at < ${end}
-    GROUP BY i.id, i.name
-    ORDER BY "hours" DESC, i.name ASC
-  `;
+  const [
+    instructorRows,
+    incomeRows,
+    debtorRows,
+    vehicleCostRows,
+    passRateRows,
+    enquiryRows,
+  ] = await Promise.all([
+    prisma.$queryRaw<InstructorKpiRow[]>`
+      SELECT
+        i.id AS "instructorId",
+        i.name AS "name",
+        COALESCE(SUM(EXTRACT(EPOCH FROM (l.ends_at - l.starts_at)) / 3600.0), 0)::float8 AS "hours",
+        COUNT(l.id)::int AS "lessonsCount"
+      FROM instructors i
+      LEFT JOIN lessons l
+        ON l.instructor_id = i.id
+        AND l.status = 'COMPLETED'
+        AND l.starts_at >= ${start}
+        AND l.starts_at < ${end}
+      GROUP BY i.id, i.name
+      ORDER BY "hours" DESC, i.name ASC
+    `,
+    prisma.$queryRaw<IncomeByCourseRow[]>`
+      SELECT
+        c.name AS "courseName",
+        COALESCE(SUM(p.amount), 0)::numeric(12,2)::text AS "amount"
+      FROM courses c
+      LEFT JOIN enrollments e ON e.course_id = c.id
+      LEFT JOIN invoices inv ON inv.enrollment_id = e.id
+      LEFT JOIN payments p
+        ON p.invoice_id = inv.id
+        AND p.paid_at >= ${start}
+        AND p.paid_at < ${end}
+      GROUP BY c.id, c.name
+      ORDER BY COALESCE(SUM(p.amount), 0) DESC, c.name ASC
+    `,
+    prisma.$queryRaw<DebtorRow[]>`
+      WITH invoice_balances AS (
+        SELECT
+          i.id,
+          e.learner_id,
+          GREATEST(i.grand_total - COALESCE(SUM(p.amount), 0), 0) AS balance
+        FROM invoices i
+        JOIN enrollments e ON e.id = i.enrollment_id
+        LEFT JOIN payments p ON p.invoice_id = i.id
+        WHERE i.status IN ('ISSUED', 'PART_PAID')
+        GROUP BY i.id, e.learner_id, i.grand_total
+      )
+      SELECT
+        l.id AS "learnerId",
+        l.name AS "name",
+        SUM(ib.balance)::numeric(12,2)::text AS "balance"
+      FROM invoice_balances ib
+      JOIN learners l ON l.id = ib.learner_id
+      WHERE ib.balance > 0
+      GROUP BY l.id, l.name
+      ORDER BY SUM(ib.balance) DESC, l.name ASC
+    `,
+    prisma.$queryRaw<VehicleCostRow[]>`
+      SELECT
+        v.id AS "vehicleId",
+        v.registration AS "registration",
+        COALESCE(SUM(vc.amount), 0)::numeric(12,2)::text AS "cost",
+        v.breakdown_count::int AS "breakdowns"
+      FROM vehicles v
+      LEFT JOIN vehicle_costs vc
+        ON vc.vehicle_id = v.id
+        AND vc.occurred_at >= ${start}
+        AND vc.occurred_at < ${end}
+      GROUP BY v.id, v.registration, v.breakdown_count
+      ORDER BY COALESCE(SUM(vc.amount), 0) DESC, v.registration ASC
+    `,
+    prisma.$queryRaw<RatioRow[]>`
+      SELECT
+        COUNT(*) FILTER (WHERE result = 'PASSED')::int AS "numerator",
+        COUNT(*)::int AS "denominator"
+      FROM licence_tests
+      WHERE attempt_number = 1 AND result IS NOT NULL
+    `,
+    prisma.$queryRaw<RatioRow[]>`
+      SELECT
+        COUNT(*) FILTER (WHERE status = 'CONVERTED')::int AS "numerator",
+        COUNT(*)::int AS "denominator"
+      FROM enquiries
+    `,
+  ]);
 
-  const lessonsCount = rows.reduce((sum, row) => sum + row.lessonsCount, 0);
-  const instructorHours = rows.map((row) => ({
+  const lessonsCount = instructorRows.reduce((sum, row) => sum + row.lessonsCount, 0);
+  const instructorHours = instructorRows.map((row) => ({
     instructorId: row.instructorId,
     name: row.name,
     hours: Math.round(row.hours * 100) / 100,
   }));
 
-  return { lessonsCount, instructorHours };
+  const incomeByCourse = incomeRows.map((row) => ({
+    courseName: row.courseName,
+    amount: new Prisma.Decimal(row.amount).toFixed(2),
+  }));
+  const totalIncome = incomeRows
+    .reduce((sum, row) => sum.plus(new Prisma.Decimal(row.amount)), ZERO)
+    .toFixed(2);
+
+  const duesTotal = debtorRows
+    .reduce((sum, row) => sum.plus(new Prisma.Decimal(row.balance)), ZERO)
+    .toFixed(2);
+  const topDebtors = debtorRows.slice(0, 5).map((row) => ({
+    learnerId: row.learnerId,
+    name: row.name,
+    balance: new Prisma.Decimal(row.balance).toFixed(2),
+  }));
+
+  const costPerVehicle = vehicleCostRows.map((row) => ({
+    vehicleId: row.vehicleId,
+    registration: row.registration,
+    cost: new Prisma.Decimal(row.cost).toFixed(2),
+    breakdowns: row.breakdowns,
+  }));
+
+  return {
+    lessonsCount,
+    instructorHours,
+    incomeByCourse,
+    totalIncome,
+    duesTotal,
+    topDebtors,
+    costPerVehicle,
+    firstTryPassRate: computeRatio(passRateRows[0]),
+    enquiryConversion: computeRatio(enquiryRows[0]),
+  };
+}
+
+export async function exportKpisCsv(range: KpiRange): Promise<string> {
+  const kpis = await getKpis(range);
+  const rows: Array<Array<string | number | null>> = [
+    ["section", "label", "value", "extra"],
+    ["summary", "range", range, ""],
+    ["summary", "lessonsCount", kpis.lessonsCount, ""],
+    ["summary", "totalIncome", kpis.totalIncome, ""],
+    ["summary", "duesTotal", kpis.duesTotal, ""],
+    ["summary", "firstTryPassRate", kpis.firstTryPassRate, ""],
+    ["summary", "enquiryConversion", kpis.enquiryConversion, ""],
+  ];
+
+  for (const inst of kpis.instructorHours) {
+    rows.push(["instructorHours", inst.name, inst.hours, inst.instructorId]);
+  }
+  for (const course of kpis.incomeByCourse) {
+    rows.push(["incomeByCourse", course.courseName, course.amount, ""]);
+  }
+  for (const debtor of kpis.topDebtors) {
+    rows.push(["topDebtors", debtor.name, debtor.balance, debtor.learnerId]);
+  }
+  for (const vehicle of kpis.costPerVehicle) {
+    rows.push(["costPerVehicle", vehicle.registration, vehicle.cost, vehicle.breakdowns]);
+  }
+
+  return rows.map((row) => row.map(escapeCsvCell).join(",")).join("\n") + "\n";
 }
 
 export async function getAlerts(): Promise<{ items: AlertItem[] }> {
