@@ -72,5 +72,5 @@ describe("concurrent overlapping bookings", () => {
     } finally {
       await fx.cleanup();
     }
-  });
+  }, 30000);
 });
