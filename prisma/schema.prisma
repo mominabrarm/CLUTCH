@@ -144,6 +144,8 @@ model Instructor {
 model Vehicle {
   id              String        @id @default(cuid())
   registration    String        @unique
+  nickname        String?       @unique
+  makeModel       String?       @map("make_model")
   type            VehicleType
   isDualControl   Boolean       @default(true) @map("is_dual_control")
   insuranceDueOn  DateTime      @map("insurance_due_on") @db.Timestamptz(3)
