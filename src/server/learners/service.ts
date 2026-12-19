@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/db";
-import { AppError } from "@/lib/errors";
+import { AppError, isUniqueConstraintError } from "@/lib/errors";
 import { generateTemporaryPassword, hashPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
 import { getLearnerDues } from "@/server/billing/service";
@@ -60,15 +60,6 @@ type LearnerRecord = {
   createdAt: Date;
   updatedAt: Date;
 };
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
-}
 
 function computeIsReady(ratings: number[]): boolean {
   if (ratings.length < 3) {

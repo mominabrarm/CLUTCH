@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { AppError } from "@/lib/errors";
+import { AppError, isUniqueConstraintError } from "@/lib/errors";
 import type {
   CreateEnquiryInput,
   ListEnquiriesQuery,
@@ -29,10 +29,6 @@ function formatEnquiryItem(enquiry: EnquiryWithLearner) {
     lostReason: enquiry.lostReason,
     createdAt: enquiry.createdAt.toISOString(),
   };
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
 export async function createEnquiry(input: CreateEnquiryInput) {
