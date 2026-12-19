@@ -1,0 +1,443 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { z } from "zod";
+import {
+  createVehicleCost,
+  getAuthMe,
+  getVehicleCosts,
+  getVehicles,
+  reportVehicleBreakdown,
+  updateVehicleStatus,
+  type AuthSession,
+  type Lesson,
+  type Vehicle,
+  type VehicleCost,
+  type VehicleCostType,
+  type VehicleStatus,
+} from "@/lib/api-client";
+import { getAllowedStatusTargets } from "@/app/(app)/vehicles/page";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
+import { Select } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, type TableColumn } from "@/components/ui/table";
+import { Toast } from "@/components/ui/toast";
+import {
+  formatDateIST,
+  formatDateTimeIST,
+  formatDateTimeInputIST,
+  formatRupees,
+  toIstIsoFromDateTimeInput,
+} from "@/lib/format";
+
+const costSchema = z.object({
+  type: z.enum(["FUEL", "SERVICE", "INSURANCE", "REPAIR", "FINE"]),
+  amount: z
+    .string()
+    .trim()
+    .min(1, "Enter an amount.")
+    .refine((val) => Number(val) > 0, "Amount must be greater than zero."),
+  occurredAt: z.string().min(1, "Choose date and time."),
+  note: z.string().optional(),
+});
+
+export default function VehicleDetailPage() {
+  const params = useParams<{ id: string }>();
+  const vehicleId = params.id;
+
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [vehicle, setVehicle] = useState<Vehicle | null>(null);
+  const [costs, setCosts] = useState<VehicleCost[]>([]);
+  const [totalCost, setTotalCost] = useState("0.00");
+  const [affectedLessons, setAffectedLessons] = useState<Lesson[] | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
+  const [costType, setCostType] = useState<VehicleCostType>("FUEL");
+  const [amount, setAmount] = useState("");
+  const [occurredAt, setOccurredAt] = useState(formatDateTimeInputIST(new Date()));
+  const [note, setNote] = useState("");
+  const [tracedDriver, setTracedDriver] = useState<{
+    lessonId: string;
+    instructorName: string;
+    learnerName: string;
+  } | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [costError, setCostError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const loadVehicle = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    const [sessionResult, vehiclesResult, costsResult] = await Promise.all([
+      getAuthMe(),
+      getVehicles(),
+      getVehicleCosts(vehicleId),
+    ]);
+    if ("data" in sessionResult) setSession(sessionResult.data);
+    if ("error" in vehiclesResult) {
+      setError(vehiclesResult.error.error.message);
+      setVehicle(null);
+    } else {
+      const found = vehiclesResult.data.items.find((item) => item.id === vehicleId) ?? null;
+      setVehicle(found);
+    }
+    if ("data" in costsResult) {
+      setCosts(costsResult.data.items);
+      setTotalCost(costsResult.data.total);
+    }
+    setIsLoading(false);
+  }, [vehicleId]);
+
+  useEffect(() => {
+    loadVehicle();
+  }, [loadVehicle]);
+
+  async function handleStatusChange(nextStatus: VehicleStatus) {
+    if (!vehicle) return;
+    setError(null);
+    setIsSaving(true);
+    const result = await updateVehicleStatus(vehicle.id, { status: nextStatus });
+    setIsSaving(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setSuccess(`Status changed to ${nextStatus.replaceAll("_", " ")}.`);
+    await loadVehicle();
+  }
+
+  async function handleBreakdown() {
+    if (!vehicle) return;
+    setError(null);
+    setIsSaving(true);
+    const result = await reportVehicleBreakdown(vehicle.id);
+    setIsSaving(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setIsBreakdownOpen(false);
+    setAffectedLessons(result.data.affectedLessons);
+    setSuccess(`${result.data.vehicle.registration} · Breakdown reported.`);
+    await loadVehicle();
+  }
+
+  async function handleAddCost(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!vehicle) return;
+    setCostError(null);
+    setTracedDriver(undefined);
+    const parsed = costSchema.safeParse({
+      type: costType,
+      amount,
+      occurredAt,
+      note: note.trim() || undefined,
+    });
+    if (!parsed.success) {
+      setCostError(parsed.error.issues[0]?.message ?? "Check cost details.");
+      return;
+    }
+
+    setIsSaving(true);
+    const result = await createVehicleCost(vehicle.id, {
+      type: parsed.data.type,
+      amount: parsed.data.amount,
+      occurredAt: toIstIsoFromDateTimeInput(parsed.data.occurredAt),
+      note: parsed.data.note,
+    });
+    setIsSaving(false);
+    if ("error" in result) {
+      setCostError(result.error.error.message);
+      return;
+    }
+    if (parsed.data.type === "FINE") {
+      setTracedDriver(result.data.traced ?? null);
+    }
+    setAmount("");
+    setNote("");
+    setSuccess("Vehicle cost recorded.");
+    await loadVehicle();
+  }
+
+  const costColumns: TableColumn<VehicleCost>[] = [
+    {
+      key: "type",
+      header: "Type",
+      render: (cost) => <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>{cost.type}</Badge>,
+    },
+    {
+      key: "occurred",
+      header: "When (IST)",
+      render: (cost) => <span className="tabular-nums">{formatDateTimeIST(cost.occurredAt)}</span>,
+    },
+    { key: "note", header: "Note", render: (cost) => cost.note ?? "—" },
+    {
+      key: "traced",
+      header: "Fine trace",
+      render: (cost) =>
+        cost.tracedLessonId ? (
+          <Badge variant="warning">Lesson {cost.tracedLessonId}</Badge>
+        ) : (
+          <span className="text-slate-600">—</span>
+        ),
+    },
+    {
+      key: "amount",
+      header: "Amount",
+      align: "right",
+      render: (cost) => <span className="font-medium">{formatRupees(cost.amount)}</span>,
+    },
+  ];
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-64 items-center justify-center">
+        <Spinner label="Loading vehicle" />
+      </div>
+    );
+  }
+
+  if (!vehicle) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+        {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+        <EmptyState description="This vehicle record could not be found." title="Vehicle not found" />
+      </div>
+    );
+  }
+
+  const canManageFleet = session?.role === "OWNER" || session?.role === "STAFF";
+  const allowedTargets = getAllowedStatusTargets(vehicle.status);
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              href="/vehicles"
+            >
+              All vehicles
+            </Link>
+            {canManageFleet
+              ? allowedTargets.map((nextStatus) => (
+                  <Button
+                    isLoading={isSaving}
+                    key={nextStatus}
+                    onClick={() => handleStatusChange(nextStatus)}
+                    variant="secondary"
+                  >
+                    {nextStatus === "IN_SERVICE" ? "Move to service" : "Mark available"}
+                  </Button>
+                ))
+              : null}
+            {vehicle.status !== "BREAKDOWN" ? (
+              <Button onClick={() => setIsBreakdownOpen(true)} variant="danger">
+                Report breakdown
+              </Button>
+            ) : null}
+          </div>
+        }
+        description={`${vehicle.type} · ${vehicle.isDualControl ? "Dual control" : "Standard"}`}
+        title={vehicle.registration}
+      />
+
+      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {success ? (
+        <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
+      ) : null}
+
+      {affectedLessons !== null ? (
+        <Card className="border-l-4 border-l-red-600 bg-red-50/60">
+          <h2 className="text-base font-semibold text-red-900">Affected scheduled lessons</h2>
+          {affectedLessons.length ? (
+            <ul className="mt-3 divide-y divide-red-200 rounded-md border border-red-200 bg-white">
+              {affectedLessons.map((lesson) => (
+                <li
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                  key={lesson.id}
+                >
+                  <span className="font-medium text-slate-900 tabular-nums">
+                    {formatDateTimeIST(lesson.startsAt)}
+                  </span>
+                  <span className="text-slate-700">
+                    {lesson.learnerName} · {lesson.instructorName}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm text-red-800">No future scheduled lessons affected.</p>
+          )}
+        </Card>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Status</p>
+          <div className="mt-2">
+            <StatusBadge status={vehicle.status} />
+          </div>
+          <p className="mt-2 text-xs text-slate-600">
+            {vehicle.status === "BREAKDOWN"
+              ? "Must pass through IN SERVICE before becoming AVAILABLE"
+              : "Allowed transitions shown above"}
+          </p>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Breakdowns</p>
+          <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+            {vehicle.breakdownCount}
+          </p>
+          <p className="mt-1 text-xs text-slate-600">
+            {vehicle.hasOpenAlert ? "Open alert active" : "No open alert"}
+          </p>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Insurance due</p>
+          <p className="mt-1.5 text-base font-semibold text-slate-900 tabular-nums">
+            {formatDateIST(vehicle.insuranceDueOn)}
+          </p>
+        </Card>
+        <Card>
+          <p className="text-[13px] font-medium text-slate-600">Total recorded costs</p>
+          <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+            {formatRupees(totalCost)}
+          </p>
+        </Card>
+      </div>
+
+      {canManageFleet ? (
+        <Card>
+          <h2 className="text-base font-semibold text-slate-900">Record vehicle cost</h2>
+          <form className="mt-4 space-y-4" onSubmit={handleAddCost}>
+            {costError ? (
+              <ErrorBanner message={costError} onDismiss={() => setCostError(null)} />
+            ) : null}
+            {tracedDriver !== undefined ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                {tracedDriver ? (
+                  <span>
+                    Fine traced to lesson{" "}
+                    <strong className="tabular-nums">{tracedDriver.lessonId}</strong>: driven by{" "}
+                    <strong>{tracedDriver.instructorName}</strong> with learner{" "}
+                    <strong>{tracedDriver.learnerName}</strong>.
+                  </span>
+                ) : (
+                  <span>No lesson overlapped this fine timestamp on {vehicle.registration}.</span>
+                )}
+              </div>
+            ) : null}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Select
+                label="Cost type"
+                onChange={(event) => setCostType(event.target.value as VehicleCostType)}
+                value={costType}
+              >
+                <option value="FUEL">Fuel</option>
+                <option value="SERVICE">Service</option>
+                <option value="INSURANCE">Insurance</option>
+                <option value="REPAIR">Repair</option>
+                <option value="FINE">Traffic fine</option>
+              </Select>
+              <Input
+                inputMode="decimal"
+                label="Amount (INR)"
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder="e.g. 1200.00"
+                required
+                type="text"
+                value={amount}
+              />
+              <Input
+                label="Occurred at (IST)"
+                onChange={(event) => setOccurredAt(event.target.value)}
+                required
+                type="datetime-local"
+                value={occurredAt}
+              />
+              <Input
+                label="Note (optional)"
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Receipt or challan note"
+                value={note}
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button isLoading={isSaving} type="submit">
+                Add cost
+              </Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
+
+      <Card>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">Cost log</h2>
+          <span className="text-sm font-semibold text-slate-900 tabular-nums">
+            Total {formatRupees(totalCost)}
+          </span>
+        </div>
+        {costs.length ? (
+          <>
+            <div className="mt-4 hidden md:block">
+              <Table columns={costColumns} getRowKey={(cost) => cost.id} rows={costs} />
+            </div>
+            <ul className="mt-4 space-y-3 md:hidden">
+              {costs.map((cost) => (
+                <li className="rounded-lg border border-slate-200 p-3" key={cost.id}>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>{cost.type}</Badge>
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {formatRupees(cost.amount)}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                    {formatDateTimeIST(cost.occurredAt)}
+                  </p>
+                  {cost.note ? <p className="mt-1 text-xs text-slate-800">{cost.note}</p> : null}
+                  {cost.tracedLessonId ? (
+                    <p className="mt-1 text-xs font-medium text-amber-800">
+                      Traced lesson: {cost.tracedLessonId}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <div className="mt-4">
+            <EmptyState
+              description="Fuel, service, insurance, repair, and fine entries will appear here."
+              title="No costs recorded"
+            />
+          </div>
+        )}
+      </Card>
+
+      <ConfirmDialog
+        confirmLabel="Report breakdown"
+        description="Marks this vehicle as BREAKDOWN and lists any future scheduled lessons that must be moved."
+        isDestructive
+        isLoading={isSaving}
+        isOpen={isBreakdownOpen}
+        onCancel={() => setIsBreakdownOpen(false)}
+        onConfirm={handleBreakdown}
+        title={`Report ${vehicle.registration} breakdown?`}
+      />
+    </div>
+  );
+}
