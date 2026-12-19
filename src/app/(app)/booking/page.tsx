@@ -16,6 +16,7 @@ import {
   cancelLesson,
   getAuthMe,
   getInstructors,
+  getLearner,
   getLearners,
   getLessons,
   getSlots,
@@ -292,11 +293,16 @@ function BookingContent() {
       }
 
       setSession(sessionResult.data);
-      const [instructorsResult, vehiclesResult, learnerResult] = await Promise.all([
-        getInstructors(),
-        getVehicles(),
-        sessionResult.data.role !== "LEARNER" ? getLearners() : Promise.resolve(null),
-      ]);
+      const selfLearnerId = sessionResult.data.learnerId;
+      const [instructorsResult, vehiclesResult, learnersResult, selfLearnerResult] =
+        await Promise.all([
+          getInstructors(),
+          getVehicles(),
+          sessionResult.data.role !== "LEARNER" ? getLearners() : Promise.resolve(null),
+          sessionResult.data.role === "LEARNER" && selfLearnerId
+            ? getLearner(selfLearnerId)
+            : Promise.resolve(null),
+        ]);
       if (!isMounted) return;
       if ("data" in instructorsResult) {
         setInstructorsById(
@@ -308,17 +314,20 @@ function BookingContent() {
           Object.fromEntries(vehiclesResult.data.items.map((item) => [item.id, item]))
         );
       }
-      if (learnerResult) {
-        if ("error" in learnerResult) {
+      if (learnersResult) {
+        if ("error" in learnersResult) {
           setError({
             title: "Unable to load learners",
-            message: learnerResult.error.error.message,
+            message: learnersResult.error.error.message,
           });
         } else {
-          setLearners(learnerResult.data.items);
+          setLearners(learnersResult.data.items);
         }
       } else {
-        setLearnerId(sessionResult.data.learnerId ?? "");
+        setLearnerId(selfLearnerId ?? "");
+        if (selfLearnerResult && "data" in selfLearnerResult) {
+          setLearners([selfLearnerResult.data]);
+        }
       }
       setIsLoading(false);
     }
@@ -697,6 +706,13 @@ function BookingContent() {
             </div>
           )}
 
+          {timeOptions.length && !selectedStart ? (
+            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+              <span className="font-medium text-slate-800">2. Instructor &amp; 3. Vehicle:</span>{" "}
+              Choose a start time above to see available instructors and Car / Scooter vehicles.
+            </div>
+          ) : null}
+
           {selectedStart ? (
             <fieldset>
               <legend className="text-sm font-medium text-slate-800">
@@ -921,8 +937,8 @@ function BookingContent() {
               />
             ) : null}
             <Input
+              hint="24-hour IST format (for 7:30 pm enter 19:30; 7:30 am tomorrow is 20-12-2026 07:30)"
               label="New date and time (IST)"
-              min={formatDateTimeInputIST(new Date())}
               onChange={(event) => setMoveStartsAt(event.target.value)}
               required
               type="datetime-local"
