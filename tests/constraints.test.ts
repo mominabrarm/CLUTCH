@@ -71,8 +71,7 @@ describe("database constraints", () => {
     `;
     expect(
       enrollmentChecks.some(
-        (row) =>
-          row.definition.includes("lessons_remaining") && row.definition.includes("0")
+        (row) => row.definition.includes("lessons_remaining") && row.definition.includes("0")
       )
     ).toBe(true);
 

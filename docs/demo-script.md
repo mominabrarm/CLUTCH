@@ -3,6 +3,7 @@
 ## 90-second demo script
 
 Opening line:
+
 > "Instructor Meera has a car lesson 07:00–07:45. We book her a scooter lesson at 07:30 — a different start time, still refused: 409, and here's the clashing lesson. Then we cancel a lesson starting in 2 hours — it still counts: credit stays used."
 
 1. **Show Meera's existing lesson (`lesson-meera-demo-0700`)**
@@ -28,7 +29,7 @@ Everything runs locally with zero external dependencies: Postgres 16 in Docker (
 
 1. **0:00–0:45 — The problem at FirstGear**
    - Phone whiteboard scheduling, forgotten enquiries, progress lost across instructors, missed LLR deadlines, zero view of revenue or vehicle costs.
-   - State the thesis: *"We enforce the school's rules in the database, not the UI."*
+   - State the thesis: _"We enforce the school's rules in the database, not the UI."_
 2. **0:45–2:30 — Live 90-second demo path**
    - Run steps 1–5 above on the freshly reset seeded database (`npm run db:reset`).
 3. **2:30–3:30 — Money, fleet, and parent trust**
@@ -40,4 +41,4 @@ Everything runs locally with zero external dependencies: Postgres 16 in Docker (
    - Quote the three proof numbers from `README.md`: `16 / 16` tests green, `20` rounds (`20` accepted, `20` refused, `0` double-bookings), and `under 120 ms on 2,000+ seeded lessons`.
 5. **4:15–5:00 — Cut list & close**
    - Name the cut list upfront (practice tests, parent accounts, RTO forms, SMS/WhatsApp, simulator scheduling, auto-reassignment, e-signature).
-   - End with: *"What would you want built next, if this were your product?"*
+   - End with: _"What would you want built next, if this were your product?"_

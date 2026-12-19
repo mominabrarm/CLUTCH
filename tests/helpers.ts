@@ -4,12 +4,7 @@ const BASE_URL = process.env.TEST_BASE_URL ?? "http://localhost:3000";
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export type ApiResponse = {
   status: number;
@@ -202,11 +197,7 @@ export async function createIsolatedFixtures(prefix: string): Promise<{
     });
     await prisma.lesson.deleteMany({
       where: {
-        OR: [
-          { learnerId: learner.id },
-          { instructorId: instructor.id },
-          { vehicleId: vehicle.id },
-        ],
+        OR: [{ learnerId: learner.id }, { instructorId: instructor.id }, { vehicleId: vehicle.id }],
       },
     });
     await prisma.enrollment.deleteMany({ where: { learnerId: learner.id } });

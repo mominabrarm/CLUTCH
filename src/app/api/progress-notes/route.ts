@@ -1,9 +1,6 @@
 import { requireSession } from "@/lib/auth/session";
 import { ok, withErrors } from "@/lib/http";
-import {
-  createProgressNoteSchema,
-  listProgressNotesQuerySchema,
-} from "@/server/progress/schemas";
+import { createProgressNoteSchema, listProgressNotesQuerySchema } from "@/server/progress/schemas";
 import { createProgressNote, listProgressNotes } from "@/server/progress/service";
 
 export const POST = withErrors(async (req: Request) => {

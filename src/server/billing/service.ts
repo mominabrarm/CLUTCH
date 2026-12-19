@@ -198,7 +198,9 @@ async function generateInvoiceNumber(tx: Prisma.TransactionClient): Promise<stri
 }
 
 export async function createDraftInvoice(input: CreateInvoiceInput): Promise<InvoiceDto> {
-  const govtFeeAmount = input.govtFeeAmount ? roundMoney(new Prisma.Decimal(input.govtFeeAmount)) : null;
+  const govtFeeAmount = input.govtFeeAmount
+    ? roundMoney(new Prisma.Decimal(input.govtFeeAmount))
+    : null;
 
   for (let attempt = 0; attempt < MAX_INVOICE_CREATE_ATTEMPTS; attempt += 1) {
     try {
@@ -325,7 +327,11 @@ export async function createDraftInvoice(input: CreateInvoiceInput): Promise<Inv
         continue;
       }
       if (targetFields.includes("lesson_id") || targetFields.includes("lessonId")) {
-        throw new AppError("VALIDATION_FAILED", 400, "One or more extra lessons are already invoiced");
+        throw new AppError(
+          "VALIDATION_FAILED",
+          400,
+          "One or more extra lessons are already invoiced"
+        );
       }
       throw error;
     }

@@ -133,7 +133,7 @@ export async function createUser(input: CreateUserInput) {
           throw new AppError(
             "VALIDATION_FAILED",
             400,
-            "Gender and shift are required for instructors",
+            "Gender and shift are required for instructors"
           );
         }
 
@@ -163,7 +163,7 @@ export async function createUser(input: CreateUserInput) {
       throw new AppError(
         "VALIDATION_FAILED",
         400,
-        "A user with this phone or email already exists",
+        "A user with this phone or email already exists"
       );
     }
     throw error;

@@ -21,7 +21,10 @@ export const changePasswordSchema = z
 export const createUserSchema = z
   .object({
     name: z.string().trim().min(1, "Name is required").max(120),
-    phone: z.string().trim().regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid phone number"),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid phone number"),
     email: z.string().trim().email("Enter a valid email address").optional(),
     role: z.enum(["STAFF", "INSTRUCTOR"]),
     password: z

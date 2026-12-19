@@ -1002,14 +1002,39 @@ async function seedLessonsAndNotes(): Promise<void> {
 async function seedBulkHistory(): Promise<number> {
   const activeInstructors = [
     { id: "inst-meera", vehicleId: "veh-car-01", type: "CAR" as const, hours: [6, 7, 8, 9, 10] },
-    { id: "inst-ananya", vehicleId: "veh-scooter-01", type: "SCOOTER" as const, hours: [6, 7, 8, 9, 10] },
+    {
+      id: "inst-ananya",
+      vehicleId: "veh-scooter-01",
+      type: "SCOOTER" as const,
+      hours: [6, 7, 8, 9, 10],
+    },
     { id: "inst-suresh", vehicleId: "veh-car-05", type: "CAR" as const, hours: [6, 7, 8, 9, 10] },
     { id: "inst-rajesh", vehicleId: "veh-car-06", type: "CAR" as const, hours: [6, 7, 8, 9, 10] },
-    { id: "inst-priya", vehicleId: "veh-car-03", type: "CAR" as const, hours: [13, 14, 15, 16, 17] },
-    { id: "inst-rohan", vehicleId: "veh-car-04", type: "CAR" as const, hours: [13, 14, 15, 16, 17] },
-    { id: "inst-kavita", vehicleId: "veh-scooter-02", type: "SCOOTER" as const, hours: [13, 14, 15, 16, 17] },
+    {
+      id: "inst-priya",
+      vehicleId: "veh-car-03",
+      type: "CAR" as const,
+      hours: [13, 14, 15, 16, 17],
+    },
+    {
+      id: "inst-rohan",
+      vehicleId: "veh-car-04",
+      type: "CAR" as const,
+      hours: [13, 14, 15, 16, 17],
+    },
+    {
+      id: "inst-kavita",
+      vehicleId: "veh-scooter-02",
+      type: "SCOOTER" as const,
+      hours: [13, 14, 15, 16, 17],
+    },
     { id: "inst-amit", vehicleId: "veh-car-08", type: "CAR" as const, hours: [13, 14, 15, 16, 17] },
-    { id: "inst-deepak", vehicleId: "veh-scooter-03", type: "SCOOTER" as const, hours: [13, 14, 15, 16, 17] },
+    {
+      id: "inst-deepak",
+      vehicleId: "veh-scooter-03",
+      type: "SCOOTER" as const,
+      hours: [13, 14, 15, 16, 17],
+    },
   ];
 
   const bulkLearners: Array<{
