@@ -1,17 +1,63 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { X } from "lucide-react";
 import { z } from "zod";
 import { login, type Role } from "@/lib/api-client";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
+
+const PROFILES_STORAGE_KEY = "clutch_remembered_profiles";
+const MAX_REMEMBERED_PROFILES = 6;
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, "Enter your phone or email."),
   password: z.string().min(1, "Enter your password."),
 });
+
+const rememberedProfileSchema = z.object({
+  identifier: z.string().min(1),
+  name: z.string().min(1),
+  role: z.enum(["OWNER", "STAFF", "INSTRUCTOR", "LEARNER"]),
+});
+
+const rememberedProfilesListSchema = z.array(rememberedProfileSchema);
+
+type RememberedProfile = z.infer<typeof rememberedProfileSchema>;
+
+const ROLE_BADGE_VARIANT: Record<Role, BadgeVariant> = {
+  OWNER: "primary",
+  STAFF: "info",
+  INSTRUCTOR: "teal",
+  LEARNER: "violet",
+};
+
+function readRememberedProfiles(): RememberedProfile[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(PROFILES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = rememberedProfilesListSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRememberedProfiles(profiles: RememberedProfile[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      PROFILES_STORAGE_KEY,
+      JSON.stringify(profiles.slice(0, MAX_REMEMBERED_PROFILES))
+    );
+  } catch {
+    return;
+  }
+}
 
 function getLandingRoute(role: Role): string {
   if (role === "OWNER") return "/dashboard";
@@ -24,9 +70,35 @@ export default function LoginPage() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [shouldRemember, setShouldRemember] = useState(true);
+  const [rememberedProfiles, setRememberedProfiles] = useState<RememberedProfile[]>([]);
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    setRememberedProfiles(readRememberedProfiles());
+  }, []);
+
+  function handlePickProfile(profile: RememberedProfile) {
+    setIdentifier(profile.identifier);
+    setFieldErrors({});
+    setError(null);
+    document.getElementById("login-password")?.focus();
+  }
+
+  function handleRemoveProfile(targetIdentifier: string) {
+    const next = rememberedProfiles.filter(
+      (profile) => profile.identifier.toLowerCase() !== targetIdentifier.toLowerCase()
+    );
+    setRememberedProfiles(next);
+    writeRememberedProfiles(next);
+  }
+
+  function handleClearProfiles() {
+    setRememberedProfiles([]);
+    writeRememberedProfiles([]);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,12 +123,28 @@ export default function LoginPage() {
       return;
     }
 
+    if (shouldRemember) {
+      const entry: RememberedProfile = {
+        identifier: parsed.data.identifier,
+        name: result.data.user.name,
+        role: result.data.user.role,
+      };
+      const filtered = rememberedProfiles.filter(
+        (profile) => profile.identifier.toLowerCase() !== entry.identifier.toLowerCase()
+      );
+      const next = [entry, ...filtered].slice(0, MAX_REMEMBERED_PROFILES);
+      setRememberedProfiles(next);
+      writeRememberedProfiles(next);
+    }
+
     router.replace(
       result.data.user.mustChangePassword
         ? "/change-password"
         : getLandingRoute(result.data.user.role)
     );
   }
+
+  const normalizedIdentifier = identifier.trim().toLowerCase();
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
@@ -83,6 +171,60 @@ export default function LoginPage() {
           </div>
         ) : null}
 
+        {rememberedProfiles.length ? (
+          <div className="mb-5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-slate-600">Remembered profiles</p>
+              {rememberedProfiles.length > 1 ? (
+                <button
+                  className="text-xs font-medium text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  onClick={handleClearProfiles}
+                  type="button"
+                >
+                  Clear all
+                </button>
+              ) : null}
+            </div>
+            <div className="grid gap-2">
+              {rememberedProfiles.map((profile) => {
+                const isSelected = normalizedIdentifier === profile.identifier.toLowerCase();
+                return (
+                  <div className="flex items-stretch gap-1.5" key={profile.identifier}>
+                    <button
+                      aria-pressed={isSelected}
+                      className={`flex min-h-11 flex-1 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        isSelected
+                          ? "border-primary bg-indigo-50"
+                          : "border-slate-200 bg-white hover:bg-slate-50"
+                      }`}
+                      onClick={() => handlePickProfile(profile)}
+                      type="button"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-slate-900">
+                          {profile.name}
+                        </span>
+                        <span className="block truncate text-xs text-slate-600 tabular-nums">
+                          {profile.identifier}
+                        </span>
+                      </span>
+                      <Badge variant={ROLE_BADGE_VARIANT[profile.role]}>{profile.role}</Badge>
+                    </button>
+                    <button
+                      aria-label={`Remove ${profile.name}`}
+                      className="flex w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      onClick={() => handleRemoveProfile(profile.identifier)}
+                      type="button"
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
         <form className="space-y-4" noValidate onSubmit={handleSubmit}>
           <Input
             autoComplete="username"
@@ -96,6 +238,7 @@ export default function LoginPage() {
           <Input
             autoComplete="current-password"
             error={fieldErrors.password}
+            id="login-password"
             label="Password"
             name="password"
             onChange={(event) => setPassword(event.target.value)}
@@ -103,6 +246,15 @@ export default function LoginPage() {
             type="password"
             value={password}
           />
+          <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs text-slate-600">
+            <input
+              checked={shouldRemember}
+              className="size-4 accent-primary"
+              onChange={(event) => setShouldRemember(event.target.checked)}
+              type="checkbox"
+            />
+            Remember this profile on this browser
+          </label>
           <div className="flex justify-end pt-2">
             <Button className="w-full sm:w-auto" isLoading={isLoading} type="submit">
               Sign in
