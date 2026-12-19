@@ -306,7 +306,7 @@ describe("licence clock contract", () => {
       const valid = await apiRequest(`/api/enrollments/${fx.enrollmentId}/test`, {
         method: "POST",
         cookie: ownerCookie,
-        body: { testDate },
+        body: { testDate, vehicleId: fx.vehicleId },
       });
       expect(valid.status).toBe(201);
       const enrollmentBody =
