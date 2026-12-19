@@ -1,0 +1,378 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Download } from "lucide-react";
+import { exportKpis, getAlerts, getKpis, type Alert, type Kpis } from "@/lib/api-client";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { PageHeader } from "@/components/ui/page-header";
+import { Spinner } from "@/components/ui/spinner";
+import { Table, type TableColumn } from "@/components/ui/table";
+import { formatRupees } from "@/lib/format";
+
+type Range = "today" | "week" | "month";
+
+const rangeLabels: Record<Range, string> = {
+  today: "Today",
+  week: "This week",
+  month: "This month",
+};
+
+function formatPercent(value: number | null): string {
+  if (value === null) return "—";
+  const normalized = value <= 1 ? value * 100 : value;
+  return `${Math.round(normalized)}%`;
+}
+
+function getAlertHref(alert: Alert): string {
+  if (alert.type === "LLR_EXPIRING") return `/learners/${alert.refId}`;
+  return `/vehicles/${alert.refId}`;
+}
+
+export default function DashboardPage() {
+  const [range, setRange] = useState<Range>("week");
+  const [kpis, setKpis] = useState<Kpis | null>(null);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadDashboard() {
+      setIsLoading(true);
+      setError(null);
+
+      const [kpisResult, alertsResult] = await Promise.all([getKpis(range), getAlerts()]);
+      if (!isMounted) return;
+
+      if ("error" in kpisResult) {
+        setError(kpisResult.error.error.message);
+      } else {
+        setKpis(kpisResult.data);
+      }
+
+      if ("error" in alertsResult) {
+        setError(alertsResult.error.error.message);
+      } else {
+        setAlerts(alertsResult.data.items);
+      }
+
+      setIsLoading(false);
+    }
+
+    loadDashboard();
+    return () => {
+      isMounted = false;
+    };
+  }, [range]);
+
+  async function handleExport() {
+    setError(null);
+    setIsExporting(true);
+    const result = await exportKpis(range);
+    setIsExporting(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+
+    const file = new Blob([result.data], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `firstgear-kpis-${range}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const debtorColumns: TableColumn<Kpis["topDebtors"][number]>[] = [
+    {
+      key: "name",
+      header: "Learner",
+      render: (row) => (
+        <Link
+          className="font-medium text-primary hover:underline"
+          href={`/learners/${row.learnerId}`}
+        >
+          {row.name}
+        </Link>
+      ),
+    },
+    {
+      key: "balance",
+      header: "Due",
+      align: "right",
+      render: (row) => <span className="font-semibold">{formatRupees(row.balance)}</span>,
+    },
+  ];
+
+  const totalInstructorHours = kpis
+    ? kpis.instructorHours.reduce((total, item) => total + item.hours, 0)
+    : 0;
+  const maxInstructorHours = kpis
+    ? Math.max(1, ...kpis.instructorHours.map((item) => item.hours))
+    : 1;
+  const maxCourseIncome = kpis
+    ? Math.max(1, ...kpis.incomeByCourse.map((item) => Number.parseFloat(item.amount) || 0))
+    : 1;
+  const maxVehicleCost = kpis
+    ? Math.max(1, ...kpis.costPerVehicle.map((item) => Number.parseFloat(item.cost) || 0))
+    : 1;
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        action={
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <label className="block">
+              <span className="sr-only">Dashboard range</span>
+              <select
+                className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                onChange={(event) => setRange(event.target.value as Range)}
+                value={range}
+              >
+                {(Object.keys(rangeLabels) as Range[]).map((item) => (
+                  <option key={item} value={item}>
+                    {rangeLabels[item]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button isLoading={isExporting} onClick={handleExport} variant="secondary">
+              <Download aria-hidden="true" className="size-4" />
+              Export CSV
+            </Button>
+          </div>
+        }
+        description="FirstGear live operational KPIs, vehicle costs, dues, and alerts."
+        title="Owner dashboard"
+      />
+
+      {error ? (
+        <ErrorBanner
+          message={error}
+          onDismiss={() => setError(null)}
+          title="Dashboard unavailable"
+        />
+      ) : null}
+
+      {isLoading ? (
+        <div className="flex min-h-64 items-center justify-center">
+          <Spinner label="Loading dashboard" size="large" />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {kpis ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              <KpiCard detail={rangeLabels[range]} title="Lessons" value={kpis.lessonsCount} />
+              <KpiCard
+                detail="Completed lessons"
+                title="Instructor hours"
+                value={`${totalInstructorHours.toFixed(1)} hrs`}
+              />
+              <KpiCard
+                detail="Payments received"
+                title="Total income"
+                value={formatRupees(kpis.totalIncome)}
+              />
+              <KpiCard
+                detail="Unpaid invoice balance"
+                title="Total dues"
+                value={formatRupees(kpis.duesTotal)}
+              />
+              <KpiCard
+                detail="Attempt 1 pass rate"
+                title="First-try pass"
+                value={formatPercent(kpis.firstTryPassRate)}
+              />
+              <KpiCard
+                detail="Converted enquiries"
+                title="Conversion rate"
+                value={formatPercent(kpis.enquiryConversion)}
+              />
+            </div>
+          ) : (
+            <EmptyState description="There is no KPI data for this range." title="No KPI data" />
+          )}
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <Card>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-slate-900">Attention alerts</h2>
+                {alerts.length ? <Badge variant="danger">{alerts.length}</Badge> : null}
+              </div>
+              {alerts.length ? (
+                <ul className="mt-4 space-y-3">
+                  {alerts.map((alert) => (
+                    <li
+                      className="rounded-lg border border-red-200 border-l-4 border-l-red-600 bg-red-50 p-3 text-red-800"
+                      key={`${alert.type}-${alert.refId}`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge variant="danger">{alert.type.replaceAll("_", " ")}</Badge>
+                        <Link
+                          className="text-xs font-semibold text-red-900 underline"
+                          href={getAlertHref(alert)}
+                        >
+                          Inspect
+                        </Link>
+                      </div>
+                      <p className="mt-1.5 text-sm font-medium text-red-900">{alert.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="mt-4">
+                  <EmptyState
+                    description="No vehicle breakdown, insurance, service, or LLR expiry alerts."
+                    title="No active alerts"
+                  />
+                </div>
+              )}
+            </Card>
+
+            <Card>
+              <h2 className="text-base font-semibold text-slate-900">Top debtors</h2>
+              {kpis?.topDebtors.length ? (
+                <div className="mt-4">
+                  <Table
+                    columns={debtorColumns}
+                    getRowKey={(row) => row.learnerId}
+                    rows={kpis.topDebtors}
+                  />
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <EmptyState description="No learner balances are outstanding." title="No dues" />
+                </div>
+              )}
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Card>
+              <h2 className="text-base font-semibold text-slate-900">Income by course</h2>
+              {kpis?.incomeByCourse.length ? (
+                <ul className="mt-4 space-y-3">
+                  {kpis.incomeByCourse.map((course) => {
+                    const numeric = Number.parseFloat(course.amount) || 0;
+                    const widthPct = Math.max(4, Math.round((numeric / maxCourseIncome) * 100));
+                    return (
+                      <li key={course.courseName}>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate font-medium text-slate-800">
+                            {course.courseName}
+                          </span>
+                          <span className="font-semibold text-slate-900 tabular-nums">
+                            {formatRupees(course.amount)}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-2 w-full rounded bg-slate-100">
+                          <div
+                            className="h-2 rounded bg-primary"
+                            style={{ width: `${widthPct}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="mt-4">
+                  <EmptyState
+                    description="No course payments recorded in this range."
+                    title="No course income"
+                  />
+                </div>
+              )}
+            </Card>
+
+            <Card>
+              <h2 className="text-base font-semibold text-slate-900">Instructor hours</h2>
+              {kpis?.instructorHours.length ? (
+                <ul className="mt-4 space-y-3">
+                  {kpis.instructorHours.map((item) => {
+                    const widthPct = Math.max(
+                      4,
+                      Math.round((item.hours / maxInstructorHours) * 100)
+                    );
+                    return (
+                      <li key={item.instructorId}>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate font-medium text-slate-800">{item.name}</span>
+                          <span className="font-semibold text-slate-900 tabular-nums">
+                            {item.hours.toFixed(1)} hrs
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-2 w-full rounded bg-slate-100">
+                          <div
+                            className="h-2 rounded bg-indigo-500"
+                            style={{ width: `${widthPct}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="mt-4">
+                  <EmptyState
+                    description="No completed lesson hours in this range."
+                    title="No instructor hours"
+                  />
+                </div>
+              )}
+            </Card>
+
+            <Card>
+              <h2 className="text-base font-semibold text-slate-900">Cost per vehicle</h2>
+              {kpis?.costPerVehicle.length ? (
+                <ul className="mt-4 space-y-3">
+                  {kpis.costPerVehicle.map((item) => {
+                    const numeric = Number.parseFloat(item.cost) || 0;
+                    const widthPct = Math.max(4, Math.round((numeric / maxVehicleCost) * 100));
+                    return (
+                      <li key={item.vehicleId}>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <Link
+                            className="truncate font-medium text-primary hover:underline"
+                            href={`/vehicles/${item.vehicleId}`}
+                          >
+                            {item.registration}
+                          </Link>
+                          <span className="font-semibold text-slate-900 tabular-nums">
+                            {formatRupees(item.cost)} · {item.breakdowns} brk
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-2 w-full rounded bg-slate-100">
+                          <div
+                            className="h-2 rounded bg-slate-700"
+                            style={{ width: `${widthPct}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="mt-4">
+                  <EmptyState
+                    description="No vehicle costs recorded in this range."
+                    title="No vehicle costs"
+                  />
+                </div>
+              )}
+            </Card>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
