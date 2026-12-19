@@ -551,3 +551,88 @@ export async function createShareLink(learnerId: string, session: Session) {
     expiresAt: expiresAt.toISOString(),
   };
 }
+
+export async function getSharedProgressByToken(token: string) {
+  const shareLink = await prisma.shareLink.findUnique({
+    where: { token },
+    select: {
+      expiresAt: true,
+      learner: {
+        select: {
+          name: true,
+          enrollments: {
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              status: true,
+              course: {
+                select: {
+                  name: true,
+                  lessonCount: true,
+                },
+              },
+            },
+          },
+          lessons: {
+            orderBy: { startsAt: "desc" },
+            select: {
+              enrollmentId: true,
+              status: true,
+              isExtra: true,
+              isTrial: true,
+              startsAt: true,
+              progressNote: {
+                select: {
+                  skills: true,
+                  rating: true,
+                  comment: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!shareLink || shareLink.expiresAt.getTime() < Date.now()) {
+    throw new AppError("NOT_FOUND", 404, "Share link not found or expired");
+  }
+
+  const enrollment =
+    shareLink.learner.enrollments.find((item) => item.status === "ACTIVE") ??
+    shareLink.learner.enrollments[0];
+
+  const lessonsDone = enrollment
+    ? shareLink.learner.lessons.filter(
+        (lesson) =>
+          lesson.enrollmentId === enrollment.id &&
+          lesson.status === "COMPLETED" &&
+          !lesson.isExtra &&
+          !lesson.isTrial
+      ).length
+    : 0;
+
+  const notes = shareLink.learner.lessons.flatMap((lesson) => {
+    if (!lesson.progressNote) {
+      return [];
+    }
+    return [
+      {
+        date: lesson.startsAt.toISOString(),
+        skills: lesson.progressNote.skills,
+        rating: lesson.progressNote.rating,
+        comment: lesson.progressNote.comment,
+      },
+    ];
+  });
+
+  return {
+    learnerName: shareLink.learner.name,
+    courseName: enrollment ? enrollment.course.name : null,
+    lessonsDone,
+    lessonCount: enrollment ? enrollment.course.lessonCount : 0,
+    isReady: computeIsReady(notes.map((note) => note.rating)),
+    notes,
+  };
+}
