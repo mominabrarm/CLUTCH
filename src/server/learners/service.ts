@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/db";
@@ -5,6 +6,7 @@ import { AppError } from "@/lib/errors";
 import { generateTemporaryPassword, hashPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
 import { getLearnerDues } from "@/server/billing/service";
+import { markConverted } from "@/server/enquiries/service";
 import type {
   ConvertLearnerInput,
   CreateLearnerInput,
@@ -240,8 +242,6 @@ export async function getLearnerById(learnerId: string, session: Session) {
           courseId: true,
           lessonsRemaining: true,
           status: true,
-          testDate: true,
-          testVehicleId: true,
           createdAt: true,
           updatedAt: true,
           course: {
@@ -288,6 +288,19 @@ export async function getLearnerById(learnerId: string, session: Session) {
           },
         },
       },
+      licenceTests: {
+        orderBy: [{ testDate: "desc" }, { attemptNumber: "desc" }],
+        select: {
+          id: true,
+          enrollmentId: true,
+          vehicleId: true,
+          testDate: true,
+          attemptNumber: true,
+          result: true,
+          createdAt: true,
+          vehicle: { select: { registration: true } },
+        },
+      },
     },
   });
 
@@ -301,8 +314,6 @@ export async function getLearnerById(learnerId: string, session: Session) {
     courseId: enrollment.courseId,
     lessonsRemaining: enrollment.lessonsRemaining,
     status: enrollment.status,
-    testDate: enrollment.testDate ? enrollment.testDate.toISOString() : null,
-    testVehicleId: enrollment.testVehicleId,
     createdAt: enrollment.createdAt.toISOString(),
     updatedAt: enrollment.updatedAt.toISOString(),
     course: {
@@ -351,6 +362,17 @@ export async function getLearnerById(learnerId: string, session: Session) {
     ];
   });
 
+  const licenceTests = learner.licenceTests.map((test) => ({
+    id: test.id,
+    enrollmentId: test.enrollmentId,
+    vehicleId: test.vehicleId,
+    vehicleRegistration: test.vehicle.registration,
+    testDate: test.testDate.toISOString(),
+    attemptNumber: test.attemptNumber,
+    result: test.result,
+    createdAt: test.createdAt.toISOString(),
+  }));
+
   const ratings = progressNotes.map((note) => note.rating);
   const dues = await getLearnerDues(prisma, learnerId);
 
@@ -359,6 +381,7 @@ export async function getLearnerById(learnerId: string, session: Session) {
     enrollments,
     lessons,
     progressNotes,
+    licenceTests,
     isReady: computeIsReady(ratings),
     dues: dues.toFixed(2),
   };
@@ -413,6 +436,8 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
         throw new AppError("ILLEGAL_TRANSITION", 409, "Learner has already been converted");
       }
 
+      await markConverted(tx, learner.id);
+
       const enrollment = await tx.enrollment.create({
         data: {
           learnerId: learner.id,
@@ -426,8 +451,6 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
           courseId: true,
           lessonsRemaining: true,
           status: true,
-          testDate: true,
-          testVehicleId: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -440,8 +463,6 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
           courseId: enrollment.courseId,
           lessonsRemaining: enrollment.lessonsRemaining,
           status: enrollment.status,
-          testDate: enrollment.testDate ? enrollment.testDate.toISOString() : null,
-          testVehicleId: enrollment.testVehicleId,
           createdAt: enrollment.createdAt.toISOString(),
           updatedAt: enrollment.updatedAt.toISOString(),
         },
@@ -495,4 +516,38 @@ export async function uploadLearnerDocuments(learnerId: string, input: UploadDoc
   });
 
   return serializeLearner(updated);
+}
+
+const SHARE_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export async function createShareLink(learnerId: string, session: Session) {
+  if (session.role === "LEARNER" && (!session.learnerId || session.learnerId !== learnerId)) {
+    throw new AppError("FORBIDDEN", 403, "You can only create share links for your own record");
+  }
+
+  const learner = await prisma.learner.findUnique({
+    where: { id: learnerId },
+    select: { id: true },
+  });
+
+  if (!learner) {
+    throw new AppError("NOT_FOUND", 404, "Learner not found");
+  }
+
+  const token = randomBytes(24).toString("base64url");
+  const expiresAt = new Date(Date.now() + SHARE_LINK_TTL_MS);
+
+  await prisma.shareLink.create({
+    data: {
+      learnerId: learner.id,
+      token,
+      expiresAt,
+    },
+  });
+
+  return {
+    token,
+    url: `/share/${token}`,
+    expiresAt: expiresAt.toISOString(),
+  };
 }
