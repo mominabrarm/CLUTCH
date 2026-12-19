@@ -234,7 +234,7 @@ export async function createDraftInvoice(input: CreateInvoiceInput): Promise<Inv
             enrollmentId: enrollment.id,
             isExtra: true,
             status: { not: "CANCELLED_FREE" },
-            invoiceLines: { none: {} },
+            invoiceLine: { is: null },
           },
           orderBy: { startsAt: "asc" },
           select: { id: true, chargeAmount: true },
