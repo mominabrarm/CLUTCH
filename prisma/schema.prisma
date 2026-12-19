@@ -385,3 +385,20 @@ model ShareLink {
   @@index([learnerId])
   @@map("share_links")
 }
+
+model SchoolProfile {
+  id              String   @id @default(cuid())
+  name            String   @default("FirstGear Driving School")
+  address         String   @default("Pune")
+  phone           String   @default("9820000001")
+  email           String?
+  gstin           String?
+  openTime        String   @default("06:00") @map("open_time")
+  closeTime       String   @default("20:00") @map("close_time")
+  slotStepMinutes Int      @default(15) @map("slot_step_minutes")
+  morningShiftEnd String   @default("13:00") @map("morning_shift_end")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("school_profiles")
+}
