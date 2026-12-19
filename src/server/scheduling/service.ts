@@ -760,3 +760,18 @@ export async function completeLesson(lessonId: string, session: Session): Promis
 export async function markNoShow(lessonId: string, session: Session): Promise<LessonDto> {
   return finishLesson(lessonId, "NO_SHOW", session);
 }
+
+export async function listFutureScheduledLessonsForVehicle(
+  vehicleId: string
+): Promise<LessonDto[]> {
+  const lessons = await prisma.lesson.findMany({
+    where: {
+      vehicleId,
+      status: "SCHEDULED",
+      startsAt: { gt: new Date() },
+    },
+    include: lessonInclude,
+    orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
+  });
+  return formatLessons(lessons);
+}
