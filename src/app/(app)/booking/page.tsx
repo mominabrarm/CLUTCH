@@ -67,8 +67,8 @@ const GENDER_LABEL: Record<Instructor["gender"], string> = {
 };
 
 const SHIFT_LABEL: Record<Instructor["shift"], string> = {
-  MORNING: "Morning (06:00–13:00)",
-  EVENING: "Evening (13:00–20:00)",
+  MORNING: "Morning (06:00 am–01:00 pm)",
+  EVENING: "Evening (01:00 pm–08:00 pm)",
 };
 
 const VEHICLE_TYPE_LABEL: Record<Vehicle["type"], string> = {
@@ -114,7 +114,7 @@ function BookingContent() {
       grouped.push({
         startsAt: slot.startsAt,
         endsAt: slot.endsAt,
-        labelIST: formatDateTimeInputIST(slot.startsAt).slice(11, 16),
+        labelIST: formatTimeIST(slot.startsAt),
       });
     }
     return grouped.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -513,7 +513,7 @@ function BookingContent() {
 
           <fieldset>
             <legend className="text-sm font-medium text-slate-800">
-              1. Time on {formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00–20:00 IST)
+              1. Time on {formatDateIST(new Date(`${date}T00:00:00+05:30`))} (06:00 am–08:00 pm IST)
             </legend>
             {timeOptions.length ? (
               <div className="mt-2.5 flex flex-wrap gap-2">
@@ -555,7 +555,7 @@ function BookingContent() {
           {selectedStart ? (
             <fieldset>
               <legend className="text-sm font-medium text-slate-800">
-                2. Instructor free at {formatDateTimeInputIST(selectedStart).slice(11, 16)} IST
+                2. Instructor free at {formatTimeIST(selectedStart)} IST
               </legend>
               <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
                 {instructorOptions.map((option) => {
@@ -590,6 +590,13 @@ function BookingContent() {
                 })}
               </div>
             </fieldset>
+          ) : null}
+
+          {selectedStart && !selectedInstructorId ? (
+            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+              <span className="font-medium text-slate-800">3. Vehicle:</span> Pick an instructor
+              above to choose a free vehicle (Car or Scooter).
+            </div>
           ) : null}
 
           {selectedInstructorId && vehicleOptions.length ? (
@@ -640,45 +647,55 @@ function BookingContent() {
         </div>
         {dayLessons.length ? (
           <ul className="mt-4 divide-y divide-slate-100">
-            {dayLessons.map((lesson) => (
-              <li
-                className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                key={lesson.id}
-              >
-                <div>
-                  <p className="font-medium text-slate-900 tabular-nums">
-                    {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)} ·{" "}
-                    {lesson.learnerName}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {lesson.instructorName} · {lesson.vehicleRegistration} ·{" "}
-                    {formatLessonProgressLabel(lesson)}
-                    {lesson.isTrial && lesson.lessonNumber !== null ? " · Trial" : ""}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={lesson.status} />
-                  {lesson.status === "SCHEDULED" ? (
-                    <>
-                      <Button
-                        onClick={() => {
-                          setMoveError(null);
-                          setMoveStartsAt(formatDateTimeInputIST(lesson.startsAt));
-                          setMoveTarget(lesson);
-                        }}
-                        size="small"
-                        variant="secondary"
-                      >
-                        Move
-                      </Button>
-                      <Button onClick={() => setCancelTarget(lesson)} size="small" variant="danger">
-                        Cancel
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
-              </li>
-            ))}
+            {dayLessons.map((lesson) => {
+              const lessonVehicle = vehiclesById[lesson.vehicleId];
+              const vehicleTypeText = lessonVehicle
+                ? `${VEHICLE_TYPE_LABEL[lessonVehicle.type]} · `
+                : "";
+              return (
+                <li
+                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  key={lesson.id}
+                >
+                  <div>
+                    <p className="font-medium text-slate-900 tabular-nums">
+                      {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)} ·{" "}
+                      {lesson.learnerName}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {lesson.instructorName} · {vehicleTypeText}
+                      {lesson.vehicleRegistration} · {formatLessonProgressLabel(lesson)}
+                      {lesson.isTrial && lesson.lessonNumber !== null ? " · Trial" : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={lesson.status} />
+                    {lesson.status === "SCHEDULED" ? (
+                      <>
+                        <Button
+                          onClick={() => {
+                            setMoveError(null);
+                            setMoveStartsAt(formatDateTimeInputIST(lesson.startsAt));
+                            setMoveTarget(lesson);
+                          }}
+                          size="small"
+                          variant="secondary"
+                        >
+                          Move
+                        </Button>
+                        <Button
+                          onClick={() => setCancelTarget(lesson)}
+                          size="small"
+                          variant="danger"
+                        >
+                          Cancel
+                        </Button>
+                      </>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="mt-3 text-sm text-slate-600">No lessons booked for this date yet.</p>
