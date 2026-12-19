@@ -129,6 +129,11 @@ describe("overlap and back-to-back contract", () => {
       expect(err.details?.clashingLessonId).toBe(firstId);
       expect(err.details?.startsAt).toBeDefined();
       expect(err.details?.endsAt).toBeDefined();
+      const suggestions = err.details?.suggestions;
+      expect(Array.isArray(suggestions)).toBe(true);
+      const suggestionList = suggestions as unknown[];
+      expect(suggestionList.length).toBeGreaterThanOrEqual(1);
+      expect(suggestionList.length).toBeLessThanOrEqual(3);
 
       const backToBack = await apiRequest("/api/lessons", {
         method: "POST",
@@ -452,6 +457,197 @@ describe("vehicle state transition contract", () => {
       expect(available.body.hasOpenAlert).toBe(false);
     } finally {
       await fx.cleanup();
+    }
+  });
+});
+
+function istMinutesOfDay(isoString: string): number {
+  const istMs = new Date(isoString).getTime() + 5.5 * 60 * 60 * 1000;
+  const ist = new Date(istMs);
+  return ist.getUTCHours() * 60 + ist.getUTCMinutes();
+}
+
+function hhmmToMinutes(hhmm: string): number {
+  const [hours, minutes] = hhmm.split(":").map(Number);
+  return (hours ?? 0) * 60 + (minutes ?? 0);
+}
+
+describe("school closing time contract", () => {
+  it("never returns slots ending after closeTime and drops later slots when lowered", async () => {
+    const profileRes = await apiRequest("/api/school", { cookie: ownerCookie });
+    expect(profileRes.status).toBe(200);
+    const originalCloseTime =
+      typeof profileRes.body.closeTime === "string" ? profileRes.body.closeTime : "20:00";
+
+    const futureDay = new Date(Date.now() + 9 * 24 * 60 * 60 * 1000 + 5.5 * 60 * 60 * 1000);
+    const dateStr = `${futureDay.getUTCFullYear()}-${String(futureDay.getUTCMonth() + 1).padStart(2, "0")}-${String(futureDay.getUTCDate()).padStart(2, "0")}`;
+
+    try {
+      const initialSlotsRes = await apiRequest(
+        `/api/slots?learnerId=learner-aarav&date=${dateStr}`,
+        { cookie: ownerCookie }
+      );
+      expect(initialSlotsRes.status).toBe(200);
+      const initialSlots = initialSlotsRes.body.items as Array<{ endsAt: string }>;
+      expect(initialSlots.length).toBeGreaterThan(0);
+
+      const originalCloseMins = hhmmToMinutes(originalCloseTime);
+      for (const slot of initialSlots) {
+        expect(istMinutesOfDay(slot.endsAt)).toBeLessThanOrEqual(originalCloseMins);
+      }
+
+      const loweredCloseTime = "18:00";
+      const patchRes = await apiRequest("/api/school", {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { closeTime: loweredCloseTime },
+      });
+      expect(patchRes.status).toBe(200);
+      expect(patchRes.body.closeTime).toBe(loweredCloseTime);
+
+      const loweredSlotsRes = await apiRequest(
+        `/api/slots?learnerId=learner-aarav&date=${dateStr}`,
+        { cookie: ownerCookie }
+      );
+      expect(loweredSlotsRes.status).toBe(200);
+      const loweredSlots = loweredSlotsRes.body.items as Array<{ endsAt: string }>;
+      const loweredCloseMins = hhmmToMinutes(loweredCloseTime);
+
+      expect(loweredSlots.length).toBeLessThan(initialSlots.length);
+      for (const slot of loweredSlots) {
+        expect(istMinutesOfDay(slot.endsAt)).toBeLessThanOrEqual(loweredCloseMins);
+      }
+    } finally {
+      await apiRequest("/api/school", {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { closeTime: originalCloseTime },
+      });
+    }
+  });
+});
+
+describe("forced password change contract", () => {
+  it("blocks a new staff user until they change their temporary password", async () => {
+    const phone = `95${String(Date.now()).slice(-8)}`;
+    const tempPassword = "TempPassword@123";
+    const newPassword = "NewPassword@456";
+    let createdUserId = "";
+
+    try {
+      const created = await apiRequest("/api/users", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: {
+          name: "Temp Staff User",
+          phone,
+          role: "STAFF",
+          password: tempPassword,
+        },
+      });
+      expect(created.status).toBe(201);
+      createdUserId = typeof created.body.id === "string" ? created.body.id : "";
+
+      const firstLogin = await apiRequest("/api/auth/login", {
+        method: "POST",
+        body: { identifier: phone, password: tempPassword },
+      });
+      expect(firstLogin.status).toBe(200);
+      expect((firstLogin.body.user as Record<string, unknown>).mustChangePassword).toBe(true);
+
+      const tempCookie = await loginAs(phone, tempPassword);
+      const blocked = await apiRequest("/api/learners", { cookie: tempCookie });
+      expect(blocked.status).toBe(403);
+      expect(readErrorBody(blocked.body).code).toBe("FORBIDDEN");
+
+      const changed = await apiRequest("/api/auth/change-password", {
+        method: "POST",
+        cookie: tempCookie,
+        body: { currentPassword: tempPassword, newPassword },
+      });
+      expect(changed.status).toBe(204);
+
+      const allowed = await apiRequest("/api/learners", { cookie: tempCookie });
+      expect(allowed.status).toBe(200);
+
+      const secondLogin = await apiRequest("/api/auth/login", {
+        method: "POST",
+        body: { identifier: phone, password: newPassword },
+      });
+      expect(secondLogin.status).toBe(200);
+      expect((secondLogin.body.user as Record<string, unknown>).mustChangePassword).toBe(false);
+    } finally {
+      if (createdUserId) {
+        await prisma.user.deleteMany({ where: { id: createdUserId } });
+      }
+    }
+  });
+});
+
+describe("first-run setup contract", () => {
+  it("returns 201 on first setup and 409 on a second setup attempt", async () => {
+    const existingOwners = await prisma.user.findMany({
+      where: { role: "OWNER" },
+      select: { id: true },
+    });
+    const originalProfile = await prisma.schoolProfile.findFirst({
+      orderBy: { createdAt: "asc" },
+    });
+    const phone = `96${String(Date.now()).slice(-8)}`;
+    let createdOwnerId = "";
+
+    try {
+      if (existingOwners.length > 0) {
+        await prisma.user.updateMany({
+          where: { id: { in: existingOwners.map((owner) => owner.id) } },
+          data: { role: "STAFF" },
+        });
+      }
+
+      const payload = {
+        schoolName: "Setup Test Driving School",
+        schoolAddress: "Kochi",
+        schoolPhone: "9820099999",
+        name: "Setup Owner",
+        phone,
+        email: `setup-${Date.now()}@test.local`,
+        password: "SetupPassword@123",
+      };
+
+      const first = await apiRequest("/api/setup", { method: "POST", body: payload });
+      expect(first.status).toBe(201);
+      const userObj = first.body.user as Record<string, unknown>;
+      createdOwnerId = typeof userObj.id === "string" ? userObj.id : "";
+
+      const second = await apiRequest("/api/setup", { method: "POST", body: payload });
+      expect(second.status).toBe(409);
+      expect(readErrorBody(second.body).code).toBe("ILLEGAL_TRANSITION");
+    } finally {
+      if (createdOwnerId) {
+        await prisma.user.deleteMany({ where: { id: createdOwnerId } });
+      }
+      if (existingOwners.length > 0) {
+        await prisma.user.updateMany({
+          where: { id: { in: existingOwners.map((owner) => owner.id) } },
+          data: { role: "OWNER" },
+        });
+      }
+      if (originalProfile) {
+        await prisma.schoolProfile.update({
+          where: { id: originalProfile.id },
+          data: {
+            name: originalProfile.name,
+            address: originalProfile.address,
+            phone: originalProfile.phone,
+            email: originalProfile.email,
+            gstin: originalProfile.gstin,
+            openTime: originalProfile.openTime,
+            closeTime: originalProfile.closeTime,
+            slotStepMinutes: originalProfile.slotStepMinutes,
+            morningShiftEnd: originalProfile.morningShiftEnd,
+          },
+        });
+      }
     }
   });
 });
