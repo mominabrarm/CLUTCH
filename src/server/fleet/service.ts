@@ -1,6 +1,7 @@
 import { Prisma, Vehicle, VehicleStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { publish } from "@/lib/events";
 import type {
   CreateVehicleCostInput,
   CreateVehicleInput,
@@ -221,6 +222,35 @@ export async function transitionVehicleStatus(
 
     return tx.vehicle.findUniqueOrThrow({ where: { id: existing.id } });
   });
+
+  try {
+    const upcomingLessons = await prisma.lesson.findMany({
+      where: {
+        vehicleId: updated.id,
+        status: "SCHEDULED",
+        startsAt: { gt: new Date() },
+      },
+      select: { instructorId: true, learnerId: true },
+    });
+    const instructorIds = Array.from(new Set(upcomingLessons.map((lesson) => lesson.instructorId)));
+    const learnerIds = Array.from(new Set(upcomingLessons.map((lesson) => lesson.learnerId)));
+    const message =
+      updated.status === "BREAKDOWN"
+        ? `${updated.registration} broke down.`
+        : updated.status === "IN_SERVICE"
+          ? `${updated.registration} moved to service.`
+          : `${updated.registration} is now available.`;
+    publish({
+      type: "vehicle.status_changed",
+      at: new Date().toISOString(),
+      vehicleId: updated.id,
+      instructorIds,
+      learnerIds,
+      message,
+    });
+  } catch {
+    // Keep the committed status change successful even if notification lookup fails.
+  }
 
   return toVehicleDto(updated);
 }

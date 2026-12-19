@@ -2,6 +2,7 @@ import { Gender, Prisma, Shift, VehicleType } from "@prisma/client";
 import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { formatEventWhenIST, publish } from "@/lib/events";
 import { getSchoolScheduleSettings, type SchoolScheduleSettings } from "@/server/catalog/service";
 import { markTrialBooked } from "@/server/enquiries/service";
 import type {
@@ -1125,6 +1126,15 @@ export async function bookLesson(input: BookLessonInput, session: Session): Prom
       return createdLesson;
     });
 
+    publish({
+      type: "lesson.booked",
+      at: new Date().toISOString(),
+      learnerId: created.learnerId,
+      instructorId: created.instructorId,
+      vehicleId: created.vehicleId,
+      message: `${firstName(created.learner.name)} booked a ${created.isTrial ? "trial lesson" : "lesson"} with ${firstName(created.instructor.name)} at ${formatEventWhenIST(created.startsAt)}.`,
+    });
+
     return formatLesson(created);
   } catch (error) {
     return throwMappedOverlapError(error, {
@@ -1225,13 +1235,27 @@ export async function moveLesson(
         throw new AppError("ILLEGAL_TRANSITION", 409, "Lesson is no longer scheduled");
       }
 
-      return tx.lesson.findUniqueOrThrow({
+      const lesson = await tx.lesson.findUniqueOrThrow({
         where: { id: existing.id },
         include: lessonInclude,
       });
+
+      return { lesson, previousInstructorId: existing.instructorId };
     });
 
-    return formatLesson(updated);
+    publish({
+      type: "lesson.moved",
+      at: new Date().toISOString(),
+      learnerId: updated.lesson.learnerId,
+      instructorId: updated.lesson.instructorId,
+      vehicleId: updated.lesson.vehicleId,
+      ...(updated.previousInstructorId !== updated.lesson.instructorId
+        ? { previousInstructorId: updated.previousInstructorId }
+        : {}),
+      message: `${firstName(updated.lesson.learner.name)}'s lesson with ${firstName(updated.lesson.instructor.name)} moved to ${formatEventWhenIST(updated.lesson.startsAt)}.`,
+    });
+
+    return formatLesson(updated.lesson);
   } catch (error) {
     if (!overlapCandidate) {
       throw error;
@@ -1278,6 +1302,15 @@ export async function cancelLesson(lessonId: string, session: Session): Promise<
     });
   });
 
+  publish({
+    type: "lesson.cancelled",
+    at: new Date().toISOString(),
+    learnerId: updated.learnerId,
+    instructorId: updated.instructorId,
+    vehicleId: updated.vehicleId,
+    message: `${firstName(updated.learner.name)}'s lesson at ${formatEventWhenIST(updated.startsAt)} was cancelled.`,
+  });
+
   return formatLesson(updated);
 }
 
@@ -1314,6 +1347,18 @@ async function finishLesson(
       where: { id: existing.id },
       include: lessonInclude,
     });
+  });
+
+  publish({
+    type: targetStatus === "COMPLETED" ? "lesson.completed" : "lesson.no_show",
+    at: new Date().toISOString(),
+    learnerId: updated.learnerId,
+    instructorId: updated.instructorId,
+    vehicleId: updated.vehicleId,
+    message:
+      targetStatus === "COMPLETED"
+        ? `${firstName(updated.learner.name)}'s lesson with ${firstName(updated.instructor.name)} was completed.`
+        : `${firstName(updated.learner.name)} was marked no-show for ${formatEventWhenIST(updated.startsAt)}.`,
   });
 
   return formatLesson(updated);

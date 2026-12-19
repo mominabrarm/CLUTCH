@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { firstName, publish } from "@/lib/events";
 import type { CreateProgressNoteInput, ListProgressNotesQuery } from "@/server/progress/schemas";
 
 export type ProgressNoteDto = {
@@ -55,8 +56,10 @@ export async function createProgressNote(
     where: { id: input.lessonId },
     select: {
       id: true,
+      learnerId: true,
       instructorId: true,
       startsAt: true,
+      learner: { select: { name: true } },
       instructor: { select: { id: true, name: true } },
     },
   });
@@ -77,6 +80,14 @@ export async function createProgressNote(
         rating: input.rating,
         comment: input.comment ?? null,
       },
+    });
+
+    publish({
+      type: "progress_note.added",
+      at: new Date().toISOString(),
+      learnerId: lesson.learnerId,
+      instructorId: lesson.instructor.id,
+      message: `${firstName(lesson.instructor.name)} added a progress note for ${firstName(lesson.learner.name)}.`,
     });
 
     return {
