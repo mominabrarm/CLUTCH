@@ -28,7 +28,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import { formatDateIST, formatDateTimeIST, toIstIsoFromDateInput } from "@/lib/format";
+
+const VEHICLES_EVENT_TYPES: readonly LiveEventType[] = ["vehicle.status_changed"];
 
 const vehicleSchema = z.object({
   registration: z.string().trim().min(1, "Enter vehicle registration."),
@@ -58,23 +61,39 @@ export default function VehiclesPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const loadVehicles = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadVehicles = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+      setError(null);
+    }
     const [sessionResult, vehiclesResult] = await Promise.all([getAuthMe(), getVehicles()]);
     if ("data" in sessionResult) setSession(sessionResult.data);
     if ("error" in vehiclesResult) {
-      setError(vehiclesResult.error.error.message);
-      setVehicles([]);
+      if (!silent) {
+        setError(vehiclesResult.error.error.message);
+        setVehicles([]);
+      }
     } else {
       setVehicles(vehiclesResult.data.items);
     }
-    setIsLoading(false);
+    if (!silent) {
+      setIsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     loadVehicles();
   }, [loadVehicles, refreshKey]);
+
+  useLiveEvents(
+    VEHICLES_EVENT_TYPES,
+    () => {
+      loadVehicles(true);
+    },
+    () => {
+      loadVehicles(true);
+    }
+  );
 
   async function handleReportBreakdown() {
     if (!target) return;

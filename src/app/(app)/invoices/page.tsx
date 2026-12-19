@@ -25,7 +25,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import { formatDateTimeIST, formatRupees } from "@/lib/format";
+
+const INVOICES_EVENT_TYPES: readonly LiveEventType[] = ["invoice.issued", "payment.recorded"];
 
 const invoiceSchema = z.object({
   enrollmentId: z.string().min(1, "Choose an enrollment."),
@@ -59,26 +62,49 @@ export default function InvoicesPage() {
   const [detailTarget, setDetailTarget] = useState<Invoice | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const loadInvoices = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    const [invoiceResult, learnerResult] = await Promise.all([
-      getInvoices({ status: status ? (status as InvoiceStatus) : undefined }),
-      getLearners(),
-    ]);
-    if ("error" in invoiceResult) {
-      setError(invoiceResult.error.error.message);
-      setInvoices([]);
-    } else {
-      setInvoices(invoiceResult.data.items);
-    }
-    if ("data" in learnerResult) setLearners(learnerResult.data.items);
-    setIsLoading(false);
-  }, [status]);
+  const loadInvoices = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
+      const [invoiceResult, learnerResult] = await Promise.all([
+        getInvoices({ status: status ? (status as InvoiceStatus) : undefined }),
+        getLearners(),
+      ]);
+      if ("error" in invoiceResult) {
+        if (!silent) {
+          setError(invoiceResult.error.error.message);
+          setInvoices([]);
+        }
+      } else {
+        setInvoices(invoiceResult.data.items);
+        setDetailTarget((current) => {
+          if (!current) return current;
+          return invoiceResult.data.items.find((item) => item.id === current.id) ?? current;
+        });
+      }
+      if ("data" in learnerResult) setLearners(learnerResult.data.items);
+      if (!silent) {
+        setIsLoading(false);
+      }
+    },
+    [status]
+  );
 
   useEffect(() => {
     loadInvoices();
   }, [loadInvoices, refreshKey]);
+
+  useLiveEvents(
+    INVOICES_EVENT_TYPES,
+    () => {
+      loadInvoices(true);
+    },
+    () => {
+      loadInvoices(true);
+    }
+  );
 
   async function handleCreateInvoice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -23,7 +23,14 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import { formatDateTimeIST, toIstIsoFromDateInput } from "@/lib/format";
+
+const ENQUIRIES_EVENT_TYPES: readonly LiveEventType[] = [
+  "enquiry.created",
+  "learner.converted",
+  "lesson.booked",
+];
 
 const enquirySchema = z.object({
   name: z.string().trim().min(1, "Enter a name."),
@@ -62,22 +69,41 @@ export default function EnquiriesPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const loadEnquiries = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    const result = await getEnquiries(status ? (status as EnquiryStatus) : undefined);
-    if ("error" in result) {
-      setError(result.error.error.message);
-      setEnquiries([]);
-    } else {
-      setEnquiries(result.data.items);
-    }
-    setIsLoading(false);
-  }, [status]);
+  const loadEnquiries = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
+      const result = await getEnquiries(status ? (status as EnquiryStatus) : undefined);
+      if ("error" in result) {
+        if (!silent) {
+          setError(result.error.error.message);
+          setEnquiries([]);
+        }
+      } else {
+        setEnquiries(result.data.items);
+      }
+      if (!silent) {
+        setIsLoading(false);
+      }
+    },
+    [status]
+  );
 
   useEffect(() => {
     loadEnquiries();
   }, [loadEnquiries, refreshKey]);
+
+  useLiveEvents(
+    ENQUIRIES_EVENT_TYPES,
+    () => {
+      loadEnquiries(true);
+    },
+    () => {
+      loadEnquiries(true);
+    }
+  );
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

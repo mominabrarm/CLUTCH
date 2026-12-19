@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getAuthMe, getInvoices, type Invoice } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -10,41 +10,55 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDateTimeIST, formatRupees } from "@/lib/format";
+import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
+
+const MY_INVOICES_EVENT_TYPES: readonly LiveEventType[] = ["invoice.issued", "payment.recorded"];
 
 export default function MyInvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadInvoices() {
+  const loadInvoices = useCallback(async (silent = false) => {
+    if (!silent) {
       setIsLoading(true);
-      const session = await getAuthMe();
-      if (!isMounted) return;
-      if ("error" in session) {
+    }
+    const session = await getAuthMe();
+    if ("error" in session) {
+      if (!silent) {
         setError(session.error.error.message);
         setIsLoading(false);
-        return;
       }
-
-      const result = await getInvoices({ learnerId: session.data.learnerId });
-      if (!isMounted) return;
-      if ("error" in result) {
-        setError(result.error.error.message);
-        setInvoices([]);
-      } else {
-        setInvoices(result.data.items);
-      }
-      setIsLoading(false);
+      return;
     }
 
-    loadInvoices();
-    return () => {
-      isMounted = false;
-    };
+    const result = await getInvoices({ learnerId: session.data.learnerId });
+    if ("error" in result) {
+      if (!silent) {
+        setError(result.error.error.message);
+        setInvoices([]);
+      }
+    } else {
+      setInvoices(result.data.items);
+    }
+    if (!silent) {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadInvoices();
+  }, [loadInvoices]);
+
+  useLiveEvents(
+    MY_INVOICES_EVENT_TYPES,
+    () => {
+      loadInvoices(true);
+    },
+    () => {
+      loadInvoices(true);
+    }
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">

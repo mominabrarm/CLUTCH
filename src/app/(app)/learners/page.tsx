@@ -16,7 +16,21 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import { formatDateIST, toIstIsoFromDateInput } from "@/lib/format";
+
+const LEARNERS_EVENT_TYPES: readonly LiveEventType[] = [
+  "enquiry.created",
+  "learner.converted",
+  "lesson.booked",
+  "lesson.moved",
+  "lesson.cancelled",
+  "lesson.completed",
+  "lesson.no_show",
+  "progress_note.added",
+  "licence_test.booked",
+  "licence_test.result",
+];
 
 const prospectSchema = z.object({
   name: z.string().trim().min(1, "Enter the learner name."),
@@ -53,22 +67,41 @@ export default function LearnersPage() {
   const [llrIssueDate, setLlrIssueDate] = useState("");
   const [prefersWomanInstructor, setPrefersWomanInstructor] = useState(false);
 
-  const loadLearners = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    const result = await getLearners(search);
-    if ("error" in result) {
-      setError(result.error.error.message);
-      setLearners([]);
-    } else {
-      setLearners(result.data.items);
-    }
-    setIsLoading(false);
-  }, [search]);
+  const loadLearners = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
+      const result = await getLearners(search);
+      if ("error" in result) {
+        if (!silent) {
+          setError(result.error.error.message);
+          setLearners([]);
+        }
+      } else {
+        setLearners(result.data.items);
+      }
+      if (!silent) {
+        setIsLoading(false);
+      }
+    },
+    [search]
+  );
 
   useEffect(() => {
     loadLearners();
   }, [loadLearners]);
+
+  useLiveEvents(
+    LEARNERS_EVENT_TYPES,
+    () => {
+      loadLearners(true);
+    },
+    () => {
+      loadLearners(true);
+    }
+  );
 
   async function handleCreateProspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

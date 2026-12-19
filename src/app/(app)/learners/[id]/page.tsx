@@ -33,6 +33,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import {
   addDaysToDate,
   addMonthsToDate,
@@ -43,6 +44,20 @@ import {
   formatRupees,
   toIstIsoFromDateInput,
 } from "@/lib/format";
+
+const LEARNER_DETAIL_EVENT_TYPES: readonly LiveEventType[] = [
+  "learner.converted",
+  "lesson.booked",
+  "lesson.moved",
+  "lesson.cancelled",
+  "lesson.completed",
+  "lesson.no_show",
+  "progress_note.added",
+  "licence_test.booked",
+  "licence_test.result",
+  "invoice.issued",
+  "payment.recorded",
+];
 
 const convertSchema = z.object({ courseId: z.string().min(1, "Choose a course.") });
 const documentSchema = z.object({
@@ -111,32 +126,52 @@ export default function LearnerDetailPage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  const loadLearner = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    const [learnerResult, courseResult, vehicleResult, invoiceResult] = await Promise.all([
-      getLearner(learnerId),
-      getCourses(),
-      getVehicles(),
-      getInvoices({ learnerId }),
-    ]);
+  const loadLearner = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
+      const [learnerResult, courseResult, vehicleResult, invoiceResult] = await Promise.all([
+        getLearner(learnerId),
+        getCourses(),
+        getVehicles(),
+        getInvoices({ learnerId }),
+      ]);
 
-    if ("error" in learnerResult) {
-      setLearner(null);
-      setError(learnerResult.error.error.message);
-    } else {
-      setLearner(learnerResult.data);
-    }
+      if ("error" in learnerResult) {
+        if (!silent) {
+          setLearner(null);
+          setError(learnerResult.error.error.message);
+        }
+      } else {
+        setLearner(learnerResult.data);
+      }
 
-    if ("data" in courseResult) setCourses(courseResult.data.items);
-    if ("data" in vehicleResult) setVehicles(vehicleResult.data.items);
-    if ("data" in invoiceResult) setInvoices(invoiceResult.data.items);
-    setIsLoading(false);
-  }, [learnerId]);
+      if ("data" in courseResult) setCourses(courseResult.data.items);
+      if ("data" in vehicleResult) setVehicles(vehicleResult.data.items);
+      if ("data" in invoiceResult) setInvoices(invoiceResult.data.items);
+      if (!silent) {
+        setIsLoading(false);
+      }
+    },
+    [learnerId]
+  );
 
   useEffect(() => {
     loadLearner();
   }, [loadLearner]);
+
+  useLiveEvents(
+    LEARNER_DETAIL_EVENT_TYPES,
+    (event) => {
+      if (event.learnerId && event.learnerId !== learnerId) return;
+      loadLearner(true);
+    },
+    () => {
+      loadLearner(true);
+    }
+  );
 
   async function handleConvert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

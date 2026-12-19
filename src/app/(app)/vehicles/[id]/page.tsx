@@ -32,6 +32,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
+import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import {
   formatDateIST,
   formatDateTimeIST,
@@ -39,6 +40,8 @@ import {
   formatRupees,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
+
+const VEHICLE_DETAIL_EVENT_TYPES: readonly LiveEventType[] = ["vehicle.status_changed"];
 
 const costSchema = z.object({
   type: z.enum(["FUEL", "SERVICE", "INSURANCE", "REPAIR", "FINE"]),
@@ -80,32 +83,52 @@ export default function VehicleDetailPage() {
   const [costError, setCostError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const loadVehicle = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    const [sessionResult, vehiclesResult, costsResult] = await Promise.all([
-      getAuthMe(),
-      getVehicles(),
-      getVehicleCosts(vehicleId),
-    ]);
-    if ("data" in sessionResult) setSession(sessionResult.data);
-    if ("error" in vehiclesResult) {
-      setError(vehiclesResult.error.error.message);
-      setVehicle(null);
-    } else {
-      const found = vehiclesResult.data.items.find((item) => item.id === vehicleId) ?? null;
-      setVehicle(found);
-    }
-    if ("data" in costsResult) {
-      setCosts(costsResult.data.items);
-      setTotalCost(costsResult.data.total);
-    }
-    setIsLoading(false);
-  }, [vehicleId]);
+  const loadVehicle = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
+      const [sessionResult, vehiclesResult, costsResult] = await Promise.all([
+        getAuthMe(),
+        getVehicles(),
+        getVehicleCosts(vehicleId),
+      ]);
+      if ("data" in sessionResult) setSession(sessionResult.data);
+      if ("error" in vehiclesResult) {
+        if (!silent) {
+          setError(vehiclesResult.error.error.message);
+          setVehicle(null);
+        }
+      } else {
+        const found = vehiclesResult.data.items.find((item) => item.id === vehicleId) ?? null;
+        setVehicle(found);
+      }
+      if ("data" in costsResult) {
+        setCosts(costsResult.data.items);
+        setTotalCost(costsResult.data.total);
+      }
+      if (!silent) {
+        setIsLoading(false);
+      }
+    },
+    [vehicleId]
+  );
 
   useEffect(() => {
     loadVehicle();
   }, [loadVehicle]);
+
+  useLiveEvents(
+    VEHICLE_DETAIL_EVENT_TYPES,
+    (event) => {
+      if (event.vehicleId && event.vehicleId !== vehicleId) return;
+      loadVehicle(true);
+    },
+    () => {
+      loadVehicle(true);
+    }
+  );
 
   async function handleStatusChange(nextStatus: VehicleStatus) {
     if (!vehicle) return;
