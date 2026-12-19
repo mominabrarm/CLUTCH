@@ -1,9 +1,27 @@
 import bcrypt from "bcryptjs";
-import type { Gender, InstructorStatus, Shift, VehicleStatus, VehicleType } from "@prisma/client";
+import {
+  Prisma,
+  type EnquirySource,
+  type EnquiryStatus,
+  type Gender,
+  type InstructorStatus,
+  type InvoiceLineType,
+  type Shift,
+  type VehicleCostType,
+  type VehicleStatus,
+  type VehicleType,
+} from "@prisma/client";
 import { prisma } from "@/lib/db";
 
 const DEMO_PASSWORD = "Clutch@123";
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const ZERO = new Prisma.Decimal("0");
+const GST_RATE = new Prisma.Decimal("18");
+const HUNDRED = new Prisma.Decimal("100");
+
+function roundMoney(amount: Prisma.Decimal): Prisma.Decimal {
+  return amount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
 
 function istDateAt(daysFromNow: number, hour: number, minute: number): Date {
   const nowIst = new Date(Date.now() + IST_OFFSET_MS);
@@ -158,6 +176,7 @@ type VehicleSeed = {
   serviceDueOn: Date;
   status: VehicleStatus;
   hasOpenAlert: boolean;
+  breakdownCount: number;
 };
 
 function buildVehicles(): VehicleSeed[] {
@@ -165,8 +184,8 @@ function buildVehicles(): VehicleSeed[] {
     const num = index + 1;
     const isCar7 = num === 7;
     const isCar12 = num === 12;
-    const insuranceDueOn = num === 4 ? daysFromNow(4) : daysFromNow(90 + num * 5);
     const serviceDueOn = num === 9 ? daysFromNow(5) : daysFromNow(60 + num * 4);
+    const insuranceDueOn = daysFromNow(90 + num * 5);
     let status: VehicleStatus = "AVAILABLE";
     if (isCar7) status = "BREAKDOWN";
     if (isCar12) status = "IN_SERVICE";
@@ -180,20 +199,23 @@ function buildVehicles(): VehicleSeed[] {
       serviceDueOn,
       status,
       hasOpenAlert: isCar7,
+      breakdownCount: isCar7 ? 2 : 0,
     };
   });
 
   const scooters: VehicleSeed[] = Array.from({ length: 6 }, (_, index) => {
     const num = index + 1;
+    const insuranceDueOn = num === 1 ? daysFromNow(6) : daysFromNow(120 + num * 7);
     return {
       id: `veh-scooter-${String(num).padStart(2, "0")}`,
       registration: `MH12FG02${String(num).padStart(2, "0")}`,
       type: "SCOOTER",
       isDualControl: false,
-      insuranceDueOn: daysFromNow(120 + num * 7),
+      insuranceDueOn,
       serviceDueOn: daysFromNow(75 + num * 5),
       status: "AVAILABLE",
       hasOpenAlert: false,
+      breakdownCount: 0,
     };
   });
 
@@ -235,43 +257,43 @@ async function seedCoreUsers(passwordHash: string): Promise<void> {
 async function seedCourses(): Promise<void> {
   const courses = [
     {
-      id: "course-car-complete",
-      name: "Car Complete (LMV)",
+      id: "course-two-wheeler",
+      name: "Two-Wheeler",
+      vehicleType: "SCOOTER" as const,
+      price: "3500.00",
+      lessonCount: 10,
+      lessonMinutes: 30,
+      extraLessonPrice: "450.00",
+      includesLicenceService: false,
+    },
+    {
+      id: "course-car-learner",
+      name: "Car Learner",
       vehicleType: "CAR" as const,
-      price: "6500.00",
+      price: "7500.00",
+      lessonCount: 20,
+      lessonMinutes: 45,
+      extraLessonPrice: "450.00",
+      includesLicenceService: false,
+    },
+    {
+      id: "course-car-licence",
+      name: "Car + Licence",
+      vehicleType: "CAR" as const,
+      price: "10500.00",
       lessonCount: 20,
       lessonMinutes: 45,
       extraLessonPrice: "450.00",
       includesLicenceService: true,
     },
     {
-      id: "course-car-basics",
-      name: "Car Basics (LMV)",
-      vehicleType: "CAR" as const,
-      price: "4500.00",
-      lessonCount: 12,
-      lessonMinutes: 45,
-      extraLessonPrice: "450.00",
-      includesLicenceService: false,
-    },
-    {
-      id: "course-scooter",
-      name: "Two-Wheeler (MCWG)",
-      vehicleType: "SCOOTER" as const,
-      price: "3200.00",
-      lessonCount: 15,
-      lessonMinutes: 30,
-      extraLessonPrice: "450.00",
-      includesLicenceService: true,
-    },
-    {
       id: "course-refresher",
-      name: "Refresher Course",
+      name: "Refresher",
       vehicleType: "CAR" as const,
-      price: "2800.00",
-      lessonCount: 6,
+      price: "700.00",
+      lessonCount: 1,
       lessonMinutes: 60,
-      extraLessonPrice: "450.00",
+      extraLessonPrice: "700.00",
       includesLicenceService: false,
     },
   ];
@@ -437,6 +459,22 @@ async function seedLearnersAndEnrollments(passwordHash: string): Promise<void> {
       photoPath: null,
     },
     {
+      id: "learner-dues",
+      userId: null,
+      status: "ACTIVE" as const,
+      name: "Omkar Kale",
+      phone: "9820000211",
+      address: "Kalyani Nagar, Pune",
+      pickupAddress: "Central Avenue, Kalyani Nagar",
+      vehicleType: "CAR" as const,
+      llrIssueDate: daysAgo(45),
+      prefersWomanInstructor: false,
+      documentsComplete: true,
+      idProofPath: "uploads/omkar-id.pdf",
+      addressProofPath: "uploads/omkar-address.pdf",
+      photoPath: "uploads/omkar-photo.jpg",
+    },
+    {
       id: "learner-expiring-3d",
       userId: null,
       status: "ACTIVE" as const,
@@ -460,6 +498,38 @@ async function seedLearnersAndEnrollments(passwordHash: string): Promise<void> {
       phone: "9820000207",
       address: "Deccan, Pune",
       pickupAddress: "Law College Road, Deccan",
+      vehicleType: "CAR" as const,
+      llrIssueDate: null,
+      prefersWomanInstructor: false,
+      documentsComplete: false,
+      idProofPath: null,
+      addressProofPath: null,
+      photoPath: null,
+    },
+    {
+      id: "learner-enq-new",
+      userId: null,
+      status: "PROSPECT" as const,
+      name: "Aditi Chavan",
+      phone: "9820000212",
+      address: "Hadapsar, Pune",
+      pickupAddress: "Magarpatta City",
+      vehicleType: "SCOOTER" as const,
+      llrIssueDate: null,
+      prefersWomanInstructor: true,
+      documentsComplete: false,
+      idProofPath: null,
+      addressProofPath: null,
+      photoPath: null,
+    },
+    {
+      id: "learner-enq-lost",
+      userId: null,
+      status: "PROSPECT" as const,
+      name: "Varun Desai",
+      phone: "9820000213",
+      address: "Pimpri, Pune",
+      pickupAddress: "Pimpri Chowk",
       vehicleType: "CAR" as const,
       llrIssueDate: null,
       prefersWomanInstructor: false,
@@ -516,6 +586,38 @@ async function seedLearnersAndEnrollments(passwordHash: string): Promise<void> {
       addressProofPath: "uploads/manoj-address.pdf",
       photoPath: "uploads/manoj-photo.jpg",
     },
+    {
+      id: "learner-pass-first",
+      userId: null,
+      status: "ACTIVE" as const,
+      name: "Gauri Phadke",
+      phone: "9820000214",
+      address: "Erandwane, Pune",
+      pickupAddress: "Karve Statue",
+      vehicleType: "SCOOTER" as const,
+      llrIssueDate: daysAgo(55),
+      prefersWomanInstructor: true,
+      documentsComplete: true,
+      idProofPath: "uploads/gauri-id.pdf",
+      addressProofPath: "uploads/gauri-address.pdf",
+      photoPath: "uploads/gauri-photo.jpg",
+    },
+    {
+      id: "learner-pass-retry",
+      userId: null,
+      status: "ACTIVE" as const,
+      name: "Nikhil Salunkhe",
+      phone: "9820000215",
+      address: "Swargate, Pune",
+      pickupAddress: "Saras Baug Road",
+      vehicleType: "CAR" as const,
+      llrIssueDate: daysAgo(65),
+      prefersWomanInstructor: false,
+      documentsComplete: true,
+      idProofPath: "uploads/nikhil-id.pdf",
+      addressProofPath: "uploads/nikhil-address.pdf",
+      photoPath: "uploads/nikhil-photo.jpg",
+    },
   ];
 
   for (const learner of learners) {
@@ -530,56 +632,63 @@ async function seedLearnersAndEnrollments(passwordHash: string): Promise<void> {
     {
       id: "enr-aarav",
       learnerId: "learner-aarav",
-      courseId: "course-car-complete",
+      courseId: "course-car-learner",
       lessonsRemaining: 8,
       status: "ACTIVE" as const,
     },
     {
       id: "enr-llr-20",
       learnerId: "learner-llr-20",
-      courseId: "course-car-complete",
+      courseId: "course-car-learner",
       lessonsRemaining: 0,
       status: "COURSE_DONE" as const,
     },
     {
       id: "enr-llr-31",
       learnerId: "learner-llr-31",
-      courseId: "course-car-complete",
+      courseId: "course-car-licence",
       lessonsRemaining: 0,
       status: "COURSE_DONE" as const,
     },
     {
       id: "enr-llr-190",
       learnerId: "learner-llr-190",
-      courseId: "course-car-complete",
+      courseId: "course-car-learner",
       lessonsRemaining: 0,
       status: "COURSE_DONE" as const,
     },
     {
       id: "enr-no-llr",
       learnerId: "learner-no-llr",
-      courseId: "course-car-basics",
+      courseId: "course-car-learner",
+      lessonsRemaining: 0,
+      status: "COURSE_DONE" as const,
+    },
+    {
+      id: "enr-dues",
+      learnerId: "learner-dues",
+      courseId: "course-car-licence",
       lessonsRemaining: 0,
       status: "COURSE_DONE" as const,
     },
     {
       id: "enr-expiring-3d",
       learnerId: "learner-expiring-3d",
-      courseId: "course-car-basics",
+      courseId: "course-car-learner",
       lessonsRemaining: 6,
       status: "ACTIVE" as const,
     },
     {
       id: "enr-prefers-woman",
       learnerId: "learner-prefers-woman",
-      courseId: "course-scooter",
-      lessonsRemaining: 10,
+      courseId: "course-two-wheeler",
+      lessonsRemaining: 7,
       status: "ACTIVE" as const,
     },
     {
       id: "enr-meera-slot",
       learnerId: "learner-meera-slot",
-      courseId: "course-car-complete",
+      courseId: "course-car-licence",
       lessonsRemaining: 16,
       status: "ACTIVE" as const,
     },
@@ -587,8 +696,22 @@ async function seedLearnersAndEnrollments(passwordHash: string): Promise<void> {
       id: "enr-refresher",
       learnerId: "learner-refresher",
       courseId: "course-refresher",
-      lessonsRemaining: 4,
+      lessonsRemaining: 0,
       status: "ACTIVE" as const,
+    },
+    {
+      id: "enr-pass-first",
+      learnerId: "learner-pass-first",
+      courseId: "course-two-wheeler",
+      lessonsRemaining: 0,
+      status: "PASSED" as const,
+    },
+    {
+      id: "enr-pass-retry",
+      learnerId: "learner-pass-retry",
+      courseId: "course-car-licence",
+      lessonsRemaining: 0,
+      status: "PASSED" as const,
     },
   ];
 
@@ -812,8 +935,8 @@ async function seedLessonsAndNotes(): Promise<void> {
       endsAt: istDateAt(0, 11, 0),
       status: "COMPLETED" as const,
       isTrial: false,
-      isExtra: false,
-      chargeAmount: "0.00",
+      isExtra: true,
+      chargeAmount: "700.00",
       pickupAddress: "Phase 1, Hinjewadi",
     },
     {
@@ -830,6 +953,20 @@ async function seedLessonsAndNotes(): Promise<void> {
       chargeAmount: "0.00",
       pickupAddress: "Phase 1, Hinjewadi",
     },
+    {
+      id: "lesson-dues-extra",
+      learnerId: "learner-dues",
+      enrollmentId: "enr-dues",
+      instructorId: "inst-rajesh",
+      vehicleId: "veh-car-06",
+      startsAt: istDateAt(-4, 11, 0),
+      endsAt: istDateAt(-4, 11, 45),
+      status: "COMPLETED" as const,
+      isTrial: false,
+      isExtra: true,
+      chargeAmount: "450.00",
+      pickupAddress: "Central Avenue, Kalyani Nagar",
+    },
   ];
 
   for (const lesson of lessons) {
@@ -841,6 +978,530 @@ async function seedLessonsAndNotes(): Promise<void> {
   }
 }
 
+async function seedBulkHistory(): Promise<number> {
+  const activeInstructors = [
+    { id: "inst-meera", vehicleId: "veh-car-01", type: "CAR" as const, hours: [6, 7, 8, 9, 10] },
+    { id: "inst-ananya", vehicleId: "veh-scooter-01", type: "SCOOTER" as const, hours: [6, 7, 8, 9, 10] },
+    { id: "inst-suresh", vehicleId: "veh-car-05", type: "CAR" as const, hours: [6, 7, 8, 9, 10] },
+    { id: "inst-rajesh", vehicleId: "veh-car-06", type: "CAR" as const, hours: [6, 7, 8, 9, 10] },
+    { id: "inst-priya", vehicleId: "veh-car-03", type: "CAR" as const, hours: [13, 14, 15, 16, 17] },
+    { id: "inst-rohan", vehicleId: "veh-car-04", type: "CAR" as const, hours: [13, 14, 15, 16, 17] },
+    { id: "inst-kavita", vehicleId: "veh-scooter-02", type: "SCOOTER" as const, hours: [13, 14, 15, 16, 17] },
+    { id: "inst-amit", vehicleId: "veh-car-08", type: "CAR" as const, hours: [13, 14, 15, 16, 17] },
+    { id: "inst-deepak", vehicleId: "veh-scooter-03", type: "SCOOTER" as const, hours: [13, 14, 15, 16, 17] },
+  ];
+
+  const bulkLearners: Array<{
+    id: string;
+    name: string;
+    phone: string;
+    vehicleType: VehicleType;
+    status: "ACTIVE";
+    llrIssueDate: Date;
+  }> = [];
+  const bulkEnrollments: Array<{
+    id: string;
+    learnerId: string;
+    courseId: string;
+    lessonsRemaining: number;
+    status: "ACTIVE";
+  }> = [];
+
+  for (let idx = 0; idx < activeInstructors.length; idx += 1) {
+    const inst = activeInstructors[idx];
+    if (!inst) continue;
+    const courseId = inst.type === "SCOOTER" ? "course-two-wheeler" : "course-car-learner";
+    for (let slotIdx = 0; slotIdx < 5; slotIdx += 1) {
+      const learnerNum = idx * 5 + slotIdx + 1;
+      const padded = String(learnerNum).padStart(2, "0");
+      bulkLearners.push({
+        id: `bulk-learner-${padded}`,
+        name: `History Learner ${padded}`,
+        phone: `98210000${padded}`,
+        vehicleType: inst.type,
+        status: "ACTIVE",
+        llrIssueDate: daysAgo(90),
+      });
+      bulkEnrollments.push({
+        id: `bulk-enr-${padded}`,
+        learnerId: `bulk-learner-${padded}`,
+        courseId,
+        lessonsRemaining: 5,
+        status: "ACTIVE",
+      });
+    }
+  }
+
+  await prisma.learner.createMany({ data: bulkLearners, skipDuplicates: true });
+  await prisma.enrollment.createMany({ data: bulkEnrollments, skipDuplicates: true });
+
+  const bulkLessons: Prisma.LessonCreateManyInput[] = [];
+  for (let dayOffset = -60; dayOffset <= -15; dayOffset += 1) {
+    for (let instIdx = 0; instIdx < activeInstructors.length; instIdx += 1) {
+      const inst = activeInstructors[instIdx];
+      if (!inst) continue;
+      const minutes = inst.type === "SCOOTER" ? 30 : 45;
+      for (let slotIdx = 0; slotIdx < inst.hours.length; slotIdx += 1) {
+        const hour = inst.hours[slotIdx];
+        if (hour === undefined) continue;
+        const learnerNum = instIdx * 5 + slotIdx + 1;
+        const padded = String(learnerNum).padStart(2, "0");
+        bulkLessons.push({
+          id: `bulk-lesson-d${Math.abs(dayOffset)}-i${instIdx}-s${slotIdx}`,
+          learnerId: `bulk-learner-${padded}`,
+          enrollmentId: `bulk-enr-${padded}`,
+          instructorId: inst.id,
+          vehicleId: inst.vehicleId,
+          startsAt: istDateAt(dayOffset, hour, 0),
+          endsAt: istDateAt(dayOffset, hour, minutes),
+          status: "COMPLETED",
+          isTrial: false,
+          isExtra: false,
+          chargeAmount: "0.00",
+        });
+      }
+    }
+  }
+
+  await prisma.lesson.createMany({ data: bulkLessons, skipDuplicates: true });
+  return bulkLessons.length;
+}
+
+async function seedEnquiries(): Promise<void> {
+  const enquiries: Array<{
+    id: string;
+    learnerId: string;
+    source: EnquirySource;
+    status: EnquiryStatus;
+    lostReason: string | null;
+  }> = [
+    {
+      id: "enq-new",
+      learnerId: "learner-enq-new",
+      source: "CALL",
+      status: "NEW",
+      lostReason: null,
+    },
+    {
+      id: "enq-trial",
+      learnerId: "learner-prospect",
+      source: "WHATSAPP",
+      status: "TRIAL_BOOKED",
+      lostReason: null,
+    },
+    {
+      id: "enq-converted",
+      learnerId: "learner-aarav",
+      source: "WALK_IN",
+      status: "CONVERTED",
+      lostReason: null,
+    },
+    {
+      id: "enq-lost",
+      learnerId: "learner-enq-lost",
+      source: "CALL",
+      status: "LOST",
+      lostReason: "Relocated to another city",
+    },
+  ];
+
+  for (const enquiry of enquiries) {
+    await prisma.enquiry.upsert({
+      where: { id: enquiry.id },
+      update: enquiry,
+      create: enquiry,
+    });
+  }
+}
+
+type InvoiceSeedLine = {
+  id: string;
+  lessonId: string | null;
+  lineType: InvoiceLineType;
+  description: string;
+  quantity: number;
+  unitPrice: string;
+  isTaxable: boolean;
+};
+
+async function upsertInvoiceWithTotals(params: {
+  id: string;
+  number: string;
+  enrollmentId: string;
+  status: "DRAFT" | "ISSUED" | "PART_PAID" | "PAID";
+  issuedAt: Date | null;
+  lines: InvoiceSeedLine[];
+  payments: Array<{ id: string; amount: string; method: "CASH" | "CARD" | "UPI"; paidAt: Date }>;
+}): Promise<void> {
+  let taxableSubtotal = ZERO;
+  let gstTotal = ZERO;
+  let govtFeeTotal = ZERO;
+
+  const computedLines = params.lines.map((line) => {
+    const unitPrice = roundMoney(new Prisma.Decimal(line.unitPrice));
+    const baseAmount = roundMoney(unitPrice.mul(line.quantity));
+    const gstRate = line.isTaxable ? GST_RATE : ZERO;
+    const gstAmount = line.isTaxable ? roundMoney(baseAmount.mul(GST_RATE).div(HUNDRED)) : ZERO;
+    const lineTotal = roundMoney(baseAmount.plus(gstAmount));
+
+    if (line.isTaxable) {
+      taxableSubtotal = taxableSubtotal.plus(baseAmount);
+      gstTotal = gstTotal.plus(gstAmount);
+    } else {
+      govtFeeTotal = govtFeeTotal.plus(baseAmount);
+    }
+
+    return {
+      id: line.id,
+      lessonId: line.lessonId,
+      lineType: line.lineType,
+      description: line.description,
+      quantity: line.quantity,
+      unitPrice,
+      isTaxable: line.isTaxable,
+      gstRate,
+      gstAmount,
+      lineTotal,
+    };
+  });
+
+  const roundedTaxable = roundMoney(taxableSubtotal);
+  const roundedGst = roundMoney(gstTotal);
+  const roundedGovt = roundMoney(govtFeeTotal);
+  const grandTotal = roundMoney(roundedTaxable.plus(roundedGst).plus(roundedGovt));
+
+  await prisma.invoice.upsert({
+    where: { id: params.id },
+    update: {
+      number: params.number,
+      enrollmentId: params.enrollmentId,
+      status: params.status,
+      issuedAt: params.issuedAt,
+      taxableSubtotal: roundedTaxable,
+      gstTotal: roundedGst,
+      govtFeeTotal: roundedGovt,
+      grandTotal,
+    },
+    create: {
+      id: params.id,
+      number: params.number,
+      enrollmentId: params.enrollmentId,
+      status: params.status,
+      issuedAt: params.issuedAt,
+      taxableSubtotal: roundedTaxable,
+      gstTotal: roundedGst,
+      govtFeeTotal: roundedGovt,
+      grandTotal,
+    },
+  });
+
+  for (const line of computedLines) {
+    await prisma.invoiceLine.upsert({
+      where: { id: line.id },
+      update: { ...line, invoiceId: params.id },
+      create: { ...line, invoiceId: params.id },
+    });
+  }
+
+  for (const payment of params.payments) {
+    await prisma.payment.upsert({
+      where: { id: payment.id },
+      update: {
+        invoiceId: params.id,
+        amount: roundMoney(new Prisma.Decimal(payment.amount)),
+        method: payment.method,
+        paidAt: payment.paidAt,
+      },
+      create: {
+        id: payment.id,
+        invoiceId: params.id,
+        amount: roundMoney(new Prisma.Decimal(payment.amount)),
+        method: payment.method,
+        paidAt: payment.paidAt,
+      },
+    });
+  }
+}
+
+async function seedInvoicesAndPayments(): Promise<void> {
+  await upsertInvoiceWithTotals({
+    id: "inv-seed-paid-llr31",
+    number: "INV-SEED-0001",
+    enrollmentId: "enr-llr-31",
+    status: "PAID",
+    issuedAt: daysAgo(15),
+    lines: [
+      {
+        id: "invl-0001-course",
+        lessonId: null,
+        lineType: "COURSE_FEE",
+        description: "Car + Licence fee",
+        quantity: 1,
+        unitPrice: "10500.00",
+        isTaxable: true,
+      },
+      {
+        id: "invl-0001-govt",
+        lessonId: null,
+        lineType: "GOVT_FEE",
+        description: "Government licence fee",
+        quantity: 1,
+        unitPrice: "500.00",
+        isTaxable: false,
+      },
+    ],
+    payments: [
+      { id: "pay-0001-upi", amount: "8000.00", method: "UPI", paidAt: daysAgo(2) },
+      { id: "pay-0001-cash", amount: "4890.00", method: "CASH", paidAt: daysAgo(0) },
+    ],
+  });
+
+  await upsertInvoiceWithTotals({
+    id: "inv-seed-paid-llr20",
+    number: "INV-SEED-0002",
+    enrollmentId: "enr-llr-20",
+    status: "PAID",
+    issuedAt: daysAgo(12),
+    lines: [
+      {
+        id: "invl-0002-course",
+        lessonId: null,
+        lineType: "COURSE_FEE",
+        description: "Car Learner fee",
+        quantity: 1,
+        unitPrice: "7500.00",
+        isTaxable: true,
+      },
+    ],
+    payments: [{ id: "pay-0002-card", amount: "8850.00", method: "CARD", paidAt: daysAgo(5) }],
+  });
+
+  await upsertInvoiceWithTotals({
+    id: "inv-seed-paid-llr190",
+    number: "INV-SEED-0003",
+    enrollmentId: "enr-llr-190",
+    status: "PAID",
+    issuedAt: daysAgo(25),
+    lines: [
+      {
+        id: "invl-0003-course",
+        lessonId: null,
+        lineType: "COURSE_FEE",
+        description: "Car Learner fee",
+        quantity: 1,
+        unitPrice: "7500.00",
+        isTaxable: true,
+      },
+    ],
+    payments: [{ id: "pay-0003-upi", amount: "8850.00", method: "UPI", paidAt: daysAgo(20) }],
+  });
+
+  await upsertInvoiceWithTotals({
+    id: "inv-seed-partpaid-dues",
+    number: "INV-SEED-0004",
+    enrollmentId: "enr-dues",
+    status: "PART_PAID",
+    issuedAt: daysAgo(10),
+    lines: [
+      {
+        id: "invl-0004-course",
+        lessonId: null,
+        lineType: "COURSE_FEE",
+        description: "Car + Licence fee",
+        quantity: 1,
+        unitPrice: "10500.00",
+        isTaxable: true,
+      },
+      {
+        id: "invl-0004-extra",
+        lessonId: "lesson-dues-extra",
+        lineType: "EXTRA_LESSON",
+        description: "Extra lesson",
+        quantity: 1,
+        unitPrice: "450.00",
+        isTaxable: true,
+      },
+    ],
+    payments: [{ id: "pay-0004-cash", amount: "5000.00", method: "CASH", paidAt: daysAgo(3) }],
+  });
+
+  await upsertInvoiceWithTotals({
+    id: "inv-seed-issued-aarav",
+    number: "INV-SEED-0005",
+    enrollmentId: "enr-aarav",
+    status: "ISSUED",
+    issuedAt: daysAgo(1),
+    lines: [
+      {
+        id: "invl-0005-course",
+        lessonId: null,
+        lineType: "COURSE_FEE",
+        description: "Car Learner fee",
+        quantity: 1,
+        unitPrice: "7500.00",
+        isTaxable: true,
+      },
+    ],
+    payments: [],
+  });
+
+  await upsertInvoiceWithTotals({
+    id: "inv-seed-draft-refresher",
+    number: "INV-SEED-0006",
+    enrollmentId: "enr-refresher",
+    status: "DRAFT",
+    issuedAt: null,
+    lines: [
+      {
+        id: "invl-0006-course",
+        lessonId: null,
+        lineType: "COURSE_FEE",
+        description: "Refresher fee",
+        quantity: 1,
+        unitPrice: "700.00",
+        isTaxable: true,
+      },
+      {
+        id: "invl-0006-extra",
+        lessonId: "lesson-refresher-today",
+        lineType: "REFRESHER",
+        description: "Refresher lesson",
+        quantity: 1,
+        unitPrice: "700.00",
+        isTaxable: true,
+      },
+    ],
+    payments: [],
+  });
+}
+
+async function seedVehicleCosts(): Promise<void> {
+  const costs: Array<{
+    id: string;
+    vehicleId: string;
+    type: VehicleCostType;
+    amount: string;
+    occurredAt: Date;
+    note: string;
+    tracedLessonId: string | null;
+  }> = [
+    {
+      id: "cost-fuel-car01",
+      vehicleId: "veh-car-01",
+      type: "FUEL",
+      amount: "2400.00",
+      occurredAt: daysAgo(0),
+      note: "Full petrol tank",
+      tracedLessonId: null,
+    },
+    {
+      id: "cost-service-car02",
+      vehicleId: "veh-car-02",
+      type: "SERVICE",
+      amount: "4500.00",
+      occurredAt: daysAgo(3),
+      note: "Periodic oil and brake pad service",
+      tracedLessonId: null,
+    },
+    {
+      id: "cost-insurance-car03",
+      vehicleId: "veh-car-03",
+      type: "INSURANCE",
+      amount: "11800.00",
+      occurredAt: daysAgo(12),
+      note: "Annual comprehensive renewal",
+      tracedLessonId: null,
+    },
+    {
+      id: "cost-repair-car07",
+      vehicleId: "veh-car-07",
+      type: "REPAIR",
+      amount: "6200.00",
+      occurredAt: daysAgo(1),
+      note: "Starter motor replacement after breakdown",
+      tracedLessonId: null,
+    },
+    {
+      id: "cost-fine-car01",
+      vehicleId: "veh-car-01",
+      type: "FINE",
+      amount: "1000.00",
+      occurredAt: istDateAt(-1, 7, 20),
+      note: "Signal jump e-challan on Prabhat Road",
+      tracedLessonId: "lesson-meera-prev-1",
+    },
+  ];
+
+  for (const cost of costs) {
+    await prisma.vehicleCost.upsert({
+      where: { id: cost.id },
+      update: {
+        ...cost,
+        amount: roundMoney(new Prisma.Decimal(cost.amount)),
+      },
+      create: {
+        ...cost,
+        amount: roundMoney(new Prisma.Decimal(cost.amount)),
+      },
+    });
+  }
+}
+
+async function seedLicenceTests(): Promise<void> {
+  const tests = [
+    {
+      id: "test-first-pass",
+      learnerId: "learner-pass-first",
+      enrollmentId: "enr-pass-first",
+      vehicleId: "veh-scooter-01",
+      testDate: daysAgo(10),
+      attemptNumber: 1,
+      result: "PASSED" as const,
+    },
+    {
+      id: "test-retry-fail",
+      learnerId: "learner-pass-retry",
+      enrollmentId: "enr-pass-retry",
+      vehicleId: "veh-car-01",
+      testDate: daysAgo(18),
+      attemptNumber: 1,
+      result: "FAILED" as const,
+    },
+    {
+      id: "test-retry-pass",
+      learnerId: "learner-pass-retry",
+      enrollmentId: "enr-pass-retry",
+      vehicleId: "veh-car-01",
+      testDate: daysAgo(5),
+      attemptNumber: 2,
+      result: "PASSED" as const,
+    },
+  ];
+
+  for (const test of tests) {
+    await prisma.licenceTest.upsert({
+      where: { id: test.id },
+      update: test,
+      create: test,
+    });
+  }
+}
+
+async function seedShareLink(): Promise<void> {
+  await prisma.shareLink.upsert({
+    where: { id: "share-aarav-demo" },
+    update: {
+      expiresAt: daysFromNow(30),
+    },
+    create: {
+      id: "share-aarav-demo",
+      learnerId: "learner-aarav",
+      token: "demo-aarav-progress-token",
+      expiresAt: daysFromNow(30),
+    },
+  });
+}
+
 async function main(): Promise<void> {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
@@ -850,8 +1511,15 @@ async function main(): Promise<void> {
   await seedVehicles();
   await seedLearnersAndEnrollments(passwordHash);
   await seedLessonsAndNotes();
+  const bulkCount = await seedBulkHistory();
+  await seedEnquiries();
+  await seedInvoicesAndPayments();
+  await seedVehicleCosts();
+  await seedLicenceTests();
+  await seedShareLink();
 
-  const credentials = [
+  const summary = [
+    `Seeded ${bulkCount} historical lessons across past 60 days.`,
     "Demo credentials (password for all: Clutch@123):",
     "  OWNER:      9820000001 / owner@firstgear.local",
     "  STAFF:      9820000002 / staff@firstgear.local",
@@ -860,7 +1528,7 @@ async function main(): Promise<void> {
     "",
   ].join("\n");
 
-  process.stdout.write(credentials);
+  process.stdout.write(summary);
 }
 
 main()
