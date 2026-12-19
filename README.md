@@ -43,21 +43,21 @@ Seed modes:
 ```mermaid
 erDiagram
     User ||--o| Instructor : "has"
-    User ||--o| Learner : "has"
+    User |o--o| Learner : "has"
     Learner ||--o| Enquiry : "starts as"
     Learner ||--o{ Enrollment : "enrolls"
     Course ||--o{ Enrollment : "defines"
     Learner ||--o{ Lesson : "books"
-    Enrollment ||--o{ Lesson : "covers"
+    Enrollment |o--o{ Lesson : "covers"
     Instructor ||--o{ Lesson : "teaches"
     Vehicle ||--o{ Lesson : "uses"
     Lesson ||--o| ProgressNote : "records"
     Enrollment ||--o{ Invoice : "billed by"
     Invoice ||--o{ InvoiceLine : "contains"
-    Lesson ||--o| InvoiceLine : "billed once"
+    Lesson |o--o| InvoiceLine : "billed once"
     Invoice ||--o{ Payment : "paid by"
     Vehicle ||--o{ VehicleCost : "incurs"
-    Lesson ||--o{ VehicleCost : "traces fine"
+    Lesson |o--o{ VehicleCost : "traces fine"
     Learner ||--o{ LicenceTest : "takes"
     Enrollment ||--o{ LicenceTest : "attempts"
     Vehicle ||--o{ LicenceTest : "tested on"
@@ -77,11 +77,12 @@ erDiagram
     }
     Instructor {
         string id PK
-        string user_id FK
+        string user_id FK, UK
         string name
         Gender gender
         Shift shift
         InstructorStatus status
+        timestamptz created_at
     }
     Vehicle {
         string id PK
@@ -103,10 +104,11 @@ erDiagram
         int lesson_minutes
         decimal extra_lesson_price
         boolean includes_licence_service
+        timestamptz created_at
     }
     Learner {
         string id PK
-        string user_id FK
+        string user_id FK, UK
         LearnerStatus status
         string name
         string phone UK
@@ -116,6 +118,7 @@ erDiagram
         timestamptz llr_issue_date
         boolean prefers_woman_instructor
         boolean documents_complete
+        timestamptz created_at
     }
     Enrollment {
         string id PK
@@ -123,6 +126,7 @@ erDiagram
         string course_id FK
         int lessons_remaining
         EnrollmentStatus status
+        timestamptz created_at
     }
     Lesson {
         string id PK
@@ -140,10 +144,11 @@ erDiagram
     }
     ProgressNote {
         string id PK
-        string lesson_id UK
+        string lesson_id FK, UK
         string_array skills
         int rating
         string comment
+        timestamptz created_at
     }
     Invoice {
         string id PK
@@ -159,7 +164,7 @@ erDiagram
     InvoiceLine {
         string id PK
         string invoice_id FK
-        string lesson_id UK
+        string lesson_id FK, UK
         InvoiceLineType line_type
         string description
         int quantity
@@ -178,10 +183,11 @@ erDiagram
     }
     Enquiry {
         string id PK
-        string learner_id UK
+        string learner_id FK, UK
         EnquirySource source
         EnquiryStatus status
         string lost_reason
+        timestamptz created_at
     }
     VehicleCost {
         string id PK
@@ -223,26 +229,59 @@ This is why a 07:30 lesson is refused against a 07:00-07:45 lesson, and a 07:45 
 
 ## State machines
 
-```mermaid
-stateDiagram-v2
-    PROSPECT --> ACTIVE
-```
+### Learner
 
 ```mermaid
 stateDiagram-v2
-    ACTIVE --> COURSE_DONE
-    COURSE_DONE --> TEST_BOOKED
-    TEST_BOOKED --> PASSED
-    TEST_BOOKED --> FAILED
-    FAILED --> TEST_BOOKED
+    [*] --> PROSPECT
+    PROSPECT --> ACTIVE : convert to enrollment
 ```
+
+### Enrollment
 
 ```mermaid
 stateDiagram-v2
-    SCHEDULED --> COMPLETED
-    SCHEDULED --> CANCELLED_FREE
-    SCHEDULED --> CANCELLED_LATE
-    SCHEDULED --> NO_SHOW
+    [*] --> ACTIVE
+    ACTIVE --> COURSE_DONE : last credit used
+    COURSE_DONE --> TEST_BOOKED : book licence test
+    TEST_BOOKED --> PASSED : test passed
+    TEST_BOOKED --> FAILED : test failed
+    FAILED --> TEST_BOOKED : retake test
+```
+
+### Lesson
+
+```mermaid
+stateDiagram-v2
+    [*] --> SCHEDULED
+    SCHEDULED --> COMPLETED : mark completed
+    SCHEDULED --> CANCELLED_FREE : cancel 3h or more before start
+    SCHEDULED --> CANCELLED_LATE : cancel less than 3h before start
+    SCHEDULED --> NO_SHOW : mark no-show
+```
+
+### Vehicle
+
+```mermaid
+stateDiagram-v2
+    [*] --> AVAILABLE
+    AVAILABLE --> IN_SERVICE : move to service
+    IN_SERVICE --> AVAILABLE : mark available
+    AVAILABLE --> BREAKDOWN : report breakdown
+    IN_SERVICE --> BREAKDOWN : report breakdown
+    BREAKDOWN --> IN_SERVICE : start repair
+```
+
+### Invoice
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT
+    DRAFT --> ISSUED : issue and lock totals
+    ISSUED --> PART_PAID : partial payment
+    ISSUED --> PAID : full payment
+    PART_PAID --> PART_PAID : partial payment
+    PART_PAID --> PAID : final payment
 ```
 
 ## Request path
@@ -253,6 +292,37 @@ flowchart LR
     Middleware --> Route["Route handler (Zod)"]
     Route --> Service["Service (rules, one transaction)"]
     Service --> Postgres["Postgres (exclusion constraints, CHECKs, enums, FKs)"]
+```
+
+### Simultaneous booking sequence
+
+```mermaid
+sequenceDiagram
+    participant A as Booking A
+    participant B as Booking B
+    participant API as POST /api/lessons
+    participant Svc as bookLesson service
+    participant DB as Postgres exclusion index
+
+    par Simultaneous bookings for overlapping slot
+        A->>API: POST lessons request A
+        API->>Svc: bookLesson input A
+        Svc->>DB: BEGIN and INSERT INTO lessons
+    and
+        B->>API: POST lessons request B
+        API->>Svc: bookLesson input B
+        Svc->>DB: BEGIN and INSERT INTO lessons
+    end
+
+    DB-->>Svc: Request A row inserted COMMIT
+    Svc-->>API: Lesson DTO
+    API-->>A: 201 Created
+
+    DB-->>Svc: SQLSTATE 23P01 exclusion violation ROLLBACK
+    Svc->>DB: Query clashing lesson outside aborted tx
+    DB-->>Svc: clashingLessonId, startsAt, endsAt
+    Svc-->>API: AppError LESSON_OVERLAP 409
+    API-->>B: 409 LESSON_OVERLAP with clash details
 ```
 
 ## Demo credentials
