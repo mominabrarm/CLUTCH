@@ -29,3 +29,5 @@
 - `requireSession` enforces `is_active` and `must_change_password` on every API call so newly created users cannot act until they replace their temporary password.
 - NextAuth/OAuth, Redis/queues, external SMS/WhatsApp, multi-tenancy, and native mobile apps are deliberately not used.
 - Lessons have a 20-minute minimum enforced by the lessons_min_duration CHECK, so the database rejects shorter lessons even if the app is bypassed.
+- Live updates use an in-process event bus with Server-Sent Events on a single server; multi-server delivery was cut (would need LISTEN/NOTIFY).
+- The school profile is a single row; first-run setup creates it with the owner inside one transaction guarded by pg_advisory_xact_lock and refuses once an owner exists.

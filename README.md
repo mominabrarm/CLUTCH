@@ -6,14 +6,16 @@
 
 FirstGear trains about 120 new learners every month across 12 dual-control cars, 6 scooters, 10 instructors, and 4 courses. Today, incoming calls slip through the cracks, the daily timetable sits on a whiteboard edited over the phone, lesson feedback disappears whenever an instructor changes, learner's licence deadlines get missed, and the owner cannot see net revenue or per-vehicle running costs. Clutch replaces that patchwork with one web app where the hardest rules live in PostgreSQL, not just the interface: no instructor, car, or learner can ever be double-booked; cancellations less than 3 hours before a lesson still use a credit; test booking respects the 30-day wait and 6-month expiry on a learner's licence; and every GST invoice separates taxable school fees from untaxed government charges.
 
-| PS scene                           | Module                                                                                  |
-| ---------------------------------- | --------------------------------------------------------------------------------------- |
-| A nervous beginner calls           | Enquiries, prospect-to-learner convert, and trial booking                               |
-| The 7 AM rush                      | Scheduling with shifts, woman-instructor filter, overlap guards, and late-cancel window |
-| Clutch, brake and the hill start   | Progress notes (rating 1-5), readiness flag, and parent share link                      |
-| From learner's licence to test day | Licence clock guards, dues check, test history, and retakes                             |
-| Car 7 won't start                  | Fleet status state machine, breakdown alerts, vehicle costs, and fine tracing           |
-| The owner, at the end of the month | GST-split invoices, partial payments, live SQL KPIs, CSV export, and alerts             |
+| PS scene                           | Module                                                                                                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A nervous beginner calls           | Enquiries, prospect-to-learner convert, and trial booking                                                                                                                  |
+| The 7 AM rush                      | Scheduling with shifts, owner-editable school hours and slot step, woman-instructor filter, overlap guards, and late-cancel window                                         |
+| Flexible bookings and clashes      | Flexible lesson length (20–120 minutes, 5-minute steps, course default), live availability for a chosen time, clash suggestions                                            |
+| Clutch, brake and the hill start   | Progress notes (rating 1-5), readiness flag, and parent share link                                                                                                         |
+| From learner's licence to test day | Licence clock guards, dues check, test history, and retakes                                                                                                                |
+| Car 7 won't start                  | Fleet status state machine, breakdown alerts, vehicle costs, and fine tracing                                                                                              |
+| The owner, at the end of the month | GST-split invoices, partial payments, live SQL KPIs, CSV export, and alerts                                                                                                |
+| New school onboarding              | First-run setup for a new school, forced password change for new users, and live updates across roles                                                                      |
 
 ## Run in 4 commands
 
@@ -427,6 +429,10 @@ All seeded accounts share the password `Clutch@123`:
 4. Review opening hours, closing time, slot step, and morning shift end under school settings (`GET`/`PATCH /api/school`).
 5. Add courses, cars and scooters, instructors, and office staff (new users must change their temporary password on first login).
 
+## Live updates
+
+Booking, lesson, progress, vehicle, licence, invoice and enquiry changes are pushed over Server-Sent Events (`/api/events`) from an in-process event bus; each role only receives what it may see (owner and staff all, instructors their own lessons and affected vehicles, learners only their own); screens refetch through the normal API.
+
 ## Proof numbers
 
 - Tests green: `Test Files 6 passed (6)`, `Tests 31 passed (31)` (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `duration.test.ts`, `events.test.ts`, `timing.test.ts`)
@@ -442,3 +448,4 @@ All seeded accounts share the password `Clutch@123`:
 - External SMS/WhatsApp notifications (in-app alerts and reminders only)
 - Automatic reassignment of a broken vehicle's lessons (staff move them manually)
 - E-signature (deferred unless built after scope lock)
+- Live updates across several servers — the event bus is single-process; multiple servers would need Postgres LISTEN/NOTIFY or a message broker.
