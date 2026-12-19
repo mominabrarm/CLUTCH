@@ -170,6 +170,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
 type VehicleSeed = {
   id: string;
   registration: string;
+  nickname: string;
+  makeModel: string;
   type: VehicleType;
   isDualControl: boolean;
   insuranceDueOn: Date;
@@ -178,6 +180,9 @@ type VehicleSeed = {
   hasOpenAlert: boolean;
   breakdownCount: number;
 };
+
+const CAR_MODELS = ["Maruti Swift Dzire", "Hyundai i20", "Tata Tiago", "Honda Amaze"];
+const SCOOTER_MODELS = ["Honda Activa 6G", "TVS Jupiter"];
 
 function buildVehicles(): VehicleSeed[] {
   const cars: VehicleSeed[] = Array.from({ length: 12 }, (_, index) => {
@@ -193,6 +198,8 @@ function buildVehicles(): VehicleSeed[] {
     return {
       id: `veh-car-${String(num).padStart(2, "0")}`,
       registration: `MH12FG01${String(num).padStart(2, "0")}`,
+      nickname: `Car ${num}`,
+      makeModel: CAR_MODELS[index % CAR_MODELS.length],
       type: "CAR",
       isDualControl: true,
       insuranceDueOn,
@@ -209,6 +216,8 @@ function buildVehicles(): VehicleSeed[] {
     return {
       id: `veh-scooter-${String(num).padStart(2, "0")}`,
       registration: `MH12FG02${String(num).padStart(2, "0")}`,
+      nickname: `Scooter ${num}`,
+      makeModel: SCOOTER_MODELS[index % SCOOTER_MODELS.length],
       type: "SCOOTER",
       isDualControl: false,
       insuranceDueOn,
