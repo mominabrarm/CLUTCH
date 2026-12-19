@@ -28,3 +28,4 @@
 - First-run school setup uses a Postgres advisory transaction lock (`pg_advisory_xact_lock`) so only one owner can ever bootstrap a fresh database (`201`, then `409`).
 - `requireSession` enforces `is_active` and `must_change_password` on every API call so newly created users cannot act until they replace their temporary password.
 - NextAuth/OAuth, Redis/queues, external SMS/WhatsApp, multi-tenancy, and native mobile apps are deliberately not used.
+- Lessons have a 20-minute minimum enforced by the lessons_min_duration CHECK, so the database rejects shorter lessons even if the app is bypassed.

@@ -62,6 +62,13 @@ describe("database constraints", () => {
         (row) => row.conname === "lessons_ends_after_starts" && row.definition.includes("ends_at")
       )
     ).toBe(true);
+    expect(
+      lessonChecks.some(
+        (row) =>
+          row.conname === "lessons_min_duration" &&
+          row.definition === "CHECK (((ends_at - starts_at) >= '00:20:00'::interval))"
+      )
+    ).toBe(true);
 
     const enrollmentChecks = await prisma.$queryRaw<ConstraintRow[]>`
       SELECT c.conname, c.contype::text AS contype, pg_get_constraintdef(c.oid) AS definition

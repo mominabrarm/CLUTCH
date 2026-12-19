@@ -270,6 +270,7 @@ erDiagram
   - `lessons_no_learner_overlap`: `EXCLUDE USING gist (learner_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN ('SCHEDULED', 'COMPLETED', 'NO_SHOW'))`
 - **CHECK constraints:**
   - `lessons_ends_after_starts`: `CHECK (ends_at > starts_at)` on `lessons`
+  - `lessons_min_duration`: `CHECK (((ends_at - starts_at) >= '00:20:00'::interval))` on `lessons`
   - `enrollments_lessons_remaining_non_negative`: `CHECK (lessons_remaining >= 0)` on `enrollments`
   - `progress_notes_rating_range`: `CHECK (rating BETWEEN 1 AND 5)` on `progress_notes`
 - **Unique keys:**
