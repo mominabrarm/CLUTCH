@@ -437,7 +437,7 @@ Booking, lesson, progress, vehicle, licence, invoice and enquiry changes are pus
 
 - Tests green: `Test Files 6 passed (6)`, `Tests 31 passed (31)` (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `duration.test.ts`, `events.test.ts`, `timing.test.ts`)
 - Concurrent overlapping bookings: `20 rounds of two overlapping bookings, 20 accepted, 20 refused, 0 double-bookings`
-- `GET /api/lessons` (1-week window): `under 120 ms on 2,000+ seeded lessons`
+- `GET /api/lessons` (1-week window): `a one-week lesson query measured about 155 ms on 2,000+ seeded lessons in our latest run (the test allows up to 5 s so it is not flaky on slower laptops)`
 
 ## What is cut
 
