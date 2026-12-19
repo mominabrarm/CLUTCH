@@ -34,6 +34,41 @@ export const updateInstructorSchema = z
     message: "At least one field must be provided",
   });
 
+const hhmmTime = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM time in 24-hour format");
+
+export const updateSchoolProfileSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    address: z.string().trim().min(1).max(300).optional(),
+    phone: z.string().trim().min(5).max(30).optional(),
+    email: z.string().trim().email().max(120).nullable().optional(),
+    gstin: z.string().trim().min(1).max(30).nullable().optional(),
+    openTime: hhmmTime.optional(),
+    closeTime: hhmmTime.optional(),
+    slotStepMinutes: z
+      .number()
+      .int()
+      .refine((value) => value === 15 || value === 30, "Slot step must be 15 or 30 minutes")
+      .optional(),
+    morningShiftEnd: hhmmTime.optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided",
+  })
+  .refine(
+    (data) => {
+      if (data.openTime !== undefined && data.closeTime !== undefined) {
+        return data.openTime < data.closeTime;
+      }
+      return true;
+    },
+    { message: "openTime must be earlier than closeTime" }
+  );
+
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 export type UpdateInstructorInput = z.infer<typeof updateInstructorSchema>;
+export type UpdateSchoolProfileInput = z.infer<typeof updateSchoolProfileSchema>;

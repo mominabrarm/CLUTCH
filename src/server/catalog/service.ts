@@ -1,10 +1,11 @@
-import { Course, Prisma } from "@prisma/client";
+import { Course, Prisma, SchoolProfile } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type {
   CreateCourseInput,
   UpdateCourseInput,
   UpdateInstructorInput,
+  UpdateSchoolProfileInput,
 } from "@/server/catalog/schemas";
 
 type CourseDto = {
@@ -160,4 +161,154 @@ export async function updateInstructor(
   });
 
   return toInstructorDto(updated);
+}
+
+export type SchoolScheduleSettings = {
+  openTime: string;
+  closeTime: string;
+  slotStepMinutes: number;
+  morningShiftEnd: string;
+};
+
+type SchoolProfileDto = {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string | null;
+  gstin: string | null;
+  openTime: string;
+  closeTime: string;
+  slotStepMinutes: number;
+  morningShiftEnd: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const DEFAULT_SCHOOL_PROFILE_ID = "school-profile-default";
+
+const DEFAULT_SCHOOL_SCHEDULE: SchoolScheduleSettings = {
+  openTime: "06:00",
+  closeTime: "20:00",
+  slotStepMinutes: 15,
+  morningShiftEnd: "13:00",
+};
+
+function toSchoolProfileDto(profile: SchoolProfile): SchoolProfileDto {
+  return {
+    id: profile.id,
+    name: profile.name,
+    address: profile.address,
+    phone: profile.phone,
+    email: profile.email,
+    gstin: profile.gstin,
+    openTime: profile.openTime,
+    closeTime: profile.closeTime,
+    slotStepMinutes: profile.slotStepMinutes,
+    morningShiftEnd: profile.morningShiftEnd,
+    createdAt: profile.createdAt.toISOString(),
+    updatedAt: profile.updatedAt.toISOString(),
+  };
+}
+
+export async function getSchoolScheduleSettings(
+  db: Prisma.TransactionClient | typeof prisma = prisma
+): Promise<SchoolScheduleSettings> {
+  const row = await db.schoolProfile.findFirst({
+    orderBy: { createdAt: "asc" },
+    select: {
+      openTime: true,
+      closeTime: true,
+      slotStepMinutes: true,
+      morningShiftEnd: true,
+    },
+  });
+
+  return row ?? DEFAULT_SCHOOL_SCHEDULE;
+}
+
+export async function getSchoolProfile(): Promise<SchoolProfileDto> {
+  const existing = await prisma.schoolProfile.findFirst({
+    orderBy: { createdAt: "asc" },
+  });
+  if (existing) {
+    return toSchoolProfileDto(existing);
+  }
+
+  const now = new Date().toISOString();
+  return {
+    id: DEFAULT_SCHOOL_PROFILE_ID,
+    name: "FirstGear Driving School",
+    address: "Pune",
+    phone: "9820000001",
+    email: null,
+    gstin: null,
+    openTime: DEFAULT_SCHOOL_SCHEDULE.openTime,
+    closeTime: DEFAULT_SCHOOL_SCHEDULE.closeTime,
+    slotStepMinutes: DEFAULT_SCHOOL_SCHEDULE.slotStepMinutes,
+    morningShiftEnd: DEFAULT_SCHOOL_SCHEDULE.morningShiftEnd,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export async function updateSchoolProfile(
+  input: UpdateSchoolProfileInput
+): Promise<SchoolProfileDto> {
+  const saved = await prisma.$transaction(async (tx) => {
+    const existing = await tx.schoolProfile.findFirst({
+      orderBy: { createdAt: "asc" },
+    });
+
+    const nextOpenTime = input.openTime ?? existing?.openTime ?? DEFAULT_SCHOOL_SCHEDULE.openTime;
+    const nextCloseTime =
+      input.closeTime ?? existing?.closeTime ?? DEFAULT_SCHOOL_SCHEDULE.closeTime;
+    const nextMorningShiftEnd =
+      input.morningShiftEnd ?? existing?.morningShiftEnd ?? DEFAULT_SCHOOL_SCHEDULE.morningShiftEnd;
+
+    if (nextOpenTime >= nextCloseTime) {
+      throw new AppError("VALIDATION_FAILED", 400, "openTime must be earlier than closeTime");
+    }
+
+    if (
+      input.morningShiftEnd !== undefined &&
+      (nextMorningShiftEnd < nextOpenTime || nextMorningShiftEnd > nextCloseTime)
+    ) {
+      throw new AppError(
+        "VALIDATION_FAILED",
+        400,
+        "morningShiftEnd must fall between openTime and closeTime"
+      );
+    }
+
+    const patchData = {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.address !== undefined ? { address: input.address } : {}),
+      ...(input.phone !== undefined ? { phone: input.phone } : {}),
+      ...(input.email !== undefined ? { email: input.email } : {}),
+      ...(input.gstin !== undefined ? { gstin: input.gstin } : {}),
+      ...(input.openTime !== undefined ? { openTime: input.openTime } : {}),
+      ...(input.closeTime !== undefined ? { closeTime: input.closeTime } : {}),
+      ...(input.slotStepMinutes !== undefined ? { slotStepMinutes: input.slotStepMinutes } : {}),
+      ...(input.morningShiftEnd !== undefined ? { morningShiftEnd: input.morningShiftEnd } : {}),
+    };
+
+    if (existing) {
+      return tx.schoolProfile.update({
+        where: { id: existing.id },
+        data: patchData,
+      });
+    }
+
+    return tx.schoolProfile.upsert({
+      where: { id: DEFAULT_SCHOOL_PROFILE_ID },
+      update: patchData,
+      create: {
+        id: DEFAULT_SCHOOL_PROFILE_ID,
+        ...patchData,
+      },
+    });
+  });
+
+  return toSchoolProfileDto(saved);
 }
