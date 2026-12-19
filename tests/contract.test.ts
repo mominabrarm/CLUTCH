@@ -459,6 +459,56 @@ describe("vehicle state transition contract", () => {
       await fx.cleanup();
     }
   });
+
+  it("refuses creating a second vehicle with an existing nickname", async () => {
+    const suffix = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const nickname = `Test Car ${suffix}`;
+    const reg1 = `MH12NK${Math.floor(Math.random() * 9000 + 1000)}`;
+    const reg2 = `MH12NK${Math.floor(Math.random() * 9000 + 1000)}B`;
+    const createdIds: string[] = [];
+
+    try {
+      const first = await apiRequest("/api/vehicles", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: {
+          registration: reg1,
+          nickname,
+          makeModel: "Maruti Swift Dzire",
+          type: "CAR",
+          isDualControl: true,
+          insuranceDueOn: daysFromNowUtc(90).toISOString(),
+          serviceDueOn: daysFromNowUtc(90).toISOString(),
+        },
+      });
+      expect(first.status).toBe(201);
+      expect(first.body.vehicleName).toBe(nickname);
+      expect(first.body.makeModel).toBe("Maruti Swift Dzire");
+      if (typeof first.body.id === "string") createdIds.push(first.body.id);
+
+      const second = await apiRequest("/api/vehicles", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: {
+          registration: reg2,
+          nickname,
+          makeModel: "Hyundai i20",
+          type: "CAR",
+          isDualControl: true,
+          insuranceDueOn: daysFromNowUtc(90).toISOString(),
+          serviceDueOn: daysFromNowUtc(90).toISOString(),
+        },
+      });
+      expect(second.status).toBe(400);
+      const err = readErrorBody(second.body);
+      expect(err.code).toBe("VALIDATION_FAILED");
+      expect(err.message).toBe(`Another vehicle is already called ${nickname}.`);
+    } finally {
+      if (createdIds.length > 0) {
+        await prisma.vehicle.deleteMany({ where: { id: { in: createdIds } } });
+      }
+    }
+  });
 });
 
 function istMinutesOfDay(isoString: string): number {
