@@ -65,7 +65,11 @@ export async function createEnquiry(input: CreateEnquiryInput) {
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      throw new AppError("VALIDATION_FAILED", 400, "A learner with this phone already exists");
+      throw new AppError(
+        "VALIDATION_FAILED",
+        400,
+        "A learner with this phone number is already registered."
+      );
     }
     throw error;
   }
@@ -89,15 +93,19 @@ export async function markEnquiryLost(enquiryId: string, input: MarkEnquiryLostI
     });
 
     if (!existing) {
-      throw new AppError("NOT_FOUND", 404, "Enquiry not found");
+      throw new AppError("NOT_FOUND", 404, "We could not find that enquiry.");
     }
 
-    if (existing.status !== "NEW" && existing.status !== "TRIAL_BOOKED") {
+    if (existing.status === "CONVERTED") {
       throw new AppError(
         "ILLEGAL_TRANSITION",
         409,
-        `Cannot mark enquiry LOST from ${existing.status}`
+        "This enquiry has already been converted to a learner, so it cannot be marked lost."
       );
+    }
+
+    if (existing.status !== "NEW" && existing.status !== "TRIAL_BOOKED") {
+      throw new AppError("ILLEGAL_TRANSITION", 409, "This enquiry is already marked as lost.");
     }
 
     const claimed = await tx.enquiry.updateMany({
@@ -109,7 +117,11 @@ export async function markEnquiryLost(enquiryId: string, input: MarkEnquiryLostI
     });
 
     if (claimed.count === 0) {
-      throw new AppError("ILLEGAL_TRANSITION", 409, "Enquiry status changed concurrently");
+      throw new AppError(
+        "ILLEGAL_TRANSITION",
+        409,
+        "This enquiry was just updated by someone else. Please refresh and try again."
+      );
     }
 
     return tx.enquiry.findUniqueOrThrow({

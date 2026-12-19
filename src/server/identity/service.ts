@@ -31,12 +31,20 @@ export async function loginUser(input: LoginInput) {
   });
 
   if (!user || !user.isActive) {
-    throw new AppError("UNAUTHENTICATED", 401, "Invalid credentials");
+    throw new AppError(
+      "UNAUTHENTICATED",
+      401,
+      "The phone/email or password is incorrect. Please try again."
+    );
   }
 
   const isPasswordValid = await verifyPassword(input.password, user.passwordHash);
   if (!isPasswordValid) {
-    throw new AppError("UNAUTHENTICATED", 401, "Invalid credentials");
+    throw new AppError(
+      "UNAUTHENTICATED",
+      401,
+      "The phone/email or password is incorrect. Please try again."
+    );
   }
 
   const session: Session = {
@@ -64,7 +72,7 @@ export async function getCurrentUser(session: Session) {
   });
 
   if (!user || !user.isActive) {
-    throw new AppError("UNAUTHENTICATED", 401, "Authentication required");
+    throw new AppError("UNAUTHENTICATED", 401, "Please sign in to continue.");
   }
 
   return {
@@ -76,6 +84,14 @@ export async function getCurrentUser(session: Session) {
   };
 }
 
+export async function getSetupStatus(): Promise<{ needsSetup: boolean }> {
+  const owner = await prisma.user.findFirst({
+    where: { role: "OWNER" },
+    select: { id: true },
+  });
+  return { needsSetup: owner === null };
+}
+
 export async function changePassword(input: ChangePasswordInput, session: Session): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
@@ -83,12 +99,16 @@ export async function changePassword(input: ChangePasswordInput, session: Sessio
   });
 
   if (!user || !user.isActive) {
-    throw new AppError("UNAUTHENTICATED", 401, "Authentication required");
+    throw new AppError("UNAUTHENTICATED", 401, "Please sign in to continue.");
   }
 
   const isCurrentPasswordValid = await verifyPassword(input.currentPassword, user.passwordHash);
   if (!isCurrentPasswordValid) {
-    throw new AppError("UNAUTHENTICATED", 401, "Invalid credentials");
+    throw new AppError(
+      "UNAUTHENTICATED",
+      401,
+      "Your current password is incorrect. Please try again."
+    );
   }
 
   const nextPasswordHash = await hashPassword(input.newPassword);
@@ -133,7 +153,7 @@ export async function createUser(input: CreateUserInput) {
           throw new AppError(
             "VALIDATION_FAILED",
             400,
-            "Gender and shift are required for instructors"
+            "Choose a gender and shift before adding an instructor."
           );
         }
 
@@ -163,7 +183,7 @@ export async function createUser(input: CreateUserInput) {
       throw new AppError(
         "VALIDATION_FAILED",
         400,
-        "A user with this phone or email already exists"
+        "Another account already uses this phone number or email address."
       );
     }
     throw error;

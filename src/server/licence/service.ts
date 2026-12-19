@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { formatDateIST, formatRupees } from "@/lib/format";
 import { getLearnerDues } from "@/server/billing/service";
 import type { BookLicenceTestInput, RecordTestResultInput } from "@/server/licence/schemas";
 
@@ -29,12 +30,12 @@ function addUtcMonths(date: Date, months: number): Date {
 }
 
 // Compare UTC calendar days so time-of-day offsets never shift the 30-day or 6-month licence window.
-function assertLicenceWindow(llrIssueDate: Date | null, testDate: Date): void {
+function assertLicenceWindow(learnerName: string, llrIssueDate: Date | null, testDate: Date): void {
   if (!llrIssueDate) {
     throw new AppError(
       "NO_LLR_ON_FILE",
       422,
-      "Learner's licence issue date is required before booking a test"
+      `${learnerName} does not have a learner's licence issue date on file yet. Add it before booking a test.`
     );
   }
 
@@ -46,7 +47,7 @@ function assertLicenceWindow(llrIssueDate: Date | null, testDate: Date): void {
     throw new AppError(
       "LICENCE_NOT_ELIGIBLE",
       422,
-      "Test date must be at least 30 days after the learner's licence issue date"
+      `${learnerName} can book a test from ${formatDateIST(earliestEligible)} (30 days after the learner's licence).`
     );
   }
 
@@ -55,7 +56,7 @@ function assertLicenceWindow(llrIssueDate: Date | null, testDate: Date): void {
     throw new AppError(
       "LICENCE_EXPIRED",
       422,
-      "Learner's licence expires 6 months after issue date"
+      `${learnerName}'s learner's licence expired on ${formatDateIST(latestEligible)} (6 months after it was issued). Renew it before booking a test.`
     );
   }
 }
@@ -90,30 +91,32 @@ export async function bookLicenceTest(enrollmentId: string, input: BookLicenceTe
         id: true,
         learnerId: true,
         status: true,
-        learner: { select: { llrIssueDate: true } },
+        learner: { select: { name: true, llrIssueDate: true } },
       },
     });
 
     if (!enrollment) {
-      throw new AppError("NOT_FOUND", 404, "Enrollment not found");
+      throw new AppError("NOT_FOUND", 404, "We could not find that enrollment.");
     }
+
+    const learnerName = enrollment.learner.name;
 
     if (enrollment.status !== "COURSE_DONE" && enrollment.status !== "FAILED") {
       throw new AppError(
         "ILLEGAL_TRANSITION",
         409,
-        "Test can only be booked when enrollment is COURSE_DONE or FAILED"
+        `${learnerName} can book a driving test only after finishing the course or retrying after a failed test.`
       );
     }
 
-    assertLicenceWindow(enrollment.learner.llrIssueDate, testDate);
+    assertLicenceWindow(learnerName, enrollment.learner.llrIssueDate, testDate);
 
     const dues = await getLearnerDues(tx, enrollment.learnerId);
     if (dues.gt(ZERO)) {
       throw new AppError(
         "BALANCE_DUE",
         422,
-        "Clear remaining balance before booking a licence test",
+        `${learnerName} still has ${formatRupees(dues.toFixed(2))} pending. Clear the balance before booking a driving test.`,
         { dues: dues.toFixed(2) }
       );
     }
@@ -125,7 +128,7 @@ export async function bookLicenceTest(enrollmentId: string, input: BookLicenceTe
         select: { id: true },
       });
       if (!vehicle) {
-        throw new AppError("NOT_FOUND", 404, "Vehicle not found");
+        throw new AppError("NOT_FOUND", 404, "We could not find the selected vehicle.");
       }
     } else {
       const mostUsed = await tx.lesson.groupBy({
@@ -140,7 +143,7 @@ export async function bookLicenceTest(enrollmentId: string, input: BookLicenceTe
         throw new AppError(
           "VALIDATION_FAILED",
           400,
-          "No completed lessons found; specify a test vehicle"
+          `${learnerName} has no completed lessons yet, so please pick a vehicle for the test.`
         );
       }
       vehicleId = topVehicle.vehicleId;
@@ -152,7 +155,11 @@ export async function bookLicenceTest(enrollmentId: string, input: BookLicenceTe
     });
 
     if (claimed.count === 0) {
-      throw new AppError("ILLEGAL_TRANSITION", 409, "Enrollment status changed concurrently");
+      throw new AppError(
+        "ILLEGAL_TRANSITION",
+        409,
+        `${learnerName}'s enrollment was just updated by someone else. Please refresh and try again.`
+      );
     }
 
     const previousAttempts = await tx.licenceTest.count({
@@ -214,18 +221,22 @@ export async function recordLicenceTestResult(licenceTestId: string, input: Reco
     });
 
     if (!licenceTest) {
-      throw new AppError("NOT_FOUND", 404, "Licence test not found");
+      throw new AppError("NOT_FOUND", 404, "We could not find that driving test.");
     }
 
     if (licenceTest.result !== null) {
-      throw new AppError("ILLEGAL_TRANSITION", 409, "Test result has already been recorded");
+      throw new AppError(
+        "ILLEGAL_TRANSITION",
+        409,
+        "A result has already been saved for this driving test."
+      );
     }
 
     if (licenceTest.enrollment.status !== "TEST_BOOKED") {
       throw new AppError(
         "ILLEGAL_TRANSITION",
         409,
-        "Enrollment is not awaiting a licence test result"
+        "This enrollment is not waiting for a driving test result."
       );
     }
 
@@ -235,7 +246,11 @@ export async function recordLicenceTestResult(licenceTestId: string, input: Reco
     });
 
     if (claimedTest.count === 0) {
-      throw new AppError("ILLEGAL_TRANSITION", 409, "Test result has already been recorded");
+      throw new AppError(
+        "ILLEGAL_TRANSITION",
+        409,
+        "A result has already been saved for this driving test."
+      );
     }
 
     const claimedEnrollment = await tx.enrollment.updateMany({
@@ -244,7 +259,11 @@ export async function recordLicenceTestResult(licenceTestId: string, input: Reco
     });
 
     if (claimedEnrollment.count === 0) {
-      throw new AppError("ILLEGAL_TRANSITION", 409, "Enrollment status changed concurrently");
+      throw new AppError(
+        "ILLEGAL_TRANSITION",
+        409,
+        "This driving test was just updated by someone else. Please refresh and try again."
+      );
     }
 
     const updatedEnrollment = await tx.enrollment.findUniqueOrThrow({

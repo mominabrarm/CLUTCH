@@ -92,12 +92,16 @@ function serializeLearner(learner: LearnerRecord) {
 async function saveDocumentFile(learnerId: string, baseName: string, file: File): Promise<string> {
   const extension = MIME_EXTENSIONS.get(file.type);
   if (!extension) {
-    throw new AppError("VALIDATION_FAILED", 400, "Unsupported file type");
+    throw new AppError("VALIDATION_FAILED", 400, "Upload a PDF, JPG, PNG, or WebP file.");
   }
 
   const learnerDir = path.resolve(UPLOADS_ROOT, learnerId);
   if (!learnerDir.startsWith(`${UPLOADS_ROOT}${path.sep}`)) {
-    throw new AppError("VALIDATION_FAILED", 400, "Invalid learner identifier");
+    throw new AppError(
+      "VALIDATION_FAILED",
+      400,
+      "Could not save the document because the learner link is invalid."
+    );
   }
 
   await mkdir(learnerDir, { recursive: true });
@@ -210,7 +214,11 @@ export async function createLearner(input: CreateLearnerInput) {
     return serializeLearner(learner);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      throw new AppError("VALIDATION_FAILED", 400, "A learner with this phone already exists");
+      throw new AppError(
+        "VALIDATION_FAILED",
+        400,
+        "A learner with this phone number is already registered."
+      );
     }
     throw error;
   }
@@ -218,7 +226,7 @@ export async function createLearner(input: CreateLearnerInput) {
 
 export async function getLearnerById(learnerId: string, session: Session) {
   if (session.role === "LEARNER" && (!session.learnerId || session.learnerId !== learnerId)) {
-    throw new AppError("FORBIDDEN", 403, "You can only view your own learner record");
+    throw new AppError("FORBIDDEN", 403, "You can only view your own profile.");
   }
 
   const learner = await prisma.learner.findUnique({
@@ -296,7 +304,7 @@ export async function getLearnerById(learnerId: string, session: Session) {
   });
 
   if (!learner) {
-    throw new AppError("NOT_FOUND", 404, "Learner not found");
+    throw new AppError("NOT_FOUND", 404, "We could not find that learner.");
   }
 
   const enrollments = learner.enrollments.map((enrollment) => ({
@@ -390,11 +398,15 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
       });
 
       if (!learner) {
-        throw new AppError("NOT_FOUND", 404, "Learner not found");
+        throw new AppError("NOT_FOUND", 404, "We could not find that learner.");
       }
 
       if (learner.status !== "PROSPECT" || learner.userId !== null) {
-        throw new AppError("ILLEGAL_TRANSITION", 409, "Only a prospect learner can be converted");
+        throw new AppError(
+          "ILLEGAL_TRANSITION",
+          409,
+          "This learner is already enrolled and cannot be converted again."
+        );
       }
 
       const course = await tx.course.findUnique({
@@ -403,7 +415,7 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
       });
 
       if (!course) {
-        throw new AppError("NOT_FOUND", 404, "Course not found");
+        throw new AppError("NOT_FOUND", 404, "We could not find the selected course.");
       }
 
       const user = await tx.user.create({
@@ -424,7 +436,11 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
       });
 
       if (updated.count === 0) {
-        throw new AppError("ILLEGAL_TRANSITION", 409, "Learner has already been converted");
+        throw new AppError(
+          "ILLEGAL_TRANSITION",
+          409,
+          "This learner is already enrolled and cannot be converted again."
+        );
       }
 
       await markConverted(tx, learner.id);
@@ -462,7 +478,11 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      throw new AppError("VALIDATION_FAILED", 400, "A user with this phone already exists");
+      throw new AppError(
+        "VALIDATION_FAILED",
+        400,
+        "Another login account already uses this learner's phone number."
+      );
     }
     throw error;
   }
@@ -480,7 +500,7 @@ export async function uploadLearnerDocuments(learnerId: string, input: UploadDoc
   });
 
   if (!existing) {
-    throw new AppError("NOT_FOUND", 404, "Learner not found");
+    throw new AppError("NOT_FOUND", 404, "We could not find that learner.");
   }
 
   const idProofPath = input.idProof
@@ -513,7 +533,11 @@ const SHARE_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export async function createShareLink(learnerId: string, session: Session) {
   if (session.role === "LEARNER" && (!session.learnerId || session.learnerId !== learnerId)) {
-    throw new AppError("FORBIDDEN", 403, "You can only create share links for your own record");
+    throw new AppError(
+      "FORBIDDEN",
+      403,
+      "You can only create a progress link for your own profile."
+    );
   }
 
   const learner = await prisma.learner.findUnique({
@@ -522,7 +546,7 @@ export async function createShareLink(learnerId: string, session: Session) {
   });
 
   if (!learner) {
-    throw new AppError("NOT_FOUND", 404, "Learner not found");
+    throw new AppError("NOT_FOUND", 404, "We could not find that learner.");
   }
 
   const token = randomBytes(24).toString("base64url");
@@ -587,7 +611,7 @@ export async function getSharedProgressByToken(token: string) {
   });
 
   if (!shareLink || shareLink.expiresAt.getTime() < Date.now()) {
-    throw new AppError("NOT_FOUND", 404, "Share link not found or expired");
+    throw new AppError("NOT_FOUND", 404, "This progress link is invalid or has expired.");
   }
 
   const enrollment =

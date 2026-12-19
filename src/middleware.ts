@@ -17,7 +17,7 @@ function redirectTo(req: NextRequest, pathname: string): NextResponse {
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const { pathname } = req.nextUrl;
 
-  if (pathname.startsWith("/share/")) {
+  if (pathname === "/setup" || pathname.startsWith("/share/")) {
     return NextResponse.next();
   }
 

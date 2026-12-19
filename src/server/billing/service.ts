@@ -1,6 +1,7 @@
 import { InvoiceLineType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { formatRupees } from "@/lib/format";
 import type { Session } from "@/lib/auth/session";
 import type {
   CreateInvoiceInput,
@@ -220,7 +221,7 @@ export async function createDraftInvoice(input: CreateInvoiceInput): Promise<Inv
         });
 
         if (!enrollment) {
-          throw new AppError("NOT_FOUND", 404, "Enrollment not found");
+          throw new AppError("NOT_FOUND", 404, "We could not find that enrollment.");
         }
 
         const existingCourseFee = await tx.invoiceLine.findFirst({
@@ -282,7 +283,11 @@ export async function createDraftInvoice(input: CreateInvoiceInput): Promise<Inv
         }
 
         if (draftLines.length === 0) {
-          throw new AppError("VALIDATION_FAILED", 400, "No billable items for this enrollment");
+          throw new AppError(
+            "VALIDATION_FAILED",
+            400,
+            "There are no unbilled course fees, extra lessons, or government fees for this enrollment."
+          );
         }
 
         const computedLines = draftLines.map(computeLine);
@@ -330,14 +335,18 @@ export async function createDraftInvoice(input: CreateInvoiceInput): Promise<Inv
         throw new AppError(
           "VALIDATION_FAILED",
           400,
-          "One or more extra lessons are already invoiced"
+          "One or more extra lessons are already on another invoice."
         );
       }
       throw error;
     }
   }
 
-  throw new AppError("VALIDATION_FAILED", 400, "Could not allocate a unique invoice number");
+  throw new AppError(
+    "VALIDATION_FAILED",
+    400,
+    "Could not generate a new invoice number. Please try again."
+  );
 }
 
 export async function issueInvoice(invoiceId: string): Promise<InvoiceDto> {
@@ -362,11 +371,11 @@ export async function issueInvoice(invoiceId: string): Promise<InvoiceDto> {
     });
 
     if (!invoice) {
-      throw new AppError("NOT_FOUND", 404, "Invoice not found");
+      throw new AppError("NOT_FOUND", 404, "We could not find that invoice.");
     }
 
     if (invoice.status !== "DRAFT") {
-      throw new AppError("ILLEGAL_TRANSITION", 409, "Only draft invoices can be issued");
+      throw new AppError("ILLEGAL_TRANSITION", 409, "Only a draft invoice can be issued.");
     }
 
     const computedPairs = invoice.lines.map((line) => ({
@@ -406,7 +415,7 @@ export async function issueInvoice(invoiceId: string): Promise<InvoiceDto> {
     });
 
     if (claimed.count === 0) {
-      throw new AppError("ILLEGAL_TRANSITION", 409, "Invoice has already been issued");
+      throw new AppError("ILLEGAL_TRANSITION", 409, "This invoice has already been issued.");
     }
 
     return tx.invoice.findUniqueOrThrow({
@@ -424,7 +433,7 @@ export async function recordPayment(
 ): Promise<InvoiceDto> {
   const paymentAmount = roundMoney(new Prisma.Decimal(input.amount));
   if (paymentAmount.lte(ZERO)) {
-    throw new AppError("VALIDATION_FAILED", 400, "Payment amount must be greater than zero");
+    throw new AppError("VALIDATION_FAILED", 400, "Enter a payment amount greater than zero.");
   }
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -432,7 +441,7 @@ export async function recordPayment(
       SELECT id FROM invoices WHERE id = ${invoiceId} FOR UPDATE
     `;
     if (locked.length === 0) {
-      throw new AppError("NOT_FOUND", 404, "Invoice not found");
+      throw new AppError("NOT_FOUND", 404, "We could not find that invoice.");
     }
 
     const invoice = await tx.invoice.findUniqueOrThrow({
@@ -449,7 +458,7 @@ export async function recordPayment(
       throw new AppError(
         "VALIDATION_FAILED",
         400,
-        "Payments can only be recorded on ISSUED or PART_PAID invoices"
+        "Issue the invoice first before recording a payment. Paid invoices cannot take more payments."
       );
     }
 
@@ -457,7 +466,11 @@ export async function recordPayment(
     const balance = roundMoney(invoice.grandTotal.minus(paidTotal));
 
     if (paymentAmount.gt(balance)) {
-      throw new AppError("VALIDATION_FAILED", 400, "Payment amount exceeds remaining balance");
+      throw new AppError(
+        "VALIDATION_FAILED",
+        400,
+        `This payment exceeds the remaining balance of ${formatRupees(balance.toFixed(2))}.`
+      );
     }
 
     await tx.payment.create({
@@ -492,10 +505,10 @@ export async function listInvoices(
 ): Promise<{ items: InvoiceDto[] }> {
   if (session.role === "LEARNER") {
     if (!session.learnerId) {
-      throw new AppError("FORBIDDEN", 403, "Learner profile missing");
+      throw new AppError("FORBIDDEN", 403, "Your account is not linked to a learner profile.");
     }
     if (query.learnerId && query.learnerId !== session.learnerId) {
-      throw new AppError("FORBIDDEN", 403, "Cannot view another learner's invoices");
+      throw new AppError("FORBIDDEN", 403, "You can only view your own invoices.");
     }
   }
 
@@ -520,14 +533,14 @@ export async function getInvoiceById(invoiceId: string, session: Session): Promi
   });
 
   if (!invoice) {
-    throw new AppError("NOT_FOUND", 404, "Invoice not found");
+    throw new AppError("NOT_FOUND", 404, "We could not find that invoice.");
   }
 
   if (
     session.role === "LEARNER" &&
     (!session.learnerId || invoice.enrollment.learnerId !== session.learnerId)
   ) {
-    throw new AppError("FORBIDDEN", 403, "Cannot view another learner's invoice");
+    throw new AppError("FORBIDDEN", 403, "You can only view your own invoices.");
   }
 
   return formatInvoice(invoice);
