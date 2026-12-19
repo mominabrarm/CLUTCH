@@ -24,22 +24,14 @@ export type Role = "OWNER" | "STAFF" | "INSTRUCTOR" | "LEARNER";
 export type LearnerStatus = "PROSPECT" | "ACTIVE";
 export type EnrollmentStatus = "ACTIVE" | "COURSE_DONE" | "TEST_BOOKED" | "PASSED" | "FAILED";
 export type LessonStatus =
-  | "SCHEDULED"
-  | "COMPLETED"
-  | "CANCELLED_FREE"
-  | "CANCELLED_LATE"
-  | "NO_SHOW";
+  "SCHEDULED" | "COMPLETED" | "CANCELLED_FREE" | "CANCELLED_LATE" | "NO_SHOW";
 export type VehicleStatus = "AVAILABLE" | "IN_SERVICE" | "BREAKDOWN";
 export type InstructorStatus = "ACTIVE" | "ON_LEAVE";
 export type EnquirySource = "CALL" | "WALK_IN" | "WHATSAPP";
 export type EnquiryStatus = "NEW" | "TRIAL_BOOKED" | "CONVERTED" | "LOST";
 export type InvoiceStatus = "DRAFT" | "ISSUED" | "PART_PAID" | "PAID";
 export type InvoiceLineType =
-  | "COURSE_FEE"
-  | "EXTRA_LESSON"
-  | "REFRESHER"
-  | "LICENCE_SERVICE"
-  | "GOVT_FEE";
+  "COURSE_FEE" | "EXTRA_LESSON" | "REFRESHER" | "LICENCE_SERVICE" | "GOVT_FEE";
 export type PaymentMethod = "CASH" | "CARD" | "UPI";
 export type VehicleCostType = "FUEL" | "SERVICE" | "INSURANCE" | "REPAIR" | "FINE";
 export type TestResult = "PASSED" | "FAILED";
@@ -1185,7 +1177,10 @@ export async function recordLicenceTestResult(
 ): Promise<
   ApiResult<{ enrollment: { id: string; status: EnrollmentStatus }; offerNextCourse: boolean }>
 > {
-  return request<{ enrollment: { id: string; status: EnrollmentStatus }; offerNextCourse: boolean }>(
+  return request<{
+    enrollment: { id: string; status: EnrollmentStatus };
+    offerNextCourse: boolean;
+  }>(
     `/api/licence-tests/${licenceTestId}/result`,
     {
       method: "POST",
@@ -1429,6 +1424,12 @@ export async function updateVehicle(
   );
 }
 
+export function getAllowedVehicleStatusTargets(status: VehicleStatus): VehicleStatus[] {
+  if (status === "AVAILABLE") return ["IN_SERVICE"];
+  if (status === "IN_SERVICE") return ["AVAILABLE"];
+  return ["IN_SERVICE"];
+}
+
 export async function updateVehicleStatus(
   vehicleId: string,
   input: { status: VehicleStatus }
@@ -1470,9 +1471,7 @@ export async function updateVehicleStatus(
 export async function reportVehicleBreakdown(
   vehicleId: string
 ): Promise<ApiResult<BreakdownResponse>> {
-  const result = await request<
-    BreakdownResponse | (Vehicle & { affectedLessons?: Lesson[] })
-  >(
+  const result = await request<BreakdownResponse | (Vehicle & { affectedLessons?: Lesson[] })>(
     `/api/vehicles/${vehicleId}/breakdown`,
     { method: "POST" },
     () => {
@@ -1627,65 +1626,60 @@ export async function createInvoice(input: {
   enrollmentId: string;
   govtFeeAmount?: string;
 }): Promise<ApiResult<Invoice>> {
-  return request(
-    "/api/invoices",
-    { method: "POST", body: JSON.stringify(input) },
-    () => {
-      const learner = mockLearners.find((item) =>
-        item.enrollments.some((enr) => enr.id === input.enrollmentId)
-      );
-      const enrollment = learner?.enrollments.find((enr) => enr.id === input.enrollmentId);
-      const course =
-        mockCourses.find((c) => c.name === enrollment?.courseName) ?? mockCourses[0];
-      const baseCents = toCents(course?.price ?? "8500.00");
-      const gstCents = Math.round(baseCents * 0.18);
-      const govtCents = input.govtFeeAmount ? toCents(input.govtFeeAmount) : 0;
-      const grandCents = baseCents + gstCents + govtCents;
-      const lines: InvoiceLine[] = [
-        {
-          lineType: "COURSE_FEE",
-          description: course?.name ?? "Course fee",
-          quantity: 1,
-          unitPrice: fromCents(baseCents),
-          isTaxable: true,
-          gstRate: "18.00",
-          gstAmount: fromCents(gstCents),
-          lineTotal: fromCents(baseCents + gstCents),
-        },
-      ];
-      if (govtCents > 0) {
-        lines.push({
-          lineType: "GOVT_FEE",
-          description: "RTO Government Licence Fee",
-          quantity: 1,
-          unitPrice: fromCents(govtCents),
-          isTaxable: false,
-          gstRate: "0.00",
-          gstAmount: "0.00",
-          lineTotal: fromCents(govtCents),
-        });
-      }
-      const invoice: Invoice = {
-        id: `invoice-mock-${Date.now()}`,
-        number: `FG-2026-${String(mockInvoices.length + 1).padStart(4, "0")}`,
-        learnerId: learner?.id ?? "learner-ananya",
-        learnerName: learner?.name ?? "Learner",
-        courseName: course?.name ?? "Course",
-        status: "DRAFT",
-        taxableSubtotal: fromCents(baseCents),
-        gstTotal: fromCents(gstCents),
-        govtFeeTotal: fromCents(govtCents),
-        grandTotal: fromCents(grandCents),
-        paidTotal: "0.00",
-        balance: fromCents(grandCents),
-        issuedAt: null,
-        lines,
-        payments: [],
-      };
-      mockInvoices.unshift(invoice);
-      return { data: invoice };
+  return request("/api/invoices", { method: "POST", body: JSON.stringify(input) }, () => {
+    const learner = mockLearners.find((item) =>
+      item.enrollments.some((enr) => enr.id === input.enrollmentId)
+    );
+    const enrollment = learner?.enrollments.find((enr) => enr.id === input.enrollmentId);
+    const course = mockCourses.find((c) => c.name === enrollment?.courseName) ?? mockCourses[0];
+    const baseCents = toCents(course?.price ?? "8500.00");
+    const gstCents = Math.round(baseCents * 0.18);
+    const govtCents = input.govtFeeAmount ? toCents(input.govtFeeAmount) : 0;
+    const grandCents = baseCents + gstCents + govtCents;
+    const lines: InvoiceLine[] = [
+      {
+        lineType: "COURSE_FEE",
+        description: course?.name ?? "Course fee",
+        quantity: 1,
+        unitPrice: fromCents(baseCents),
+        isTaxable: true,
+        gstRate: "18.00",
+        gstAmount: fromCents(gstCents),
+        lineTotal: fromCents(baseCents + gstCents),
+      },
+    ];
+    if (govtCents > 0) {
+      lines.push({
+        lineType: "GOVT_FEE",
+        description: "RTO Government Licence Fee",
+        quantity: 1,
+        unitPrice: fromCents(govtCents),
+        isTaxable: false,
+        gstRate: "0.00",
+        gstAmount: "0.00",
+        lineTotal: fromCents(govtCents),
+      });
     }
-  );
+    const invoice: Invoice = {
+      id: `invoice-mock-${Date.now()}`,
+      number: `FG-2026-${String(mockInvoices.length + 1).padStart(4, "0")}`,
+      learnerId: learner?.id ?? "learner-ananya",
+      learnerName: learner?.name ?? "Learner",
+      courseName: course?.name ?? "Course",
+      status: "DRAFT",
+      taxableSubtotal: fromCents(baseCents),
+      gstTotal: fromCents(gstCents),
+      govtFeeTotal: fromCents(govtCents),
+      grandTotal: fromCents(grandCents),
+      paidTotal: "0.00",
+      balance: fromCents(grandCents),
+      issuedAt: null,
+      lines,
+      payments: [],
+    };
+    mockInvoices.unshift(invoice);
+    return { data: invoice };
+  });
 }
 
 export async function issueInvoice(invoiceId: string): Promise<ApiResult<Invoice>> {

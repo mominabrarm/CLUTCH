@@ -265,7 +265,9 @@ export default function LearnerDetailPage() {
     {
       key: "time",
       header: "When (IST)",
-      render: (lesson) => <span className="tabular-nums">{formatDateTimeIST(lesson.startsAt)}</span>,
+      render: (lesson) => (
+        <span className="tabular-nums">{formatDateTimeIST(lesson.startsAt)}</span>
+      ),
     },
     { key: "instructor", header: "Instructor", render: (lesson) => lesson.instructorName },
     { key: "vehicle", header: "Vehicle", render: (lesson) => lesson.vehicleRegistration },
@@ -330,12 +332,8 @@ export default function LearnerDetailPage() {
     );
   }
 
-  const llrEligibleFrom = learner.llrIssueDate
-    ? addDaysToDate(learner.llrIssueDate, 30)
-    : null;
-  const llrExpiresOn = learner.llrIssueDate
-    ? addMonthsToDate(learner.llrIssueDate, 6)
-    : null;
+  const llrEligibleFrom = learner.llrIssueDate ? addDaysToDate(learner.llrIssueDate, 30) : null;
+  const llrExpiresOn = learner.llrIssueDate ? addMonthsToDate(learner.llrIssueDate, 6) : null;
   const eligibleForTest = learner.enrollments.filter(
     (enrollment) => enrollment.status === "COURSE_DONE" || enrollment.status === "FAILED"
   );
@@ -431,7 +429,9 @@ export default function LearnerDetailPage() {
       </div>
 
       <Card>
-        <h2 className="text-base font-semibold text-slate-900">Learner profile and licence clock</h2>
+        <h2 className="text-base font-semibold text-slate-900">
+          Learner profile and licence clock
+        </h2>
         <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <dt className="text-xs font-medium text-slate-600">Address</dt>
@@ -460,7 +460,9 @@ export default function LearnerDetailPage() {
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-600">Test window (30 days to 6 months)</dt>
+            <dt className="text-xs font-medium text-slate-600">
+              Test window (30 days to 6 months)
+            </dt>
             <dd className="mt-1 text-sm text-slate-900 tabular-nums">
               {llrEligibleFrom && llrExpiresOn
                 ? `${formatDateIST(llrEligibleFrom)} – ${formatDateIST(llrExpiresOn)}`
@@ -489,10 +491,7 @@ export default function LearnerDetailPage() {
         {learner.enrollments.length ? (
           <div className="mt-4 space-y-3">
             {learner.enrollments.map((enrollment) => {
-              const lessonsUsed = Math.max(
-                0,
-                enrollment.lessonCount - enrollment.lessonsRemaining
-              );
+              const lessonsUsed = Math.max(0, enrollment.lessonCount - enrollment.lessonsRemaining);
               return (
                 <div className="rounded-lg border border-slate-200 p-4" key={enrollment.id}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -558,7 +557,10 @@ export default function LearnerDetailPage() {
           </>
         ) : (
           <div className="mt-4">
-            <EmptyState description="Invoices for this learner will appear here." title="No invoices" />
+            <EmptyState
+              description="Invoices for this learner will appear here."
+              title="No invoices"
+            />
           </div>
         )}
       </Card>
@@ -863,7 +865,10 @@ export default function LearnerDetailPage() {
             <p className="text-sm text-slate-600">
               This read-only progress link expires in 30 days.
             </p>
-            <a className="block break-all text-sm font-medium text-primary underline" href={shareUrl}>
+            <a
+              className="block break-all text-sm font-medium text-primary underline"
+              href={shareUrl}
+            >
               {shareUrl}
             </a>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

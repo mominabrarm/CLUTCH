@@ -5,6 +5,7 @@ import Link from "next/link";
 import { z } from "zod";
 import {
   createVehicle,
+  getAllowedVehicleStatusTargets,
   getAuthMe,
   getVehicles,
   reportVehicleBreakdown,
@@ -36,12 +37,6 @@ const vehicleSchema = z.object({
   insuranceDueOn: z.string().min(1, "Choose insurance due date."),
   serviceDueOn: z.string().min(1, "Choose service due date."),
 });
-
-export function getAllowedStatusTargets(status: VehicleStatus): VehicleStatus[] {
-  if (status === "AVAILABLE") return ["IN_SERVICE"];
-  if (status === "IN_SERVICE") return ["AVAILABLE"];
-  return ["IN_SERVICE"];
-}
 
 export default function VehiclesPage() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -176,12 +171,16 @@ export default function VehiclesPage() {
     {
       key: "insurance",
       header: "Insurance due",
-      render: (vehicle) => <span className="tabular-nums">{formatDateIST(vehicle.insuranceDueOn)}</span>,
+      render: (vehicle) => (
+        <span className="tabular-nums">{formatDateIST(vehicle.insuranceDueOn)}</span>
+      ),
     },
     {
       key: "service",
       header: "Service due",
-      render: (vehicle) => <span className="tabular-nums">{formatDateIST(vehicle.serviceDueOn)}</span>,
+      render: (vehicle) => (
+        <span className="tabular-nums">{formatDateIST(vehicle.serviceDueOn)}</span>
+      ),
     },
     {
       key: "breakdowns",
@@ -202,7 +201,7 @@ export default function VehiclesPage() {
             Details & costs
           </Link>
           {canChangeStatus
-            ? getAllowedStatusTargets(vehicle.status).map((nextStatus) => (
+            ? getAllowedVehicleStatusTargets(vehicle.status).map((nextStatus) => (
                 <Button
                   isLoading={isSaving}
                   key={nextStatus}
@@ -277,7 +276,10 @@ export default function VehiclesPage() {
                   <span>
                     {lesson.learnerName} · {lesson.instructorName}
                   </span>
-                  <Link className="text-xs font-medium text-primary hover:underline" href="/booking">
+                  <Link
+                    className="text-xs font-medium text-primary hover:underline"
+                    href="/booking"
+                  >
                     Reassign in Booking
                   </Link>
                 </li>
@@ -328,7 +330,7 @@ export default function VehiclesPage() {
                       Details & costs
                     </Link>
                     {canChangeStatus
-                      ? getAllowedStatusTargets(vehicle.status).map((nextStatus) => (
+                      ? getAllowedVehicleStatusTargets(vehicle.status).map((nextStatus) => (
                           <Button
                             isLoading={isSaving}
                             key={nextStatus}

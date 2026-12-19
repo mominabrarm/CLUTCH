@@ -301,7 +301,11 @@ export default function InvoicesPage() {
                       View bill
                     </Button>
                     {invoice.status === "DRAFT" ? (
-                      <Button isLoading={isSaving} onClick={() => handleIssue(invoice)} size="small">
+                      <Button
+                        isLoading={isSaving}
+                        onClick={() => handleIssue(invoice)}
+                        size="small"
+                      >
                         Issue
                       </Button>
                     ) : null}

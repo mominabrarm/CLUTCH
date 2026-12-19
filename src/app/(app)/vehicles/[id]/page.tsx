@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { z } from "zod";
 import {
   createVehicleCost,
+  getAllowedVehicleStatusTargets,
   getAuthMe,
   getVehicleCosts,
   getVehicles,
@@ -18,7 +19,6 @@ import {
   type VehicleCostType,
   type VehicleStatus,
 } from "@/lib/api-client";
-import { getAllowedStatusTargets } from "@/app/(app)/vehicles/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -67,11 +67,15 @@ export default function VehicleDetailPage() {
   const [amount, setAmount] = useState("");
   const [occurredAt, setOccurredAt] = useState(formatDateTimeInputIST(new Date()));
   const [note, setNote] = useState("");
-  const [tracedDriver, setTracedDriver] = useState<{
-    lessonId: string;
-    instructorName: string;
-    learnerName: string;
-  } | null | undefined>(undefined);
+  const [tracedDriver, setTracedDriver] = useState<
+    | {
+        lessonId: string;
+        instructorName: string;
+        learnerName: string;
+      }
+    | null
+    | undefined
+  >(undefined);
   const [error, setError] = useState<string | null>(null);
   const [costError, setCostError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -174,7 +178,9 @@ export default function VehicleDetailPage() {
     {
       key: "type",
       header: "Type",
-      render: (cost) => <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>{cost.type}</Badge>,
+      render: (cost) => (
+        <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>{cost.type}</Badge>
+      ),
     },
     {
       key: "occurred",
@@ -212,13 +218,16 @@ export default function VehicleDetailPage() {
     return (
       <div className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
         {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
-        <EmptyState description="This vehicle record could not be found." title="Vehicle not found" />
+        <EmptyState
+          description="This vehicle record could not be found."
+          title="Vehicle not found"
+        />
       </div>
     );
   }
 
   const canManageFleet = session?.role === "OWNER" || session?.role === "STAFF";
-  const allowedTargets = getAllowedStatusTargets(vehicle.status);
+  const allowedTargets = getAllowedVehicleStatusTargets(vehicle.status);
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">

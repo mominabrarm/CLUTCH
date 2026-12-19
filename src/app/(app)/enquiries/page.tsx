@@ -170,7 +170,9 @@ export default function EnquiriesPage() {
     {
       key: "created",
       header: "Created (IST)",
-      render: (enquiry) => <span className="tabular-nums">{formatDateTimeIST(enquiry.createdAt)}</span>,
+      render: (enquiry) => (
+        <span className="tabular-nums">{formatDateTimeIST(enquiry.createdAt)}</span>
+      ),
     },
     {
       key: "lostReason",
@@ -269,7 +271,11 @@ export default function EnquiriesPage() {
                           Book trial
                         </Link>
                       ) : null}
-                      <Button onClick={() => setLostTarget(enquiry)} size="small" variant="secondary">
+                      <Button
+                        onClick={() => setLostTarget(enquiry)}
+                        size="small"
+                        variant="secondary"
+                      >
                         Mark lost
                       </Button>
                     </div>
