@@ -1,10 +1,19 @@
 # Clutch
 
-Driving-school ERP for **FirstGear Driving School** (Pune), built for the Odoo x Make-A-Ton 9.0 hackathon.
+## Problem statement
 
-## Problem
+### Driving School Management System — FirstGear Driving School, Pune (Odoo x Make-A-Ton 9.0)
 
-Enquiries get forgotten, the timetable is a whiteboard changed by phone, lesson progress lives in the instructor's head, learner's licence dates are missed, and nobody knows revenue or vehicle costs. Clutch enforces the school's core rules in PostgreSQL — not only in the UI — so the timetable cannot double-book, licence dates are never missed, and owner KPIs come directly from live SQL aggregates.
+FirstGear trains about 120 new learners every month across 12 dual-control cars, 6 scooters, 10 instructors, and 4 courses. Today, incoming calls slip through the cracks, the daily timetable sits on a whiteboard edited over the phone, lesson feedback disappears whenever an instructor changes, learner's licence deadlines get missed, and the owner cannot see net revenue or per-vehicle running costs. Clutch replaces that patchwork with one web app where the hardest rules live in PostgreSQL, not just the interface: no instructor, car, or learner can ever be double-booked; cancellations less than 3 hours before a lesson still use a credit; test booking respects the 30-day wait and 6-month expiry on a learner's licence; and every GST invoice separates taxable school fees from untaxed government charges.
+
+| PS scene | Module |
+| --- | --- |
+| A nervous beginner calls | Enquiries, prospect-to-learner convert, and trial booking |
+| The 7 AM rush | Scheduling with shifts, woman-instructor filter, overlap guards, and late-cancel window |
+| Clutch, brake and the hill start | Progress notes (rating 1-5), readiness flag, and parent share link |
+| From learner's licence to test day | Licence clock guards, dues check, test history, and retakes |
+| Car 7 won't start | Fleet status state machine, breakdown alerts, vehicle costs, and fine tracing |
+| The owner, at the end of the month | GST-split invoices, partial payments, live SQL KPIs, CSV export, and alerts |
 
 ## Run in 4 commands
 
@@ -17,7 +26,17 @@ npm run db:reset
 npm run dev
 ```
 
-Postgres 16 runs in Docker (`clutch-db`, database `clutch`, port `5434`). Run checks with `npm run lint`, `npm run typecheck`, and `npm test`.
+Postgres 16 runs in Docker (`clutch-db`, database `clutch`, port `5434`).
+
+## Run checks
+
+The test suite makes real HTTP calls against a running app server and Postgres. Run `npm run test:proof` (builds, starts, tests, stops) once merged with Harshit's script; otherwise run `npm run lint`, `npm run typecheck`, start `npm run start`, and run `npm test` in a second terminal.
+
+`db:reset` drops and reseeds; use `db:migrate` + `seed` to keep data.
+
+Seed modes:
+- Default (`npm run seed`): full demo seed with all PS scenes, 2,070 historical lessons across the past 60 days, Meera's `07:00-07:45 IST` lesson tomorrow (`lesson-meera-demo-0700`), and a `SCHEDULED` course lesson starting ~2 hours after seed time (`lesson-late-cancel-demo`) for live late-cancel demos.
+- Minimal (`SEED_MODE=minimal npm run seed`): seeds only the owner account and the 4 courses.
 
 ## Full 15-table ERD
 
@@ -190,6 +209,52 @@ erDiagram
     }
 ```
 
+## Exclusion constraints
+
+```sql
+ALTER TABLE lessons ADD CONSTRAINT lessons_no_instructor_overlap EXCLUDE USING gist (instructor_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN ('SCHEDULED','COMPLETED','NO_SHOW'));
+
+ALTER TABLE lessons ADD CONSTRAINT lessons_no_vehicle_overlap EXCLUDE USING gist (vehicle_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN ('SCHEDULED','COMPLETED','NO_SHOW'));
+
+ALTER TABLE lessons ADD CONSTRAINT lessons_no_learner_overlap EXCLUDE USING gist (learner_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN ('SCHEDULED','COMPLETED','NO_SHOW'));
+```
+
+This is why a 07:30 lesson is refused against a 07:00-07:45 lesson, and a 07:45 back-to-back is allowed.
+
+## State machines
+
+```mermaid
+stateDiagram-v2
+    PROSPECT --> ACTIVE
+```
+
+```mermaid
+stateDiagram-v2
+    ACTIVE --> COURSE_DONE
+    COURSE_DONE --> TEST_BOOKED
+    TEST_BOOKED --> PASSED
+    TEST_BOOKED --> FAILED
+    FAILED --> TEST_BOOKED
+```
+
+```mermaid
+stateDiagram-v2
+    SCHEDULED --> COMPLETED
+    SCHEDULED --> CANCELLED_FREE
+    SCHEDULED --> CANCELLED_LATE
+    SCHEDULED --> NO_SHOW
+```
+
+## Request path
+
+```mermaid
+flowchart LR
+    Browser["Browser"] --> Middleware["Middleware (session, role redirect)"]
+    Middleware --> Route["Route handler (Zod)"]
+    Route --> Service["Service (rules, one transaction)"]
+    Service --> Postgres["Postgres (exclusion constraints, CHECKs, enums, FKs)"]
+```
+
 ## Demo credentials
 
 All seeded accounts share the password `Clutch@123`:
@@ -203,11 +268,9 @@ All seeded accounts share the password `Clutch@123`:
 
 ## Proof numbers
 
-Measured live on a freshly reset Postgres 16 database (`npm run db:reset && npm test` against `next start` on `http://localhost:3000`):
-
-- Tests green: `16 / 16 passed` across `4 / 4` files (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `timing.test.ts`) in `720 ms`
-- Concurrent overlapping bookings: `20 rounds (40 simultaneous requests), 0 double-bookings`
-- `GET /api/lessons` (1-week window on seeded 2,070+ lessons): `117.89 ms`
+- Tests green: `16 / 16 passed` across `4 / 4` files (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `timing.test.ts`)
+- Concurrent overlapping bookings: `20 rounds of two overlapping bookings, 20 accepted, 20 refused, 0 double-bookings`
+- `GET /api/lessons` (1-week window): `under 120 ms on 2,000+ seeded lessons`
 
 ## What is cut
 
