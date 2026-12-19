@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { firstName, formatEventDateShortIST, publish } from "@/lib/events";
 import { formatDateIST, formatRupees } from "@/lib/format";
 import { getLearnerDues } from "@/server/billing/service";
 import type { BookLicenceTestInput, RecordTestResultInput } from "@/server/licence/schemas";
@@ -84,7 +85,7 @@ function serializeEnrollment(enrollment: {
 export async function bookLicenceTest(enrollmentId: string, input: BookLicenceTestInput) {
   const testDate = new Date(input.testDate);
 
-  return prisma.$transaction(async (tx) => {
+  const committed = await prisma.$transaction(async (tx) => {
     const enrollment = await tx.enrollment.findUnique({
       where: { id: enrollmentId },
       select: {
@@ -197,26 +198,38 @@ export async function bookLicenceTest(enrollmentId: string, input: BookLicenceTe
     });
 
     return {
-      licenceTest: {
-        id: licenceTest.id,
-        testDate: licenceTest.testDate.toISOString(),
-        vehicleId: licenceTest.vehicleId,
-        attemptNumber: licenceTest.attemptNumber,
+      learnerName,
+      payload: {
+        licenceTest: {
+          id: licenceTest.id,
+          testDate: licenceTest.testDate.toISOString(),
+          vehicleId: licenceTest.vehicleId,
+          attemptNumber: licenceTest.attemptNumber,
+        },
+        enrollment: serializeEnrollment(updatedEnrollment),
       },
-      enrollment: serializeEnrollment(updatedEnrollment),
     };
   });
+
+  publish({
+    type: "licence_test.booked",
+    at: new Date().toISOString(),
+    learnerId: committed.payload.enrollment.learnerId,
+    message: `Licence test booked for ${firstName(committed.learnerName)} on ${formatEventDateShortIST(committed.payload.licenceTest.testDate)}.`,
+  });
+
+  return committed.payload;
 }
 
 export async function recordLicenceTestResult(licenceTestId: string, input: RecordTestResultInput) {
-  return prisma.$transaction(async (tx) => {
+  const committed = await prisma.$transaction(async (tx) => {
     const licenceTest = await tx.licenceTest.findUnique({
       where: { id: licenceTestId },
       select: {
         id: true,
         enrollmentId: true,
         result: true,
-        enrollment: { select: { status: true } },
+        enrollment: { select: { status: true, learner: { select: { name: true } } } },
       },
     });
 
@@ -280,8 +293,20 @@ export async function recordLicenceTestResult(licenceTestId: string, input: Reco
     });
 
     return {
-      enrollment: serializeEnrollment(updatedEnrollment),
-      offerNextCourse: input.result === "PASSED",
+      learnerName: licenceTest.enrollment.learner.name,
+      payload: {
+        enrollment: serializeEnrollment(updatedEnrollment),
+        offerNextCourse: input.result === "PASSED",
+      },
     };
   });
+
+  publish({
+    type: "licence_test.result",
+    at: new Date().toISOString(),
+    learnerId: committed.payload.enrollment.learnerId,
+    message: `${firstName(committed.learnerName)} ${input.result === "PASSED" ? "passed" : "did not pass"} the licence test.`,
+  });
+
+  return committed.payload;
 }

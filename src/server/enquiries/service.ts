@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError, isUniqueConstraintError } from "@/lib/errors";
+import { firstName, publish } from "@/lib/events";
 import type {
   CreateEnquiryInput,
   ListEnquiriesQuery,
@@ -33,7 +34,7 @@ function formatEnquiryItem(enquiry: EnquiryWithLearner) {
 
 export async function createEnquiry(input: CreateEnquiryInput) {
   try {
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const learner = await tx.learner.create({
         data: {
           status: "PROSPECT",
@@ -63,6 +64,15 @@ export async function createEnquiry(input: CreateEnquiryInput) {
         learnerId: learner.id,
       };
     });
+
+    publish({
+      type: "enquiry.created",
+      at: new Date().toISOString(),
+      learnerId: result.learnerId,
+      message: `New enquiry from ${firstName(result.enquiry.name)}.`,
+    });
+
+    return result;
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       throw new AppError(

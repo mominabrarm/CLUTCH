@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/db";
 import { AppError, isUniqueConstraintError } from "@/lib/errors";
+import { firstName, publish } from "@/lib/events";
 import { generateTemporaryPassword, hashPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
 import { getLearnerDues } from "@/server/billing/service";
@@ -391,7 +392,7 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
   const passwordHash = await hashPassword(temporaryPassword);
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    const committed = await prisma.$transaction(async (tx) => {
       const learner = await tx.learner.findUnique({
         where: { id: learnerId },
         select: { id: true, status: true, name: true, phone: true, userId: true },
@@ -464,18 +465,30 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
       });
 
       return {
-        enrollment: {
-          id: enrollment.id,
-          learnerId: enrollment.learnerId,
-          courseId: enrollment.courseId,
-          lessonsRemaining: enrollment.lessonsRemaining,
-          status: enrollment.status,
-          createdAt: enrollment.createdAt.toISOString(),
-          updatedAt: enrollment.updatedAt.toISOString(),
+        learnerName: learner.name,
+        payload: {
+          enrollment: {
+            id: enrollment.id,
+            learnerId: enrollment.learnerId,
+            courseId: enrollment.courseId,
+            lessonsRemaining: enrollment.lessonsRemaining,
+            status: enrollment.status,
+            createdAt: enrollment.createdAt.toISOString(),
+            updatedAt: enrollment.updatedAt.toISOString(),
+          },
+          temporaryPassword,
         },
-        temporaryPassword,
       };
     });
+
+    publish({
+      type: "learner.converted",
+      at: new Date().toISOString(),
+      learnerId: committed.payload.enrollment.learnerId,
+      message: `${firstName(committed.learnerName)} became an active learner.`,
+    });
+
+    return committed.payload;
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       throw new AppError(

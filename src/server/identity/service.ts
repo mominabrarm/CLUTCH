@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { AppError, isUniqueConstraintError } from "@/lib/errors";
+import { firstName, publish } from "@/lib/events";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
 import type {
@@ -245,7 +246,7 @@ export async function createUser(input: CreateUserInput) {
   const normalizedEmail = input.email ? input.email.toLowerCase() : null;
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    const created = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           name: input.name,
@@ -297,6 +298,15 @@ export async function createUser(input: CreateUserInput) {
 
       return user;
     });
+
+    publish({
+      type: "user.created",
+      at: new Date().toISOString(),
+      instructorId: "instructor" in created ? created.instructor.id : undefined,
+      message: `New ${created.role === "INSTRUCTOR" ? "instructor" : "staff"} account added for ${firstName(created.name)}.`,
+    });
+
+    return created;
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       throw new AppError(

@@ -1,6 +1,7 @@
 import { InvoiceLineType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { firstName, publish } from "@/lib/events";
 import { formatRupees } from "@/lib/format";
 import type { Session } from "@/lib/auth/session";
 import { getSchoolProfile } from "@/server/catalog/service";
@@ -446,6 +447,14 @@ export async function issueInvoice(invoiceId: string): Promise<InvoiceDto> {
     });
   });
 
+  publish({
+    type: "invoice.issued",
+    at: new Date().toISOString(),
+    learnerId: issued.enrollment.learnerId,
+    invoiceId: issued.id,
+    message: `New invoice issued for ${firstName(issued.enrollment.learner.name)}.`,
+  });
+
   return formatInvoice(issued, await loadSchoolHeader());
 }
 
@@ -516,6 +525,14 @@ export async function recordPayment(
       where: { id: invoice.id },
       include: invoiceInclude,
     });
+  });
+
+  publish({
+    type: "payment.recorded",
+    at: new Date().toISOString(),
+    learnerId: updated.enrollment.learnerId,
+    invoiceId: updated.id,
+    message: `Payment recorded for ${firstName(updated.enrollment.learner.name)}.`,
   });
 
   return formatInvoice(updated, await loadSchoolHeader());
