@@ -85,9 +85,56 @@ const lessonInclude = {
 
 type OverlapSuggestion = {
   startsAt: string;
+  instructorId: string;
   instructorName: string;
+  vehicleId: string;
   vehicleRegistration: string;
 };
+
+function formatIstClock(date: Date): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  })
+    .format(date)
+    .replace(/[\s\u202f]+(am|pm)$/i, (_, period: string) => ` ${period.toUpperCase()}`);
+}
+
+function formatOverlapMessage(
+  resource: OverlapResource,
+  clashing: {
+    startsAt: Date;
+    endsAt: Date;
+    instructor: { name: string };
+    vehicle: { registration: string };
+    learner: { name: string };
+  } | null,
+  fallback: OverlapCandidate
+): string {
+  const startsAt = clashing?.startsAt ?? fallback.startsAt;
+  const endsAt = clashing?.endsAt ?? fallback.endsAt;
+  const startLabel = formatIstClock(startsAt);
+  const endLabel = formatIstClock(endsAt);
+  const [startTime, startPeriod] = startLabel.split(" ");
+  const [, endPeriod] = endLabel.split(" ");
+  const rangeText =
+    startPeriod && startPeriod === endPeriod
+      ? `${startTime} to ${endLabel}`
+      : `${startLabel} to ${endLabel}`;
+
+  if (resource === "instructor") {
+    const name = clashing?.instructor.name ?? "This instructor";
+    return `${name} is already teaching from ${rangeText} IST.`;
+  }
+  if (resource === "vehicle") {
+    const reg = clashing?.vehicle.registration ?? "This vehicle";
+    return `${reg} is already booked from ${rangeText} IST.`;
+  }
+  const learnerName = clashing?.learner.name ?? "This learner";
+  return `${learnerName} already has a lesson from ${rangeText} IST.`;
+}
 
 function parseHhmmToMinutes(value: string): number {
   const [hourStr, minuteStr] = value.split(":");
@@ -181,6 +228,16 @@ function extractOverlapResource(error: unknown): OverlapResource | null {
   return "instructor";
 }
 
+function toOverlapSuggestion(slot: SlotDto): OverlapSuggestion {
+  return {
+    startsAt: slot.startsAt,
+    instructorId: slot.instructorId,
+    instructorName: slot.instructorName,
+    vehicleId: slot.vehicleId,
+    vehicleRegistration: slot.vehicleRegistration,
+  };
+}
+
 function pickPreferredSlot(group: SlotDto[], preferredVehicleId: string): SlotDto | undefined {
   return group.find((slot) => slot.vehicleId === preferredVehicleId) ?? group[0];
 }
@@ -216,11 +273,7 @@ async function findOverlapSuggestions(candidate: OverlapCandidate): Promise<Over
       if (suggestions.length >= MAX_OVERLAP_SUGGESTIONS) break;
       const chosen = pickPreferredSlot(group, candidate.vehicleId);
       if (chosen) {
-        suggestions.push({
-          startsAt: chosen.startsAt,
-          instructorName: chosen.instructorName,
-          vehicleRegistration: chosen.vehicleRegistration,
-        });
+        suggestions.push(toOverlapSuggestion(chosen));
       }
     }
 
@@ -246,11 +299,7 @@ async function findOverlapSuggestions(candidate: OverlapCandidate): Promise<Over
         if (suggestions.length >= MAX_OVERLAP_SUGGESTIONS) break;
         const chosen = pickPreferredSlot(group, candidate.vehicleId);
         if (chosen) {
-          suggestions.push({
-            startsAt: chosen.startsAt,
-            instructorName: chosen.instructorName,
-            vehicleRegistration: chosen.vehicleRegistration,
-          });
+          suggestions.push(toOverlapSuggestion(chosen));
         }
       }
     }
@@ -281,12 +330,19 @@ async function throwMappedOverlapError(
         ...RESOURCE_FILTER[resource](candidate),
       },
       orderBy: { startsAt: "asc" },
-      select: { id: true, startsAt: true, endsAt: true },
+      select: {
+        id: true,
+        startsAt: true,
+        endsAt: true,
+        instructor: { select: { name: true } },
+        vehicle: { select: { registration: true } },
+        learner: { select: { name: true } },
+      },
     }),
     findOverlapSuggestions(candidate),
   ]);
 
-  throw new AppError("LESSON_OVERLAP", 409, `Overlapping ${resource} booking`, {
+  throw new AppError("LESSON_OVERLAP", 409, formatOverlapMessage(resource, clashing, candidate), {
     resource,
     clashingLessonId: clashing?.id ?? null,
     startsAt: (clashing?.startsAt ?? candidate.startsAt).toISOString(),
