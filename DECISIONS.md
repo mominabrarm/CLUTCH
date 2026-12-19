@@ -1,0 +1,26 @@
+# Locked Decisions
+
+- Stack is fixed to Next.js 14.2 (App Router), TypeScript strict, Prisma 5.22, Postgres 16 in Docker, Zod, bcryptjs, jose, Tailwind CSS, lucide-react, and Vitest; the Odoo-framework requirement starts January 2027 and architecture is open for this event.
+- Overlap prevention uses Postgres `btree_gist` exclusion constraints on `instructor_id`, `vehicle_id`, and `learner_id` with half-open `tstzrange(starts_at, ends_at, '[)')` rather than a unique index, because unique indexes only catch identical start times.
+- Range expressions live inline inside each exclusion constraint (never as generated columns) because Prisma does not track generated columns and would attempt to drop them in later migrations.
+- Exclusion constraints apply only when lesson `status IN ('SCHEDULED', 'COMPLETED', 'NO_SHOW')`, so cancelled lessons immediately free their slot.
+- Database overlap violations return SQLSTATE `23P01` and are mapped to `409 LESSON_OVERLAP` naming the clashing resource, lesson id, and time range.
+- Trial lessons exist on a `PROSPECT` learner with `enrollment_id = NULL`, so all three overlap constraints protect trial bookings as well.
+- Late cancellations (< 3 hours before start) set `CANCELLED_LATE` and free the slot while keeping the lesson credit used; cancellations >= 3 hours before start set `CANCELLED_FREE` and restore the credit.
+- A no-show consumes lesson credit the same way as a late cancellation.
+- Moving a lesson less than 3 hours before its current start is refused with `409`; the learner must cancel instead.
+- Test booking is allowed only from `COURSE_DONE` or `FAILED`, requires an `llr_issue_date` between 30 days and 6 months ago, and returns `422 BALANCE_DUE` while any invoice for the learner has a positive balance.
+- Extra lessons are recorded via a guarded `lessons_remaining > 0` decrement inside the booking transaction; when zero rows update, `is_extra = true` and `charge_amount` uses the course's extra-lesson price (₹450; ₹700 for Refresher).
+- Refresher course is 1 lesson of 60 minutes at ₹700 with extra lesson price ₹700, and its extra lessons are billed as `REFRESHER` invoice lines.
+- GST is 18% on taxable lines; course prices are exclusive of GST, and government licence fees are untaxed (`GOVT_FEE`) and entered by staff on the invoice.
+- Each extra lesson can be billed at most once via a unique constraint on `invoice_lines.lesson_id`.
+- Invoice totals are computed and stored on issue using `Prisma.Decimal(12, 2)`, never recomputed on screen or with JavaScript floating-point math.
+- `Vehicle.breakdown_count` increments by 1 on every transition into `BREAKDOWN`, and breakdown reporting returns future scheduled lessons for manual rescheduling.
+- `Enrollment.test_date` and `test_vehicle_id` were dropped after the licence service moved to `LicenceTest`.
+- Instructor pay hours count `COMPLETED` lessons only, computed live in SQL from `(ends_at - starts_at)`.
+- `ProgressNote` is never cut: it captures skills practised and rating 1-5 (`lesson_id` unique) and feeds the learner readiness flag (last 3 ratings all >= 4).
+- Share links use a random token with 30-day expiry and expose only learner progress data (`GET /api/share/[token]`), omitting private contact, document, and dues fields.
+- Cross-module server calls import exported service functions; editing another owner's file is prohibited.
+- All timestamps are stored as `timestamptz(3)` in UTC and converted to `Asia/Kolkata` (IST) only for range boundaries and display.
+- Every route is denied by default via `requireSession(roles)`; only `POST /api/auth/login` and `GET /api/share/[token]` are public.
+- NextAuth/OAuth, Redis/queues, external SMS/WhatsApp, multi-tenancy, and native mobile apps are deliberately not used.
