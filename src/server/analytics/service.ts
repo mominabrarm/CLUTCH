@@ -27,6 +27,8 @@ type DebtorRow = {
 type VehicleCostRow = {
   vehicleId: string;
   registration: string;
+  nickname: string | null;
+  makeModel: string | null;
   cost: string;
   breakdowns: number;
 };
@@ -57,6 +59,8 @@ export type KpisResult = {
   costPerVehicle: Array<{
     vehicleId: string;
     registration: string;
+    vehicleName: string;
+    makeModel: string | null;
     cost: string;
     breakdowns: number;
   }>;
@@ -70,6 +74,9 @@ export type AlertItem = {
   type: AlertType;
   message: string;
   refId: string;
+  vehicleName?: string;
+  makeModel?: string | null;
+  vehicleRegistration?: string;
 };
 
 function resolveIstRangeBounds(range: KpiRange): { start: Date; end: Date } {
@@ -187,6 +194,8 @@ export async function getKpis(range: KpiRange): Promise<KpisResult> {
       SELECT
         v.id AS "vehicleId",
         v.registration AS "registration",
+        v.nickname AS "nickname",
+        v.make_model AS "makeModel",
         COALESCE(SUM(vc.amount), 0)::numeric(12,2)::text AS "cost",
         v.breakdown_count::int AS "breakdowns"
       FROM vehicles v
@@ -194,7 +203,7 @@ export async function getKpis(range: KpiRange): Promise<KpisResult> {
         ON vc.vehicle_id = v.id
         AND vc.occurred_at >= ${start}
         AND vc.occurred_at < ${end}
-      GROUP BY v.id, v.registration, v.breakdown_count
+      GROUP BY v.id, v.registration, v.nickname, v.make_model, v.breakdown_count
       ORDER BY COALESCE(SUM(vc.amount), 0) DESC, v.registration ASC
     `,
       prisma.$queryRaw<RatioRow[]>`
@@ -239,6 +248,8 @@ export async function getKpis(range: KpiRange): Promise<KpisResult> {
   const costPerVehicle = vehicleCostRows.map((row) => ({
     vehicleId: row.vehicleId,
     registration: row.registration,
+    vehicleName: row.nickname ?? row.registration,
+    makeModel: row.makeModel,
     cost: new Prisma.Decimal(row.cost).toFixed(2),
     breakdowns: row.breakdowns,
   }));
@@ -300,6 +311,8 @@ export async function getAlerts(): Promise<{ items: AlertItem[] }> {
       select: {
         id: true,
         registration: true,
+        nickname: true,
+        makeModel: true,
         hasOpenAlert: true,
         insuranceDueOn: true,
         serviceDueOn: true,
@@ -320,25 +333,35 @@ export async function getAlerts(): Promise<{ items: AlertItem[] }> {
   const items: AlertItem[] = [];
 
   for (const vehicle of vehicles) {
+    const vehicleName = vehicle.nickname ?? vehicle.registration;
     if (vehicle.hasOpenAlert) {
       items.push({
         type: "BREAKDOWN",
-        message: `Breakdown reported on ${vehicle.registration}`,
+        message: `Breakdown reported on ${vehicleName}`,
         refId: vehicle.id,
+        vehicleName,
+        makeModel: vehicle.makeModel,
+        vehicleRegistration: vehicle.registration,
       });
     }
     if (vehicle.insuranceDueOn.getTime() <= inSevenDays.getTime()) {
       items.push({
         type: "INSURANCE_DUE",
-        message: `Insurance due for ${vehicle.registration} on ${formatIstDate(vehicle.insuranceDueOn)}`,
+        message: `Insurance due for ${vehicleName} on ${formatIstDate(vehicle.insuranceDueOn)}`,
         refId: vehicle.id,
+        vehicleName,
+        makeModel: vehicle.makeModel,
+        vehicleRegistration: vehicle.registration,
       });
     }
     if (vehicle.serviceDueOn.getTime() <= inSevenDays.getTime()) {
       items.push({
         type: "SERVICE_DUE",
-        message: `Service due for ${vehicle.registration} on ${formatIstDate(vehicle.serviceDueOn)}`,
+        message: `Service due for ${vehicleName} on ${formatIstDate(vehicle.serviceDueOn)}`,
         refId: vehicle.id,
+        vehicleName,
+        makeModel: vehicle.makeModel,
+        vehicleRegistration: vehicle.registration,
       });
     }
   }

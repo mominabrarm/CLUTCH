@@ -61,6 +61,9 @@ export type Course = {
 export type Vehicle = {
   id: string;
   registration: string;
+  nickname: string | null;
+  makeModel: string | null;
+  vehicleName: string;
   type: "CAR" | "SCOOTER";
   isDualControl: boolean;
   insuranceDueOn: string;
@@ -109,6 +112,8 @@ export type OverlapSuggestion = {
   instructorName: string;
   vehicleId: string;
   vehicleRegistration: string;
+  vehicleName: string;
+  makeModel: string | null;
 };
 
 export type AvailabilityInstructor = {
@@ -121,6 +126,9 @@ export type AvailabilityInstructor = {
 export type AvailabilityVehicle = {
   id: string;
   registration: string;
+  nickname: string | null;
+  makeModel: string | null;
+  vehicleName: string;
   type: "CAR" | "SCOOTER";
   isDualControl: boolean;
 };
@@ -139,6 +147,8 @@ export type Slot = {
   instructorName: string;
   vehicleId: string;
   vehicleRegistration: string;
+  vehicleName: string;
+  makeModel: string | null;
 };
 
 export type Lesson = {
@@ -150,6 +160,8 @@ export type Lesson = {
   instructorName: string;
   vehicleId: string;
   vehicleRegistration: string;
+  vehicleName: string;
+  makeModel: string | null;
   startsAt: string;
   endsAt: string;
   status: LessonStatus;
@@ -207,6 +219,8 @@ export type LicenceTest = {
   enrollmentId: string;
   vehicleId: string;
   vehicleRegistration?: string;
+  vehicleName?: string;
+  makeModel?: string | null;
   testDate: string;
   attemptNumber: number;
   result: TestResult | null;
@@ -269,6 +283,9 @@ export type Alert = {
   type: "BREAKDOWN" | "LLR_EXPIRING" | "INSURANCE_DUE" | "SERVICE_DUE";
   message: string;
   refId: string;
+  vehicleName?: string;
+  makeModel?: string | null;
+  vehicleRegistration?: string;
 };
 
 export type Kpis = {
@@ -285,6 +302,8 @@ export type Kpis = {
   costPerVehicle: Array<{
     vehicleId: string;
     registration: string;
+    vehicleName: string;
+    makeModel: string | null;
     cost: string;
     breakdowns: number;
   }>;
@@ -749,14 +768,31 @@ export async function updateCourse(
   });
 }
 
-export async function createVehicle(
-  input: Pick<
-    Vehicle,
-    "registration" | "type" | "isDualControl" | "insuranceDueOn" | "serviceDueOn"
-  >
-): Promise<ApiResult<Vehicle>> {
+export async function createVehicle(input: {
+  registration: string;
+  nickname: string;
+  makeModel?: string;
+  type: "CAR" | "SCOOTER";
+  isDualControl: boolean;
+  insuranceDueOn: string;
+  serviceDueOn: string;
+}): Promise<ApiResult<Vehicle>> {
   return request<Vehicle>("/api/vehicles", {
     method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateVehicle(
+  vehicleId: string,
+  input: {
+    registration?: string;
+    nickname?: string;
+    makeModel?: string | null;
+  }
+): Promise<ApiResult<Vehicle>> {
+  return request<Vehicle>(`/api/vehicles/${vehicleId}`, {
+    method: "PATCH",
     body: JSON.stringify(input),
   });
 }

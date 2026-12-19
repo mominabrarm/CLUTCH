@@ -19,6 +19,9 @@ const ALLOWED_VEHICLE_TRANSITIONS: Record<VehicleStatus, VehicleStatus[]> = {
 type VehicleDto = {
   id: string;
   registration: string;
+  nickname: string | null;
+  makeModel: string | null;
+  vehicleName: string;
   type: string;
   isDualControl: boolean;
   insuranceDueOn: string;
@@ -64,10 +67,17 @@ type VehicleCostWithTrace = Prisma.VehicleCostGetPayload<{
   };
 }>;
 
+function vehicleDisplayName(vehicle: { nickname: string | null; registration: string }): string {
+  return vehicle.nickname ?? vehicle.registration;
+}
+
 function toVehicleDto(vehicle: Vehicle): VehicleDto {
   return {
     id: vehicle.id,
     registration: vehicle.registration,
+    nickname: vehicle.nickname,
+    makeModel: vehicle.makeModel,
+    vehicleName: vehicleDisplayName(vehicle),
     type: vehicle.type,
     isDualControl: vehicle.isDualControl,
     insuranceDueOn: vehicle.insuranceDueOn.toISOString(),
@@ -114,8 +124,29 @@ function parseDateValue(value: string): Date {
   return new Date(value);
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+function getUniqueTargetFields(error: unknown): string[] | null {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+    return null;
+  }
+  const target = error.meta?.target;
+  if (Array.isArray(target)) {
+    return target.filter((value): value is string => typeof value === "string");
+  }
+  if (typeof target === "string") {
+    return [target];
+  }
+  return [];
+}
+
+function throwVehicleUniqueError(error: unknown, nickname?: string): never {
+  const fields = getUniqueTargetFields(error);
+  if (!fields) {
+    throw error;
+  }
+  if (fields.some((field) => field.includes("nickname")) && nickname) {
+    throw new AppError("VALIDATION_FAILED", 400, `Another vehicle is already called ${nickname}.`);
+  }
+  throw new AppError("VALIDATION_FAILED", 400, "Vehicle registration already exists");
 }
 
 export async function listVehicles(): Promise<{ items: VehicleDto[] }> {
@@ -130,6 +161,8 @@ export async function createVehicle(input: CreateVehicleInput): Promise<VehicleD
     const vehicle = await prisma.vehicle.create({
       data: {
         registration: input.registration.toUpperCase(),
+        nickname: input.nickname,
+        makeModel: input.makeModel?.trim() || null,
         type: input.type,
         isDualControl: input.isDualControl ?? true,
         insuranceDueOn: parseDateValue(input.insuranceDueOn),
@@ -140,10 +173,7 @@ export async function createVehicle(input: CreateVehicleInput): Promise<VehicleD
     });
     return toVehicleDto(vehicle);
   } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new AppError("VALIDATION_FAILED", 400, "Vehicle registration already exists");
-    }
-    throw error;
+    throwVehicleUniqueError(error, input.nickname);
   }
 }
 
@@ -163,6 +193,8 @@ export async function updateVehicle(
         ...(input.registration !== undefined
           ? { registration: input.registration.toUpperCase() }
           : {}),
+        ...(input.nickname !== undefined ? { nickname: input.nickname } : {}),
+        ...(input.makeModel !== undefined ? { makeModel: input.makeModel?.trim() || null } : {}),
         ...(input.type !== undefined ? { type: input.type } : {}),
         ...(input.isDualControl !== undefined ? { isDualControl: input.isDualControl } : {}),
         ...(input.insuranceDueOn !== undefined
@@ -175,10 +207,7 @@ export async function updateVehicle(
     });
     return toVehicleDto(updated);
   } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new AppError("VALIDATION_FAILED", 400, "Vehicle registration already exists");
-    }
-    throw error;
+    throwVehicleUniqueError(error, input.nickname);
   }
 }
 
@@ -234,12 +263,13 @@ export async function transitionVehicleStatus(
     });
     const instructorIds = Array.from(new Set(upcomingLessons.map((lesson) => lesson.instructorId)));
     const learnerIds = Array.from(new Set(upcomingLessons.map((lesson) => lesson.learnerId)));
+    const displayName = vehicleDisplayName(updated);
     const message =
       updated.status === "BREAKDOWN"
-        ? `${updated.registration} broke down.`
+        ? `${displayName} broke down.`
         : updated.status === "IN_SERVICE"
-          ? `${updated.registration} moved to service.`
-          : `${updated.registration} is now available.`;
+          ? `${displayName} moved to service.`
+          : `${displayName} is now available.`;
     publish({
       type: "vehicle.status_changed",
       at: new Date().toISOString(),

@@ -29,12 +29,19 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
-import { formatDateIST, formatDateTimeIST, toIstIsoFromDateInput } from "@/lib/format";
+import {
+  formatDateIST,
+  formatDateTimeIST,
+  formatVehicleLabel,
+  toIstIsoFromDateInput,
+} from "@/lib/format";
 
 const VEHICLES_EVENT_TYPES: readonly LiveEventType[] = ["vehicle.status_changed"];
 
 const vehicleSchema = z.object({
   registration: z.string().trim().min(1, "Enter vehicle registration."),
+  nickname: z.string().trim().min(1, "Enter a vehicle nickname."),
+  makeModel: z.string().trim().max(80).optional(),
   type: z.enum(["CAR", "SCOOTER"]),
   isDualControl: z.boolean(),
   insuranceDueOn: z.string().min(1, "Choose insurance due date."),
@@ -52,6 +59,8 @@ export default function VehiclesPage() {
   const [breakdownVehicleName, setBreakdownVehicleName] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [registration, setRegistration] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [makeModel, setMakeModel] = useState("");
   const [type, setType] = useState<"CAR" | "SCOOTER">("CAR");
   const [isDualControl, setIsDualControl] = useState(true);
   const [insuranceDueOn, setInsuranceDueOn] = useState("");
@@ -107,9 +116,11 @@ export default function VehiclesPage() {
     }
 
     setTarget(null);
-    setBreakdownVehicleName(result.data.vehicle.registration);
+    setBreakdownVehicleName(
+      formatVehicleLabel(result.data.vehicle.vehicleName, result.data.vehicle.makeModel)
+    );
     setAffectedLessons(result.data.affectedLessons);
-    setSuccess(`${result.data.vehicle.registration} · Breakdown reported.`);
+    setSuccess(`${result.data.vehicle.vehicleName} · Breakdown reported.`);
     setRefreshKey((value) => value + 1);
   }
 
@@ -122,7 +133,7 @@ export default function VehiclesPage() {
       setError(result.error.error.message);
       return;
     }
-    setSuccess(`${vehicle.registration} moved to ${nextStatus.replaceAll("_", " ")}.`);
+    setSuccess(`${vehicle.vehicleName} moved to ${nextStatus.replaceAll("_", " ")}.`);
     setRefreshKey((value) => value + 1);
   }
 
@@ -131,6 +142,8 @@ export default function VehiclesPage() {
     setCreateError(null);
     const parsed = vehicleSchema.safeParse({
       registration,
+      nickname,
+      makeModel: makeModel.trim() || undefined,
       type,
       isDualControl,
       insuranceDueOn,
@@ -143,6 +156,8 @@ export default function VehiclesPage() {
     setIsSaving(true);
     const result = await createVehicle({
       registration: parsed.data.registration,
+      nickname: parsed.data.nickname,
+      makeModel: parsed.data.makeModel,
       type: parsed.data.type,
       isDualControl: parsed.data.isDualControl,
       insuranceDueOn: toIstIsoFromDateInput(parsed.data.insuranceDueOn),
@@ -155,6 +170,8 @@ export default function VehiclesPage() {
     }
     setIsCreateOpen(false);
     setRegistration("");
+    setNickname("");
+    setMakeModel("");
     setInsuranceDueOn("");
     setServiceDueOn("");
     setSuccess("Vehicle added to fleet.");
@@ -174,10 +191,11 @@ export default function VehiclesPage() {
             className="font-medium text-primary hover:underline"
             href={`/vehicles/${vehicle.id}`}
           >
-            {vehicle.registration}
+            {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}
           </Link>
-          <p className="text-xs text-slate-600">
-            {vehicle.type} · {vehicle.isDualControl ? "Dual control" : "Standard"}
+          <p className="text-xs text-slate-600 tabular-nums">
+            {vehicle.registration} · {vehicle.type} ·{" "}
+            {vehicle.isDualControl ? "Dual control" : "Standard"}
           </p>
         </div>
       ),
@@ -327,10 +345,11 @@ export default function VehiclesPage() {
                         className="font-semibold text-primary hover:underline"
                         href={`/vehicles/${vehicle.id}`}
                       >
-                        {vehicle.registration}
+                        {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}
                       </Link>
-                      <p className="mt-0.5 text-xs text-slate-600">
-                        {vehicle.type} · {vehicle.isDualControl ? "Dual control" : "Standard"}
+                      <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                        {vehicle.registration} · {vehicle.type} ·{" "}
+                        {vehicle.isDualControl ? "Dual control" : "Standard"}
                       </p>
                     </div>
                     <StatusBadge status={vehicle.status} />
@@ -385,9 +404,22 @@ export default function VehiclesPage() {
             <ErrorBanner message={createError} onDismiss={() => setCreateError(null)} />
           ) : null}
           <Input
+            label="Nickname"
+            onChange={(event) => setNickname(event.target.value)}
+            placeholder="e.g. Car 13"
+            required
+            value={nickname}
+          />
+          <Input
+            label="Make / model (optional)"
+            onChange={(event) => setMakeModel(event.target.value)}
+            placeholder="e.g. Maruti Swift Dzire"
+            value={makeModel}
+          />
+          <Input
             label="Registration"
             onChange={(event) => setRegistration(event.target.value)}
-            placeholder="e.g. MH-12-FG-108 (Car 8)"
+            placeholder="e.g. MH12FG0113"
             required
             value={registration}
           />
@@ -441,7 +473,7 @@ export default function VehiclesPage() {
         isOpen={Boolean(target)}
         onCancel={() => setTarget(null)}
         onConfirm={handleReportBreakdown}
-        title={`Report ${target?.registration ?? "vehicle"} breakdown?`}
+        title={`Report ${target?.vehicleName ?? "vehicle"} breakdown?`}
       />
     </div>
   );

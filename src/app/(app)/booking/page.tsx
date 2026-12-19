@@ -59,6 +59,7 @@ import {
   formatDateTimeInputIST,
   formatLessonProgressLabel,
   formatTimeIST,
+  formatVehicleLabel,
   getIstDayRange,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
@@ -273,14 +274,14 @@ function BookingContent() {
               : ` (${vehicle.status.replaceAll("_", " ").toLowerCase()})`;
           return {
             vehicleId: vehicle.id,
-            label: `${VEHICLE_TYPE_LABEL[vehicle.type]} · ${vehicle.registration}${statusNote}`,
+            label: `${VEHICLE_TYPE_LABEL[vehicle.type]} · ${formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} (${vehicle.registration})${statusNote}`,
           };
         });
     }
 
     return (availability?.vehicles ?? []).map((vehicle) => ({
       vehicleId: vehicle.id,
-      label: `${VEHICLE_TYPE_LABEL[vehicle.type]} · ${vehicle.registration}`,
+      label: `${VEHICLE_TYPE_LABEL[vehicle.type]} · ${formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} (${vehicle.registration})`,
     }));
   }, [
     availability,
@@ -630,9 +631,11 @@ function BookingContent() {
     const instructorName =
       instructorsById[selectedInstructorId]?.name ??
       availability?.instructors.find((item) => item.id === selectedInstructorId)?.name;
-    const vehicleRegistration =
-      vehiclesById[selectedVehicleId]?.registration ??
-      availability?.vehicles.find((item) => item.id === selectedVehicleId)?.registration;
+    const selectedVehicleObj =
+      vehiclesById[selectedVehicleId] ??
+      availability?.vehicles.find((item) => item.id === selectedVehicleId);
+    const vehicleName = selectedVehicleObj?.vehicleName;
+    const vehicleRegistration = selectedVehicleObj?.registration;
 
     setIsBooking(true);
     const result = await bookLesson({
@@ -652,6 +655,7 @@ function BookingContent() {
         setOverlapBanner({
           message: renderOverlapErrorMessage(apiError, {
             instructorName,
+            vehicleName,
             vehicleRegistration,
             learnerName: selectedLearnerDetail?.name ?? selectedLearnerSummary?.name ?? session?.name,
           }),
@@ -729,6 +733,7 @@ function BookingContent() {
       setMoveError(
         renderOverlapErrorMessage(apiError, {
           instructorName: moveTarget.instructorName,
+          vehicleName: moveTarget.vehicleName,
           vehicleRegistration: moveTarget.vehicleRegistration,
           learnerName: moveTarget.learnerName,
         })
@@ -981,8 +986,16 @@ function BookingContent() {
                         onClick={() => handleApplySuggestion(suggestion)}
                         type="button"
                       >
-                        {formatTimeIST(suggestion.startsAt)} · {suggestion.instructorName} ·{" "}
-                        {suggestion.vehicleRegistration}
+                        <span className="block">
+                          {formatTimeIST(suggestion.startsAt)} · {suggestion.instructorName} ·{" "}
+                          {formatVehicleLabel(
+                            suggestion.vehicleName ?? suggestion.vehicleRegistration,
+                            suggestion.makeModel
+                          )}
+                        </span>
+                        <span className="block text-[11px] font-normal text-slate-500">
+                          {suggestion.vehicleRegistration}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -1065,33 +1078,51 @@ function BookingContent() {
                   </div>
                 ) : null}
 
-                {vehicleOptions.length > 0 ? (
-                  <div className="max-w-sm">
-                    <Select
-                      hint={
-                        isOverrideMode
-                          ? undefined
-                          : "Auto-selected from available vehicles — you can change it."
-                      }
-                      label="Vehicle"
-                      onChange={(event) => {
-                        setSelectedVehicleId(event.target.value);
-                        setError(null);
-                        setOverlapBanner(null);
-                      }}
-                      value={selectedVehicleId}
-                    >
-                      {vehicleOptions.map((option) => (
-                        <option key={option.vehicleId} value={option.vehicleId}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </Select>
-                    {selectedVehicleLabel ? (
-                      <p className="sr-only">{selectedVehicleLabel}</p>
-                    ) : null}
-                  </div>
-                ) : (
+                {vehicleOptions.length > 0 ? (() => {
+                  const selectedVehicle =
+                    vehiclesById[selectedVehicleId] ??
+                    availability?.vehicles.find((item) => item.id === selectedVehicleId);
+                  return (
+                    <div className="max-w-sm">
+                      <Select
+                        hint={
+                          isOverrideMode
+                            ? undefined
+                            : "Auto-selected from available vehicles — you can change it."
+                        }
+                        label="Vehicle"
+                        onChange={(event) => {
+                          setSelectedVehicleId(event.target.value);
+                          setError(null);
+                          setOverlapBanner(null);
+                        }}
+                        value={selectedVehicleId}
+                      >
+                        {vehicleOptions.map((option) => (
+                          <option key={option.vehicleId} value={option.vehicleId}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
+                      {selectedVehicle ? (
+                        <div className="mt-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5">
+                          <p className="text-xs font-medium text-slate-900">
+                            {formatVehicleLabel(
+                              selectedVehicle.vehicleName,
+                              selectedVehicle.makeModel
+                            )}
+                          </p>
+                          <p className="text-[11px] text-slate-500 tabular-nums">
+                            {selectedVehicle.registration}
+                          </p>
+                        </div>
+                      ) : null}
+                      {selectedVehicleLabel ? (
+                        <p className="sr-only">{selectedVehicleLabel}</p>
+                      ) : null}
+                    </div>
+                  );
+                })() : (
                   <p className="text-sm text-slate-600">No free vehicles for this time.</p>
                 )}
               </div>
@@ -1162,8 +1193,12 @@ function BookingContent() {
                     </p>
                     <p className="mt-0.5 text-xs text-slate-600">
                       {lesson.instructorName} · {vehicleTypeText}
-                      {lesson.vehicleRegistration} · {formatLessonProgressLabel(lesson)}
+                      {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)} ·{" "}
+                      {formatLessonProgressLabel(lesson)}
                       {lesson.isTrial && lesson.lessonNumber !== null ? " · Trial" : ""}
+                    </p>
+                    <p className="text-[11px] text-slate-500 tabular-nums">
+                      {lesson.vehicleRegistration}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

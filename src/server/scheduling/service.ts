@@ -51,6 +51,8 @@ type SlotDto = {
   instructorName: string;
   vehicleId: string;
   vehicleRegistration: string;
+  vehicleName: string;
+  makeModel: string | null;
 };
 
 export type LessonDto = {
@@ -62,6 +64,8 @@ export type LessonDto = {
   instructorName: string;
   vehicleId: string;
   vehicleRegistration: string;
+  vehicleName: string;
+  makeModel: string | null;
   startsAt: string;
   endsAt: string;
   status: string;
@@ -77,7 +81,7 @@ type LessonWithRelations = Prisma.LessonGetPayload<{
   include: {
     learner: { select: { name: true } };
     instructor: { select: { name: true } };
-    vehicle: { select: { registration: true } };
+    vehicle: { select: { registration: true; nickname: true; makeModel: true } };
     enrollment: { include: { course: { select: { lessonCount: true } } } };
   };
 }>;
@@ -85,7 +89,7 @@ type LessonWithRelations = Prisma.LessonGetPayload<{
 const lessonInclude = {
   learner: { select: { name: true } },
   instructor: { select: { name: true } },
-  vehicle: { select: { registration: true } },
+  vehicle: { select: { registration: true, nickname: true, makeModel: true } },
   enrollment: { include: { course: { select: { lessonCount: true } } } },
 } satisfies Prisma.LessonInclude;
 
@@ -95,6 +99,8 @@ type OverlapSuggestion = {
   instructorName: string;
   vehicleId: string;
   vehicleRegistration: string;
+  vehicleName: string;
+  makeModel: string | null;
 };
 
 export type AvailabilityInstructorDto = {
@@ -107,6 +113,9 @@ export type AvailabilityInstructorDto = {
 export type AvailabilityVehicleDto = {
   id: string;
   registration: string;
+  nickname: string | null;
+  makeModel: string | null;
+  vehicleName: string;
   type: VehicleType;
   isDualControl: boolean;
 };
@@ -175,7 +184,7 @@ function formatOverlapMessage(
     startsAt: Date;
     endsAt: Date;
     instructor: { name: string };
-    vehicle: { registration: string };
+    vehicle: { registration: string; nickname: string | null };
     learner: { name: string };
   } | null,
   fallback: OverlapCandidate
@@ -189,8 +198,8 @@ function formatOverlapMessage(
     return `${name} is already teaching from ${rangeText} IST.`;
   }
   if (resource === "vehicle") {
-    const reg = clashing?.vehicle.registration ?? "This vehicle";
-    return `${reg} is already booked from ${rangeText} IST.`;
+    const name = clashing?.vehicle.nickname ?? clashing?.vehicle.registration ?? "This vehicle";
+    return `${name} is already booked from ${rangeText} IST.`;
   }
   const learnerName = clashing?.learner.name ?? "This learner";
   return `${learnerName} already has a lesson from ${rangeText} IST.`;
@@ -309,6 +318,8 @@ function toOverlapSuggestion(slot: SlotDto): OverlapSuggestion {
     instructorName: slot.instructorName,
     vehicleId: slot.vehicleId,
     vehicleRegistration: slot.vehicleRegistration,
+    vehicleName: slot.vehicleName,
+    makeModel: slot.makeModel,
   };
 }
 
@@ -472,7 +483,7 @@ async function throwMappedOverlapError(
         startsAt: true,
         endsAt: true,
         instructor: { select: { name: true } },
-        vehicle: { select: { registration: true } },
+        vehicle: { select: { registration: true, nickname: true } },
         learner: { select: { name: true } },
       },
     }),
@@ -533,6 +544,8 @@ async function formatLessons(lessons: LessonWithRelations[]): Promise<LessonDto[
       instructorName: lesson.instructor.name,
       vehicleId: lesson.vehicleId,
       vehicleRegistration: lesson.vehicle.registration,
+      vehicleName: lesson.vehicle.nickname ?? lesson.vehicle.registration,
+      makeModel: lesson.vehicle.makeModel,
       startsAt: lesson.startsAt.toISOString(),
       endsAt: lesson.endsAt.toISOString(),
       status: lesson.status,
@@ -783,6 +796,8 @@ async function findFreeSlotsForLearnerDate(params: {
           instructorName: instructor.name,
           vehicleId: vehicle.id,
           vehicleRegistration: vehicle.registration,
+          vehicleName: vehicle.nickname ?? vehicle.registration,
+          makeModel: vehicle.makeModel,
         });
       }
     }
@@ -888,7 +903,14 @@ export async function getAvailability(
     prisma.vehicle.findMany({
       where: { status: "AVAILABLE", type: vehicleType },
       orderBy: { registration: "asc" },
-      select: { id: true, registration: true, type: true, isDualControl: true },
+      select: {
+        id: true,
+        registration: true,
+        nickname: true,
+        makeModel: true,
+        type: true,
+        isDualControl: true,
+      },
     }),
     prisma.lesson.findMany({
       where: {
@@ -903,7 +925,7 @@ export async function getAvailability(
         startsAt: true,
         endsAt: true,
         instructor: { select: { name: true } },
-        vehicle: { select: { registration: true } },
+        vehicle: { select: { registration: true, nickname: true } },
         learner: { select: { name: true } },
       },
     }),
@@ -932,7 +954,12 @@ export async function getAvailability(
   const freeInstructors = onShiftInstructors.filter(
     (instructor) => !busyInstructorIds.has(instructor.id)
   );
-  const freeVehicles = vehicles.filter((vehicle) => !busyVehicleIds.has(vehicle.id));
+  const freeVehicles: AvailabilityVehicleDto[] = vehicles
+    .filter((vehicle) => !busyVehicleIds.has(vehicle.id))
+    .map((vehicle) => ({
+      ...vehicle,
+      vehicleName: vehicle.nickname ?? vehicle.registration,
+    }));
 
   if (freeInstructors.length === 0) {
     const rangeText = formatTimeRangeIst(startsAt, endsAt);
@@ -1132,7 +1159,7 @@ export async function bookLesson(input: BookLessonInput, session: Session): Prom
       learnerId: created.learnerId,
       instructorId: created.instructorId,
       vehicleId: created.vehicleId,
-      message: `${firstName(created.learner.name)} booked a ${created.isTrial ? "trial lesson" : "lesson"} with ${firstName(created.instructor.name)} at ${formatEventWhenIST(created.startsAt)}.`,
+      message: `${firstName(created.learner.name)} booked a ${created.isTrial ? "trial lesson" : "lesson"} with ${firstName(created.instructor.name)} in ${created.vehicle.nickname ?? created.vehicle.registration} at ${formatEventWhenIST(created.startsAt)}.`,
     });
 
     return formatLesson(created);
@@ -1252,7 +1279,7 @@ export async function moveLesson(
       ...(updated.previousInstructorId !== updated.lesson.instructorId
         ? { previousInstructorId: updated.previousInstructorId }
         : {}),
-      message: `${firstName(updated.lesson.learner.name)}'s lesson with ${firstName(updated.lesson.instructor.name)} moved to ${formatEventWhenIST(updated.lesson.startsAt)}.`,
+      message: `${firstName(updated.lesson.learner.name)}'s lesson moved to ${updated.lesson.vehicle.nickname ?? updated.lesson.vehicle.registration} with ${firstName(updated.lesson.instructor.name)} at ${formatEventWhenIST(updated.lesson.startsAt)}.`,
     });
 
     return formatLesson(updated.lesson);

@@ -42,6 +42,7 @@ import {
   formatDateTimeIST,
   formatLessonProgressLabel,
   formatRupees,
+  formatVehicleLabel,
   toIstIsoFromDateInput,
 } from "@/lib/format";
 
@@ -306,7 +307,20 @@ export default function LearnerDetailPage() {
       ),
     },
     { key: "instructor", header: "Instructor", render: (lesson) => lesson.instructorName },
-    { key: "vehicle", header: "Vehicle", render: (lesson) => lesson.vehicleRegistration },
+    {
+      key: "vehicle",
+      header: "Vehicle",
+      render: (lesson) => (
+        <div>
+          <span className="block text-slate-900">
+            {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
+          </span>
+          <span className="block text-xs text-slate-500 tabular-nums">
+            {lesson.vehicleRegistration}
+          </span>
+        </div>
+      ),
+    },
     {
       key: "lesson",
       header: "Lesson",
@@ -603,9 +617,19 @@ export default function LearnerDetailPage() {
           <ul className="mt-4 divide-y divide-slate-100">
             {learner.licenceTests.map((test) => (
               <li className="flex flex-wrap items-center justify-between gap-3 py-3" key={test.id}>
-                <span className="text-sm text-slate-800 tabular-nums">
-                  {formatDateIST(test.testDate)} · Attempt {test.attemptNumber}
-                </span>
+                <div>
+                  <span className="block text-sm text-slate-800 tabular-nums">
+                    {formatDateIST(test.testDate)} · Attempt {test.attemptNumber}
+                    {test.vehicleName || test.vehicleRegistration
+                      ? ` · ${formatVehicleLabel(test.vehicleName ?? test.vehicleRegistration ?? "", test.makeModel)}`
+                      : ""}
+                  </span>
+                  {test.vehicleRegistration ? (
+                    <span className="block text-xs text-slate-500 tabular-nums">
+                      {test.vehicleRegistration}
+                    </span>
+                  ) : null}
+                </div>
                 {test.result ? (
                   <StatusBadge status={test.result} />
                 ) : (
@@ -658,7 +682,11 @@ export default function LearnerDetailPage() {
                         {formatDateTimeIST(lesson.startsAt)}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-600">
-                        {lesson.instructorName} · {lesson.vehicleRegistration}
+                        {lesson.instructorName} ·{" "}
+                        {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        {lesson.vehicleRegistration}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
                         {formatLessonProgressLabel(lesson)}
@@ -869,7 +897,7 @@ export default function LearnerDetailPage() {
             <option value="">Use the most-used vehicle</option>
             {vehicles.map((vehicle) => (
               <option key={vehicle.id} value={vehicle.id}>
-                {vehicle.registration}
+                {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} ({vehicle.registration})
               </option>
             ))}
           </Select>

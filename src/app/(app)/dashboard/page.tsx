@@ -26,6 +26,7 @@ import {
   formatDateInputIST,
   formatRupees,
   formatTimeIST,
+  formatVehicleLabel,
   getIstDayRange,
 } from "@/lib/format";
 import { useLiveEvents, useLiveToast } from "@/lib/use-live-events";
@@ -268,6 +269,12 @@ export default function DashboardPage() {
                         </Link>
                       </div>
                       <p className="mt-1.5 text-sm font-medium text-red-900">{alert.message}</p>
+                      {alert.vehicleName && alert.vehicleRegistration ? (
+                        <p className="mt-0.5 text-xs text-red-800 tabular-nums">
+                          {formatVehicleLabel(alert.vehicleName, alert.makeModel)} ·{" "}
+                          {alert.vehicleRegistration}
+                        </p>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -322,7 +329,11 @@ export default function DashboardPage() {
                         {lesson.learnerName}
                       </p>
                       <p className="text-xs text-slate-600">
-                        {lesson.instructorName} · {lesson.vehicleRegistration}
+                        {lesson.instructorName} ·{" "}
+                        {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        {lesson.vehicleRegistration}
                       </p>
                     </div>
                     <StatusBadge status={lesson.status} />
@@ -424,12 +435,17 @@ export default function DashboardPage() {
                     return (
                       <li key={item.vehicleId}>
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <Link
-                            className="truncate font-medium text-primary hover:underline"
-                            href={`/vehicles/${item.vehicleId}`}
-                          >
-                            {item.registration}
-                          </Link>
+                          <div>
+                            <Link
+                              className="block truncate font-medium text-primary hover:underline"
+                              href={`/vehicles/${item.vehicleId}`}
+                            >
+                              {formatVehicleLabel(item.vehicleName, item.makeModel)}
+                            </Link>
+                            <span className="block text-[11px] text-slate-500 tabular-nums">
+                              {item.registration}
+                            </span>
+                          </div>
                           <span className="font-semibold text-slate-900 tabular-nums">
                             {formatRupees(item.cost)} · {item.breakdowns} brk
                           </span>

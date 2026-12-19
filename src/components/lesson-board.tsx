@@ -33,6 +33,7 @@ import {
   formatDateTimeInputIST,
   formatLessonProgressLabel,
   formatTimeIST,
+  formatVehicleLabel,
   getIstDayRange,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
@@ -64,12 +65,19 @@ const overlapSuggestionsSchema = z.array(
     instructorName: z.string(),
     vehicleId: z.string(),
     vehicleRegistration: z.string(),
+    vehicleName: z.string().optional(),
+    makeModel: z.string().nullable().optional(),
   })
 );
 
 export function parseOverlapSuggestions(apiError: ApiError["error"]): OverlapSuggestion[] {
   const parsed = overlapSuggestionsSchema.safeParse(apiError.details?.suggestions);
-  return parsed.success ? parsed.data : [];
+  if (!parsed.success) return [];
+  return parsed.data.map((item) => ({
+    ...item,
+    vehicleName: item.vehicleName ?? item.vehicleRegistration,
+    makeModel: item.makeModel ?? null,
+  }));
 }
 
 export function validateDurationInput(value: string): { minutes?: number; error?: string } {
@@ -116,16 +124,26 @@ const skillOptions = [
 
 function getOverlapResourceName(
   resource: "instructor" | "vehicle" | "learner",
-  context: { instructorName?: string; vehicleRegistration?: string; learnerName?: string }
+  context: {
+    instructorName?: string;
+    vehicleName?: string;
+    vehicleRegistration?: string;
+    learnerName?: string;
+  }
 ): string {
   if (resource === "instructor") return context.instructorName ?? "Instructor";
-  if (resource === "vehicle") return context.vehicleRegistration ?? "Vehicle";
+  if (resource === "vehicle") return context.vehicleName ?? context.vehicleRegistration ?? "Vehicle";
   return context.learnerName ?? "Learner";
 }
 
 export function renderOverlapErrorMessage(
   apiError: ApiError["error"],
-  context: { instructorName?: string; vehicleRegistration?: string; learnerName?: string }
+  context: {
+    instructorName?: string;
+    vehicleName?: string;
+    vehicleRegistration?: string;
+    learnerName?: string;
+  }
 ): ReactNode {
   if (apiError.code !== "LESSON_OVERLAP") return apiError.message;
   const details = overlapDetailsSchema.safeParse(apiError.details);
@@ -179,7 +197,9 @@ export function CancelLessonDialog({
       <div className="space-y-4">
         {error ? <ErrorBanner message={error} title="Unable to cancel lesson" /> : null}
         <p className="text-sm text-slate-700 tabular-nums">
-          {formatDateTimeIST(lesson.startsAt)} · {lesson.learnerName} · {lesson.vehicleRegistration}
+          {formatDateTimeIST(lesson.startsAt)} · {lesson.learnerName} ·{" "}
+          {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
+          <span className="block text-xs text-slate-500">{lesson.vehicleRegistration}</span>
         </p>
 
         {lesson.isTrial ? (
@@ -379,9 +399,11 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       setError(result.error.error.message);
       return;
     }
-    setBreakdownVehicleName(result.data.vehicle.registration);
+    setBreakdownVehicleName(
+      formatVehicleLabel(result.data.vehicle.vehicleName, result.data.vehicle.makeModel)
+    );
     setBreakdownLessons(result.data.affectedLessons);
-    setSuccess(`${result.data.vehicle.registration} reported as breakdown.`);
+    setSuccess(`${result.data.vehicle.vehicleName} reported as breakdown.`);
     triggerRefresh();
   }
 
@@ -440,6 +462,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       setMoveError(
         renderOverlapErrorMessage(apiError, {
           instructorName: moveTarget.instructorName,
+          vehicleName: moveTarget.vehicleName,
           vehicleRegistration: moveTarget.vehicleRegistration,
           learnerName: moveTarget.learnerName,
         })
@@ -560,7 +583,11 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                     {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                   </p>
                   <p className="mt-1 text-sm text-slate-600">
-                    {lesson.learnerName} · {lesson.instructorName} · {lesson.vehicleRegistration}
+                    {lesson.learnerName} · {lesson.instructorName} ·{" "}
+                    {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
+                  </p>
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    {lesson.vehicleRegistration}
                   </p>
                   <p className="mt-1 text-xs text-slate-600 tabular-nums">
                     {formatLessonProgressLabel(lesson)}

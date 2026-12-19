@@ -11,6 +11,7 @@ import {
   getVehicleCosts,
   getVehicles,
   reportVehicleBreakdown,
+  updateVehicle,
   updateVehicleStatus,
   type AuthSession,
   type Lesson,
@@ -26,6 +27,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
@@ -38,10 +40,16 @@ import {
   formatDateTimeIST,
   formatDateTimeInputIST,
   formatRupees,
+  formatVehicleLabel,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
 
 const VEHICLE_DETAIL_EVENT_TYPES: readonly LiveEventType[] = ["vehicle.status_changed"];
+
+const editVehicleSchema = z.object({
+  nickname: z.string().trim().min(1, "Enter a vehicle nickname.").max(40),
+  makeModel: z.string().trim().max(80).optional(),
+});
 
 const costSchema = z.object({
   type: z.enum(["FUEL", "SERVICE", "INSURANCE", "REPAIR", "FINE"]),
@@ -66,6 +74,10 @@ export default function VehicleDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editNickname, setEditNickname] = useState("");
+  const [editMakeModel, setEditMakeModel] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
   const [costType, setCostType] = useState<VehicleCostType>("FUEL");
   const [amount, setAmount] = useState("");
   const [occurredAt, setOccurredAt] = useState(formatDateTimeInputIST(new Date()));
@@ -156,8 +168,35 @@ export default function VehicleDetailPage() {
     }
     setIsBreakdownOpen(false);
     setAffectedLessons(result.data.affectedLessons);
-    setSuccess(`${result.data.vehicle.registration} · Breakdown reported.`);
+    setSuccess(`${result.data.vehicle.vehicleName} · Breakdown reported.`);
     await loadVehicle();
+  }
+
+  async function handleSaveDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!vehicle) return;
+    setEditError(null);
+    const parsed = editVehicleSchema.safeParse({
+      nickname: editNickname,
+      makeModel: editMakeModel.trim() || undefined,
+    });
+    if (!parsed.success) {
+      setEditError(parsed.error.issues[0]?.message ?? "Check vehicle details.");
+      return;
+    }
+    setIsSaving(true);
+    const result = await updateVehicle(vehicle.id, {
+      nickname: parsed.data.nickname,
+      makeModel: parsed.data.makeModel ?? null,
+    });
+    setIsSaving(false);
+    if ("error" in result) {
+      setEditError(result.error.error.message);
+      return;
+    }
+    setVehicle(result.data);
+    setIsEditOpen(false);
+    setSuccess("Vehicle details updated.");
   }
 
   async function handleAddCost(event: FormEvent<HTMLFormElement>) {
@@ -263,6 +302,19 @@ export default function VehicleDetailPage() {
             >
               All vehicles
             </Link>
+            {canManageFleet ? (
+              <Button
+                onClick={() => {
+                  setEditError(null);
+                  setEditNickname(vehicle.nickname ?? "");
+                  setEditMakeModel(vehicle.makeModel ?? "");
+                  setIsEditOpen(true);
+                }}
+                variant="secondary"
+              >
+                Edit details
+              </Button>
+            ) : null}
             {canManageFleet
               ? allowedTargets.map((nextStatus) => (
                   <Button
@@ -282,8 +334,8 @@ export default function VehicleDetailPage() {
             ) : null}
           </div>
         }
-        description={`${vehicle.type} · ${vehicle.isDualControl ? "Dual control" : "Standard"}`}
-        title={vehicle.registration}
+        description={`${vehicle.registration} · ${vehicle.type} · ${vehicle.isDualControl ? "Dual control" : "Standard"}`}
+        title={formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}
       />
 
       {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
@@ -368,7 +420,10 @@ export default function VehicleDetailPage() {
                     <strong>{tracedDriver.learnerName}</strong>.
                   </span>
                 ) : (
-                  <span>No lesson overlapped this fine timestamp on {vehicle.registration}.</span>
+                  <span>
+                    No lesson overlapped this fine timestamp on{" "}
+                    {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}.
+                  </span>
                 )}
               </div>
             ) : null}
@@ -460,6 +515,35 @@ export default function VehicleDetailPage() {
         )}
       </Card>
 
+      <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit vehicle details">
+        <form className="space-y-4" onSubmit={handleSaveDetails}>
+          {editError ? (
+            <ErrorBanner message={editError} onDismiss={() => setEditError(null)} />
+          ) : null}
+          <Input
+            label="Nickname"
+            onChange={(event) => setEditNickname(event.target.value)}
+            placeholder="e.g. Car 7"
+            required
+            value={editNickname}
+          />
+          <Input
+            label="Make / model (optional)"
+            onChange={(event) => setEditMakeModel(event.target.value)}
+            placeholder="e.g. Tata Tiago"
+            value={editMakeModel}
+          />
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button onClick={() => setIsEditOpen(false)} variant="secondary">
+              Cancel
+            </Button>
+            <Button isLoading={isSaving} type="submit">
+              Save details
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
       <ConfirmDialog
         confirmLabel="Report breakdown"
         description="Marks this vehicle as BREAKDOWN and lists any future scheduled lessons that must be moved."
@@ -468,7 +552,7 @@ export default function VehicleDetailPage() {
         isOpen={isBreakdownOpen}
         onCancel={() => setIsBreakdownOpen(false)}
         onConfirm={handleBreakdown}
-        title={`Report ${vehicle.registration} breakdown?`}
+        title={`Report ${vehicle.vehicleName} breakdown?`}
       />
     </div>
   );

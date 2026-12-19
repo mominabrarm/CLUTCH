@@ -15,14 +15,24 @@ const decimalAmount = z.preprocess(
 
 export const createVehicleSchema = z.object({
   registration: z.string().trim().min(3).max(30),
+  nickname: z.string().trim().min(1, "Enter a vehicle nickname.").max(40),
+  makeModel: z.string().trim().max(80).optional(),
   type: z.enum(["CAR", "SCOOTER"]),
   isDualControl: z.boolean().optional(),
   insuranceDueOn: isoDateOrDateTime,
   serviceDueOn: isoDateOrDateTime,
 });
 
-export const updateVehicleSchema = createVehicleSchema
-  .partial()
+export const updateVehicleSchema = z
+  .object({
+    registration: z.string().trim().min(3).max(30).optional(),
+    nickname: z.string().trim().min(1, "Enter a vehicle nickname.").max(40).optional(),
+    makeModel: z.union([z.string().trim().max(80), z.null()]).optional(),
+    type: z.enum(["CAR", "SCOOTER"]).optional(),
+    isDualControl: z.boolean().optional(),
+    insuranceDueOn: isoDateOrDateTime.optional(),
+    serviceDueOn: isoDateOrDateTime.optional(),
+  })
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
   });

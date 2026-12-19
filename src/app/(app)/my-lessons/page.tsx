@@ -38,6 +38,7 @@ import {
   formatLessonProgressLabel,
   formatRupees,
   formatTimeIST,
+  formatVehicleLabel,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
 
@@ -199,6 +200,7 @@ export default function MyLessonsPage() {
       setMoveError(
         renderOverlapErrorMessage(result.error.error, {
           instructorName: moveTarget.instructorName,
+          vehicleName: moveTarget.vehicleName,
           vehicleRegistration: moveTarget.vehicleRegistration,
           learnerName: moveTarget.learnerName,
         })
@@ -264,8 +266,12 @@ export default function MyLessonsPage() {
                   {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                 </span>
                 <span className="text-slate-700">
-                  {lesson.instructorName} · {lesson.vehicleRegistration}
-                  {lesson.pickupAddress ? ` · Pickup: ${lesson.pickupAddress}` : ""}
+                  {lesson.instructorName} ·{" "}
+                  {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
+                  <span className="block text-xs text-slate-500 tabular-nums sm:text-right">
+                    {lesson.vehicleRegistration}
+                    {lesson.pickupAddress ? ` · Pickup: ${lesson.pickupAddress}` : ""}
+                  </span>
                 </span>
               </li>
             ))}
@@ -344,8 +350,12 @@ export default function MyLessonsPage() {
                     {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    {lesson.instructorName} · {lesson.vehicleRegistration} ·{" "}
+                    {lesson.instructorName} ·{" "}
+                    {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)} ·{" "}
                     {formatLessonProgressLabel(lesson)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    {lesson.vehicleRegistration}
                   </p>
                   {lesson.pickupAddress ? (
                     <p className="mt-0.5 text-xs text-slate-600">Pickup: {lesson.pickupAddress}</p>

@@ -112,3 +112,8 @@ export function formatLessonProgressLabel(lesson: {
   }
   return lesson.isTrial ? "Trial lesson" : "Lesson";
 }
+
+export function formatVehicleLabel(vehicleName: string, makeModel?: string | null): string {
+  const model = makeModel?.trim();
+  return model ? `${vehicleName} · ${model}` : vehicleName;
+}
