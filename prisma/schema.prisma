@@ -62,6 +62,27 @@ enum LessonStatus {
   NO_SHOW
 }
 
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PART_PAID
+  PAID
+}
+
+enum InvoiceLineType {
+  COURSE_FEE
+  EXTRA_LESSON
+  REFRESHER
+  LICENCE_SERVICE
+  GOVT_FEE
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  UPI
+}
+
 model User {
   id                 String      @id @default(cuid())
   name               String
@@ -165,6 +186,7 @@ model Enrollment {
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   lessons          Lesson[]
+  invoices         Invoice[]
 
   @@index([learnerId, status])
   @@map("enrollments")
@@ -190,6 +212,7 @@ model Lesson {
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   progressNote  ProgressNote?
+  invoiceLines  InvoiceLine[]
 
   @@index([instructorId, startsAt])
   @@index([vehicleId, startsAt])
@@ -209,4 +232,61 @@ model ProgressNote {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("progress_notes")
+}
+
+model Invoice {
+  id              String        @id @default(cuid())
+  number          String        @unique
+  enrollmentId    String        @map("enrollment_id")
+  enrollment      Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  taxableSubtotal Decimal       @default(0) @map("taxable_subtotal") @db.Decimal(12, 2)
+  gstTotal        Decimal       @default(0) @map("gst_total") @db.Decimal(12, 2)
+  govtFeeTotal    Decimal       @default(0) @map("govt_fee_total") @db.Decimal(12, 2)
+  grandTotal      Decimal       @default(0) @map("grand_total") @db.Decimal(12, 2)
+  status          InvoiceStatus @default(DRAFT)
+  issuedAt        DateTime?     @map("issued_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lines           InvoiceLine[]
+  payments        Payment[]
+
+  @@index([enrollmentId, status])
+  @@index([status, issuedAt])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id          String          @id @default(cuid())
+  invoiceId   String          @map("invoice_id")
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  lessonId    String?         @map("lesson_id")
+  lesson      Lesson?         @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  lineType    InvoiceLineType @map("line_type")
+  description String
+  quantity    Int             @default(1)
+  unitPrice   Decimal         @map("unit_price") @db.Decimal(12, 2)
+  isTaxable   Boolean         @map("is_taxable")
+  gstRate     Decimal         @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  gstAmount   Decimal         @default(0) @map("gst_amount") @db.Decimal(12, 2)
+  lineTotal   Decimal         @map("line_total") @db.Decimal(12, 2)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([invoiceId])
+  @@index([lessonId])
+  @@map("invoice_lines")
+}
+
+model Payment {
+  id        String        @id @default(cuid())
+  invoiceId String        @map("invoice_id")
+  invoice   Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount    Decimal       @db.Decimal(12, 2)
+  method    PaymentMethod
+  paidAt    DateTime      @default(now()) @map("paid_at") @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([invoiceId, paidAt])
+  @@map("payments")
 }
