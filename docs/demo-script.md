@@ -28,7 +28,7 @@
 
 ## If the network dies
 
-Everything runs locally with zero external dependencies: Postgres 16 in Docker (`clutch-db` on port `5434`) plus `npm run start` on `http://localhost:3000`. If Docker or the laptop stalls, play the recorded fallback video at `docs/demo-fallback.mp4`.
+Everything runs locally with zero external dependencies: Postgres 16 in Docker (`clutch-db` on port `5434`) plus `npm run start` on `http://localhost:3000`. If Docker or the laptop stalls, play the fallback recording kept on the presenting laptop (not committed to the repo); check it is there before the event.
 
 ## Cut list & close
 
