@@ -2,7 +2,15 @@ import { prisma } from "@/lib/db";
 import { AppError, isUniqueConstraintError } from "@/lib/errors";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
-import type { ChangePasswordInput, CreateUserInput, LoginInput } from "@/server/identity/schemas";
+import type {
+  ChangePasswordInput,
+  CreateUserInput,
+  LoginInput,
+  SetupSchoolInput,
+} from "@/server/identity/schemas";
+
+const SETUP_ADVISORY_LOCK_KEY = 7249103;
+const DEFAULT_SCHOOL_PROFILE_ID = "school-profile-default";
 
 const ALL_ROLES_USER_SELECT = {
   id: true,
@@ -92,6 +100,115 @@ export async function getSetupStatus(): Promise<{ needsSetup: boolean }> {
     select: { id: true },
   });
   return { needsSetup: owner === null };
+}
+
+export async function setupSchool(input: SetupSchoolInput) {
+  const passwordHash = await hashPassword(input.password);
+  const normalizedEmail = input.email ? input.email.toLowerCase() : null;
+  const normalizedGstin = input.gstin ? input.gstin.toUpperCase() : null;
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SETUP_ADVISORY_LOCK_KEY})`;
+
+      const existingOwner = await tx.user.findFirst({
+        where: { role: "OWNER" },
+        select: { id: true },
+      });
+
+      if (existingOwner) {
+        throw new AppError(
+          "ILLEGAL_TRANSITION",
+          409,
+          "This school is already set up. Please sign in."
+        );
+      }
+
+      const existingProfile = await tx.schoolProfile.findFirst({
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
+
+      const schoolData = {
+        name: input.schoolName,
+        address: input.schoolAddress,
+        phone: input.schoolPhone,
+        email: normalizedEmail,
+        gstin: normalizedGstin,
+        openTime: "06:00",
+        closeTime: "20:00",
+        slotStepMinutes: 15,
+        morningShiftEnd: "13:00",
+      };
+
+      const school = existingProfile
+        ? await tx.schoolProfile.update({
+            where: { id: existingProfile.id },
+            data: schoolData,
+            select: {
+              id: true,
+              name: true,
+              address: true,
+              phone: true,
+              email: true,
+              gstin: true,
+              openTime: true,
+              closeTime: true,
+              slotStepMinutes: true,
+              morningShiftEnd: true,
+            },
+          })
+        : await tx.schoolProfile.create({
+            data: { id: DEFAULT_SCHOOL_PROFILE_ID, ...schoolData },
+            select: {
+              id: true,
+              name: true,
+              address: true,
+              phone: true,
+              email: true,
+              gstin: true,
+              openTime: true,
+              closeTime: true,
+              slotStepMinutes: true,
+              morningShiftEnd: true,
+            },
+          });
+
+      const user = await tx.user.create({
+        data: {
+          name: input.name,
+          phone: input.phone,
+          email: normalizedEmail,
+          role: "OWNER",
+          passwordHash,
+          isActive: true,
+          mustChangePassword: false,
+        },
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          mustChangePassword: true,
+        },
+      });
+
+      const session: Session = {
+        userId: user.id,
+        role: user.role,
+      };
+
+      return { session, user, school };
+    });
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      throw new AppError(
+        "VALIDATION_FAILED",
+        400,
+        "Another account already uses this phone number or email address."
+      );
+    }
+    throw error;
+  }
 }
 
 export async function changePassword(input: ChangePasswordInput, session: Session): Promise<void> {
