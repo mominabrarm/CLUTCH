@@ -65,7 +65,20 @@ export const updateSchoolProfileSchema = z
       }
       return true;
     },
-    { message: "openTime must be earlier than closeTime" }
+    { message: "Opening time must be earlier than closing time." }
+  )
+  .refine(
+    (data) => {
+      if (
+        data.openTime !== undefined &&
+        data.closeTime !== undefined &&
+        data.morningShiftEnd !== undefined
+      ) {
+        return data.morningShiftEnd > data.openTime && data.morningShiftEnd < data.closeTime;
+      }
+      return true;
+    },
+    { message: "Morning shift end must be between opening and closing times." }
   );
 
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;

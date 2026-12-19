@@ -267,17 +267,18 @@ export async function updateSchoolProfile(
       input.morningShiftEnd ?? existing?.morningShiftEnd ?? DEFAULT_SCHOOL_SCHEDULE.morningShiftEnd;
 
     if (nextOpenTime >= nextCloseTime) {
-      throw new AppError("VALIDATION_FAILED", 400, "openTime must be earlier than closeTime");
-    }
-
-    if (
-      input.morningShiftEnd !== undefined &&
-      (nextMorningShiftEnd < nextOpenTime || nextMorningShiftEnd > nextCloseTime)
-    ) {
       throw new AppError(
         "VALIDATION_FAILED",
         400,
-        "morningShiftEnd must fall between openTime and closeTime"
+        "Opening time must be earlier than closing time."
+      );
+    }
+
+    if (nextMorningShiftEnd <= nextOpenTime || nextMorningShiftEnd >= nextCloseTime) {
+      throw new AppError(
+        "VALIDATION_FAILED",
+        400,
+        "Morning shift end must be between opening and closing times."
       );
     }
 
