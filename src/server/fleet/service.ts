@@ -15,7 +15,7 @@ const ALLOWED_VEHICLE_TRANSITIONS: Record<VehicleStatus, VehicleStatus[]> = {
   BREAKDOWN: ["IN_SERVICE"],
 };
 
-export type VehicleDto = {
+type VehicleDto = {
   id: string;
   registration: string;
   type: string;
@@ -29,17 +29,17 @@ export type VehicleDto = {
   updatedAt: string;
 };
 
-export type BreakdownReportDto = VehicleDto & {
+type BreakdownReportDto = VehicleDto & {
   affectedLessons: LessonDto[];
 };
 
-export type TracedFineDto = {
+type TracedFineDto = {
   lessonId: string;
   instructorName: string;
   learnerName: string;
 };
 
-export type VehicleCostDto = {
+type VehicleCostDto = {
   id: string;
   vehicleId: string;
   type: string;
