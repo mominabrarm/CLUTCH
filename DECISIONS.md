@@ -16,7 +16,7 @@
 - Each extra lesson can be billed at most once via a unique constraint on `invoice_lines.lesson_id`.
 - Invoice totals are computed and stored on issue using `Prisma.Decimal(12, 2)`, never recomputed on screen or with JavaScript floating-point math.
 - `Vehicle.breakdown_count` increments by 1 on every transition into `BREAKDOWN`, and breakdown reporting returns future scheduled lessons for manual rescheduling.
-- `Enrollment.test_date` and `test_vehicle_id` are dropped only after the licence service uses `LicenceTest`.
+- `Enrollment.test_date` and `test_vehicle_id` were dropped after the licence service moved to `LicenceTest`.
 - Instructor pay hours count `COMPLETED` lessons only, computed live in SQL from `(ends_at - starts_at)`.
 - `ProgressNote` is never cut: it captures skills practised and rating 1-5 (`lesson_id` unique) and feeds the learner readiness flag (last 3 ratings all >= 4).
 - Share links use a random token with 30-day expiry and expose only learner progress data (`GET /api/share/[token]`), omitting private contact, document, and dues fields.

@@ -28,7 +28,6 @@ erDiagram
     Learner ||--o| Enquiry : "starts as"
     Learner ||--o{ Enrollment : "enrolls"
     Course ||--o{ Enrollment : "defines"
-    Vehicle ||--o{ Enrollment : "test vehicle"
     Learner ||--o{ Lesson : "books"
     Enrollment ||--o{ Lesson : "covers"
     Instructor ||--o{ Lesson : "teaches"
@@ -105,8 +104,6 @@ erDiagram
         string course_id FK
         int lessons_remaining
         EnrollmentStatus status
-        timestamptz test_date
-        string test_vehicle_id FK
     }
     Lesson {
         string id PK
