@@ -24,30 +24,8 @@ export const updateCourseSchema = createCourseSchema
     message: "At least one field must be provided",
   });
 
-const instructorBase = {
-  gender: z.enum(["FEMALE", "MALE", "OTHER"]),
-  shift: z.enum(["MORNING", "EVENING"]),
-  status: z.enum(["ACTIVE", "ON_LEAVE"]).optional(),
-};
-
-export const createInstructorSchema = z.union([
-  z.object({
-    userId: z.string().min(1),
-    name: z.string().trim().min(1).max(120).optional(),
-    ...instructorBase,
-  }),
-  z.object({
-    name: z.string().trim().min(1).max(120),
-    phone: z.string().trim().min(8).max(20),
-    email: z.string().trim().email().optional(),
-    password: z.string().min(6),
-    ...instructorBase,
-  }),
-]);
-
 export const updateInstructorSchema = z
   .object({
-    name: z.string().trim().min(1).max(120).optional(),
     gender: z.enum(["FEMALE", "MALE", "OTHER"]).optional(),
     shift: z.enum(["MORNING", "EVENING"]).optional(),
     status: z.enum(["ACTIVE", "ON_LEAVE"]).optional(),
@@ -58,5 +36,4 @@ export const updateInstructorSchema = z
 
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
-export type CreateInstructorInput = z.infer<typeof createInstructorSchema>;
 export type UpdateInstructorInput = z.infer<typeof updateInstructorSchema>;

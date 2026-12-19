@@ -1,10 +1,8 @@
-import bcrypt from "bcryptjs";
 import { Course, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type {
   CreateCourseInput,
-  CreateInstructorInput,
   UpdateCourseInput,
   UpdateInstructorInput,
 } from "@/server/catalog/schemas";
@@ -142,67 +140,6 @@ export async function listInstructors(): Promise<{ items: InstructorDto[] }> {
   return { items: instructors.map(toInstructorDto) };
 }
 
-export async function createInstructor(input: CreateInstructorInput): Promise<InstructorDto> {
-  try {
-    const created = await prisma.$transaction(async (tx) => {
-      if ("userId" in input) {
-        const user = await tx.user.findUnique({
-          where: { id: input.userId },
-          include: { instructor: true },
-        });
-        if (!user) {
-          throw new AppError("NOT_FOUND", 404, "User not found");
-        }
-        if (user.role !== "INSTRUCTOR") {
-          throw new AppError("VALIDATION_FAILED", 422, "User must have INSTRUCTOR role");
-        }
-        if (user.instructor) {
-          throw new AppError("VALIDATION_FAILED", 400, "Instructor profile already exists");
-        }
-        return tx.instructor.create({
-          data: {
-            userId: user.id,
-            name: input.name ?? user.name,
-            gender: input.gender,
-            shift: input.shift,
-            status: input.status ?? "ACTIVE",
-          },
-          include: { user: { select: { phone: true, email: true } } },
-        });
-      }
-
-      const passwordHash = await bcrypt.hash(input.password, 10);
-      const user = await tx.user.create({
-        data: {
-          name: input.name,
-          phone: input.phone,
-          email: input.email ?? null,
-          passwordHash,
-          role: "INSTRUCTOR",
-          mustChangePassword: true,
-        },
-      });
-      return tx.instructor.create({
-        data: {
-          userId: user.id,
-          name: input.name,
-          gender: input.gender,
-          shift: input.shift,
-          status: input.status ?? "ACTIVE",
-        },
-        include: { user: { select: { phone: true, email: true } } },
-      });
-    });
-
-    return toInstructorDto(created);
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new AppError("VALIDATION_FAILED", 400, "Phone or email already exists");
-    }
-    throw error;
-  }
-}
-
 export async function updateInstructor(
   instructorId: string,
   input: UpdateInstructorInput
@@ -215,7 +152,6 @@ export async function updateInstructor(
   const updated = await prisma.instructor.update({
     where: { id: instructorId },
     data: {
-      ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.gender !== undefined ? { gender: input.gender } : {}),
       ...(input.shift !== undefined ? { shift: input.shift } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
