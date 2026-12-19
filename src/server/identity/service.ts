@@ -9,6 +9,7 @@ const ALL_ROLES_USER_SELECT = {
   name: true,
   role: true,
   isActive: true,
+  mustChangePassword: true,
   learner: { select: { id: true } },
   instructor: { select: { id: true } },
 } as const;
@@ -79,6 +80,7 @@ export async function getCurrentUser(session: Session) {
     id: user.id,
     name: user.name,
     role: user.role,
+    mustChangePassword: user.mustChangePassword,
     ...(user.learner ? { learnerId: user.learner.id } : {}),
     ...(user.instructor ? { instructorId: user.instructor.id } : {}),
   };
