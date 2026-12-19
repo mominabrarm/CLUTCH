@@ -402,9 +402,17 @@ All seeded accounts share the password `Clutch@123`:
 | INSTRUCTOR | `9820000101` | `meera@firstgear.local` | Meera Deshmukh |
 | LEARNER    | `9820000201` | `aarav@firstgear.local` | Aarav Mehta    |
 
+## How a new school starts
+
+1. Start with an empty database (`npm run db:up` and `prisma migrate deploy`, no seed required).
+2. Open `/setup` — guarded by a Postgres advisory lock so setup succeeds once (`201`) and returns `409` afterwards.
+3. Enter school name, address, phone, optional GSTIN, and the first owner account (signed in automatically).
+4. Review opening hours, closing time, slot step, and morning shift end under school settings (`GET`/`PATCH /api/school`).
+5. Add courses, cars and scooters, instructors, and office staff (new users must change their temporary password on first login).
+
 ## Proof numbers
 
-- Tests green: `16 / 16 passed` across `4 / 4` files (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `timing.test.ts`)
+- Tests green: `26 / 26 passed` across `5 / 5` files (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `duration.test.ts`, `timing.test.ts`)
 - Concurrent overlapping bookings: `20 rounds of two overlapping bookings, 20 accepted, 20 refused, 0 double-bookings`
 - `GET /api/lessons` (1-week window): `under 120 ms on 2,000+ seeded lessons`
 
