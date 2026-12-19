@@ -1,0 +1,44 @@
+import { z } from "zod";
+
+const isoDateTime = z.string().datetime({ offset: true });
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
+
+export const slotsQuerySchema = z.object({
+  learnerId: z.string().min(1).optional(),
+  date: dateOnly,
+});
+
+export const lessonsQuerySchema = z.object({
+  from: z.union([isoDateTime, dateOnly]).optional(),
+  to: z.union([isoDateTime, dateOnly]).optional(),
+  learnerId: z.string().min(1).optional(),
+  instructorId: z.string().min(1).optional(),
+});
+
+export const bookLessonSchema = z.object({
+  learnerId: z.string().min(1),
+  instructorId: z.string().min(1),
+  vehicleId: z.string().min(1),
+  startsAt: isoDateTime,
+  pickupAddress: z.string().trim().min(1).max(300).optional(),
+  isTrial: z.boolean().optional(),
+});
+
+export const moveLessonSchema = z
+  .object({
+    startsAt: isoDateTime.optional(),
+    instructorId: z.string().min(1).optional(),
+    vehicleId: z.string().min(1).optional(),
+  })
+  .refine(
+    (data) =>
+      data.startsAt !== undefined ||
+      data.instructorId !== undefined ||
+      data.vehicleId !== undefined,
+    { message: "At least one field must be provided to move a lesson" }
+  );
+
+export type SlotsQueryInput = z.infer<typeof slotsQuerySchema>;
+export type LessonsQueryInput = z.infer<typeof lessonsQuerySchema>;
+export type BookLessonInput = z.infer<typeof bookLessonSchema>;
+export type MoveLessonInput = z.infer<typeof moveLessonSchema>;
