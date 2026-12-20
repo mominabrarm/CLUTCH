@@ -563,6 +563,68 @@ function BookingContent() {
     }
   );
 
+  async function handleBookSuggestion(suggestion: OverlapSuggestion) {
+    if (!activeLearnerId) {
+      setError({ title: "Check your booking details", message: "Choose a learner." });
+      return;
+    }
+    if (durationCheck.error || durationCheck.minutes === undefined) {
+      setError({
+        title: "Check your booking details",
+        message: durationCheck.error ?? "Enter a valid duration.",
+      });
+      return;
+    }
+
+    setError(null);
+    setOverlapBanner(null);
+    setSuccessMessage(null);
+    setIsBooking(true);
+    const result = await bookLesson({
+      learnerId: activeLearnerId,
+      instructorId: suggestion.instructorId,
+      vehicleId: suggestion.vehicleId,
+      startsAt: suggestion.startsAt,
+      durationMinutes: durationCheck.minutes,
+      pickupAddress: pickupAddress.trim() || undefined,
+      isTrial: session?.role === "LEARNER" ? false : isTrial,
+    });
+    setIsBooking(false);
+
+    if ("error" in result) {
+      const apiError = result.error.error;
+      if (apiError.code === "LESSON_OVERLAP") {
+        setOverlapBanner({
+          message: renderOverlapErrorMessage(apiError, {
+            instructorName: suggestion.instructorName,
+            vehicleName: suggestion.vehicleName,
+            vehicleRegistration: suggestion.vehicleRegistration,
+            learnerName:
+              selectedLearnerDetail?.name ?? selectedLearnerSummary?.name ?? session?.name,
+          }),
+          suggestions: parseOverlapSuggestions(apiError),
+        });
+        return;
+      }
+      setError({
+        title: "Unable to book lesson",
+        message: apiError.message,
+      });
+      return;
+    }
+
+    setSuccessMessage(
+      result.data.isExtra
+        ? `Extra lesson booked for ${formatTimeIST(result.data.startsAt)} with ${result.data.instructorName} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)} (charge ${result.data.chargeAmount}).`
+        : `Lesson booked for ${formatTimeIST(result.data.startsAt)} with ${result.data.instructorName} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)}.`
+    );
+    setStartTime("");
+    setSelectedInstructorId("");
+    setSelectedVehicleId("");
+    setAvailability(null);
+    await loadDayLessons();
+  }
+
   function handleApplySuggestion(suggestion: OverlapSuggestion) {
     pendingSelectionRef.current = {
       instructorId: suggestion.instructorId,
@@ -1140,19 +1202,32 @@ function BookingContent() {
                 title="This time is already booked"
               />
               {overlapBanner.suggestions.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-slate-700">Open alternatives:</span>
-                  {overlapBanner.suggestions.map((suggestion) => (
-                    <button
-                      className="min-h-8 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 hover:border-primary hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary tabular-nums"
-                      key={`${suggestion.startsAt}-${suggestion.instructorId}-${suggestion.vehicleId}`}
-                      onClick={() => handleApplySuggestion(suggestion)}
-                      type="button"
-                    >
-                      {formatTimeIST(suggestion.startsAt)} · {suggestion.instructorName} ·{" "}
-                      {suggestion.vehicleRegistration}
-                    </button>
-                  ))}
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-slate-700">
+                    Click an open alternative to book right away:
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {overlapBanner.suggestions.map((suggestion) => (
+                      <button
+                        className="min-h-10 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-left text-xs font-medium text-indigo-950 transition-colors hover:border-primary hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 tabular-nums"
+                        disabled={isBooking}
+                        key={`${suggestion.startsAt}-${suggestion.instructorId}-${suggestion.vehicleId}`}
+                        onClick={() => handleBookSuggestion(suggestion)}
+                        type="button"
+                      >
+                        <span className="block">
+                          Book {formatTimeIST(suggestion.startsAt)} · {suggestion.instructorName} ·{" "}
+                          {formatVehicleLabel(
+                            suggestion.vehicleName ?? suggestion.vehicleRegistration,
+                            suggestion.makeModel
+                          )}
+                        </span>
+                        <span className="block text-[11px] font-normal text-indigo-800">
+                          {suggestion.vehicleRegistration}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : null}
             </div>
