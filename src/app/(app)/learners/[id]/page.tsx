@@ -437,6 +437,7 @@ export default function LearnerDetailPage() {
       {testError ? (
         <div className="space-y-2">
           <ErrorBanner
+            code={testError.code}
             message={testError.message}
             onDismiss={() => setTestError(null)}
             title={formatErrorTitle(testError.code)}
@@ -934,13 +935,18 @@ export default function LearnerDetailPage() {
             <option value="">Use the most-used vehicle</option>
             {vehicles.map((vehicle) => (
               <option key={vehicle.id} value={vehicle.id}>
-                {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} ({vehicle.registration})
+                {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} ({vehicle.registration}
+                )
               </option>
             ))}
           </Select>
           {testError ? (
             <div className="space-y-2">
-              <ErrorBanner message={testError.message} title={formatErrorTitle(testError.code)} />
+              <ErrorBanner
+                code={testError.code}
+                message={testError.message}
+                title={formatErrorTitle(testError.code)}
+              />
               {testError.code === "LICENCE_NOT_ELIGIBLE" &&
               llrEligibleFrom &&
               (testEnrollmentId || eligibleForTest[0]?.id) ? (

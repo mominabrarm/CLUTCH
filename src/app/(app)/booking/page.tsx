@@ -20,7 +20,7 @@ import {
   getLearner,
   getLearners,
   getLessons,
-  getSchoolSchedule,
+  getSchoolProfile,
   getVehicles,
   moveLesson,
   type AuthSession,
@@ -53,11 +53,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
+import { isBusinessRefusalCode } from "@/lib/format-error";
 import {
   formatDateIST,
   formatDateInputIST,
   formatDateTimeInputIST,
   formatLessonProgressLabel,
+  formatSchoolToastPrefix,
   formatTimeIST,
   formatVehicleLabel,
   getIstDayRange,
@@ -116,10 +118,7 @@ function isFiveMinuteTime(hhmm: string): boolean {
   return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && minute % 5 === 0;
 }
 
-function getDefaultDuration(
-  detail: LearnerDetail | null,
-  trialMode: boolean
-): number {
+function getDefaultDuration(detail: LearnerDetail | null, trialMode: boolean): number {
   if (!detail) return 45;
   const eligible = detail.enrollments.find(
     (enrollment) =>
@@ -139,6 +138,7 @@ function BookingContent() {
   const initialTrial = searchParams.get("trial") === "1";
 
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [schoolName, setSchoolName] = useState<string | undefined>(undefined);
   const [schoolSchedule, setSchoolSchedule] = useState<SchoolSchedule>(DEFAULT_SCHEDULE);
   const [learners, setLearners] = useState<LearnerSummary[]>([]);
   const [selectedLearnerDetail, setSelectedLearnerDetail] = useState<LearnerDetail | null>(null);
@@ -161,7 +161,12 @@ function BookingContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isBooking, setIsBooking] = useState(false);
   const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
-  const [error, setError] = useState<{ title?: string; message: string } | null>(null);
+  const [error, setError] = useState<{
+    code?: string;
+    isBusinessRefusal?: boolean;
+    title?: string;
+    message: string;
+  } | null>(null);
   const [overlapBanner, setOverlapBanner] = useState<{
     message: ReactNode;
     suggestions: OverlapSuggestion[];
@@ -169,10 +174,12 @@ function BookingContent() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelErrorCode, setCancelErrorCode] = useState<string | undefined>(undefined);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveDuration, setMoveDuration] = useState("45");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
+  const [moveErrorCode, setMoveErrorCode] = useState<string | undefined>(undefined);
   const [moveErrorTitle, setMoveErrorTitle] = useState("Unable to move lesson");
 
   const learnerReqIdRef = useRef(0);
@@ -344,7 +351,7 @@ function BookingContent() {
       const selfLearnerId = sessionResult.data.learnerId;
       const [scheduleResult, instructorsResult, vehiclesResult, learnersResult, selfLearnerResult] =
         await Promise.all([
-          getSchoolSchedule(),
+          getSchoolProfile(),
           getInstructors(),
           getVehicles(),
           sessionResult.data.role !== "LEARNER" ? getLearners() : Promise.resolve(null),
@@ -356,6 +363,7 @@ function BookingContent() {
 
       if ("data" in scheduleResult) {
         setSchoolSchedule(scheduleResult.data);
+        setSchoolName(scheduleResult.data.name);
       }
       if ("data" in instructorsResult) {
         setInstructorsById(
@@ -436,103 +444,106 @@ function BookingContent() {
     loadDayLessons();
   }, [loadDayLessons]);
 
-  const fetchAvailability = useCallback(async (silent = false) => {
-    if (
-      !session ||
-      !activeLearnerId ||
-      !date ||
-      !startTime ||
-      startTimeError ||
-      durationCheck.error ||
-      durationCheck.minutes === undefined
-    ) {
-      availabilityReqIdRef.current += 1;
-      setAvailability(null);
-      setAvailabilityError(null);
-      setIsCheckingAvailability(false);
-      return;
-    }
-
-    const requestId = ++availabilityReqIdRef.current;
-    if (!silent) {
-      setIsCheckingAvailability(true);
-      setAvailabilityError(null);
-    }
-
-    const startsAtIso = toIstIsoFromDateTimeInput(`${date}T${startTime}`);
-    const result = await getAvailability({
-      learnerId: activeLearnerId,
-      startsAt: startsAtIso,
-      durationMinutes: durationCheck.minutes,
-    });
-    if (requestId !== availabilityReqIdRef.current) return;
-
-    if (!silent) {
-      setIsCheckingAvailability(false);
-    }
-    if ("error" in result) {
-      if (!silent) {
+  const fetchAvailability = useCallback(
+    async (silent = false) => {
+      if (
+        !session ||
+        !activeLearnerId ||
+        !date ||
+        !startTime ||
+        startTimeError ||
+        durationCheck.error ||
+        durationCheck.minutes === undefined
+      ) {
+        availabilityReqIdRef.current += 1;
         setAvailability(null);
-        setAvailabilityError(result.error.error.message);
+        setAvailabilityError(null);
+        setIsCheckingAvailability(false);
+        return;
       }
-      return;
-    }
 
-    const data = result.data;
-    setAvailability(data);
+      const requestId = ++availabilityReqIdRef.current;
+      if (!silent) {
+        setIsCheckingAvailability(true);
+        setAvailabilityError(null);
+      }
 
-    const pending = pendingSelectionRef.current;
-    pendingSelectionRef.current = null;
-
-    if (isOverrideMode) {
-      const matchingVehicles = Object.values(vehiclesById)
-        .filter((vehicle) => vehicleTypeFilter === "ALL" || vehicle.type === vehicleTypeFilter)
-        .sort((a, b) => a.registration.localeCompare(b.registration));
-      const freeSet = new Set(data.vehicles.map((vehicle) => vehicle.id));
-      setSelectedInstructorId((current) => {
-        if (pending && instructorsById[pending.instructorId]) return pending.instructorId;
-        if (current && instructorsById[current]) return current;
-        return data.instructors[0]?.id ?? "";
+      const startsAtIso = toIstIsoFromDateTimeInput(`${date}T${startTime}`);
+      const result = await getAvailability({
+        learnerId: activeLearnerId,
+        startsAt: startsAtIso,
+        durationMinutes: durationCheck.minutes,
       });
+      if (requestId !== availabilityReqIdRef.current) return;
+
+      if (!silent) {
+        setIsCheckingAvailability(false);
+      }
+      if ("error" in result) {
+        if (!silent) {
+          setAvailability(null);
+          setAvailabilityError(result.error.error.message);
+        }
+        return;
+      }
+
+      const data = result.data;
+      setAvailability(data);
+
+      const pending = pendingSelectionRef.current;
+      pendingSelectionRef.current = null;
+
+      if (isOverrideMode) {
+        const matchingVehicles = Object.values(vehiclesById)
+          .filter((vehicle) => vehicleTypeFilter === "ALL" || vehicle.type === vehicleTypeFilter)
+          .sort((a, b) => a.registration.localeCompare(b.registration));
+        const freeSet = new Set(data.vehicles.map((vehicle) => vehicle.id));
+        setSelectedInstructorId((current) => {
+          if (pending && instructorsById[pending.instructorId]) return pending.instructorId;
+          if (current && instructorsById[current]) return current;
+          return data.instructors[0]?.id ?? "";
+        });
+        setSelectedVehicleId((current) => {
+          if (pending && matchingVehicles.some((vehicle) => vehicle.id === pending.vehicleId)) {
+            return pending.vehicleId;
+          }
+          if (current && matchingVehicles.some((vehicle) => vehicle.id === current)) return current;
+          const firstFree = matchingVehicles.find((vehicle) => freeSet.has(vehicle.id));
+          return firstFree?.id ?? matchingVehicles[0]?.id ?? "";
+        });
+        return;
+      }
+
+      setSelectedInstructorId((current) => {
+        if (pending && data.instructors.some((item) => item.id === pending.instructorId)) {
+          return pending.instructorId;
+        }
+        if (current && data.instructors.some((item) => item.id === current)) return current;
+        return "";
+      });
+
       setSelectedVehicleId((current) => {
-        if (pending && matchingVehicles.some((vehicle) => vehicle.id === pending.vehicleId)) {
+        if (pending && data.vehicles.some((item) => item.id === pending.vehicleId)) {
           return pending.vehicleId;
         }
-        if (current && matchingVehicles.some((vehicle) => vehicle.id === current)) return current;
-        const firstFree = matchingVehicles.find((vehicle) => freeSet.has(vehicle.id));
-        return firstFree?.id ?? matchingVehicles[0]?.id ?? "";
+        if (current && data.vehicles.some((item) => item.id === current)) return current;
+        return data.vehicles[0]?.id ?? "";
       });
-      return;
-    }
-
-    setSelectedInstructorId((current) => {
-      if (pending && data.instructors.some((item) => item.id === pending.instructorId)) {
-        return pending.instructorId;
-      }
-      if (current && data.instructors.some((item) => item.id === current)) return current;
-      return "";
-    });
-
-    setSelectedVehicleId((current) => {
-      if (pending && data.vehicles.some((item) => item.id === pending.vehicleId)) {
-        return pending.vehicleId;
-      }
-      if (current && data.vehicles.some((item) => item.id === current)) return current;
-      return data.vehicles[0]?.id ?? "";
-    });
-  }, [
-    activeLearnerId,
-    date,
-    durationCheck.error,
-    durationCheck.minutes,
-    instructorsById,
-    isOverrideMode,
-    session,
-    startTime,
-    startTimeError,
-    vehicleTypeFilter,
-    vehiclesById,
-  ]);
+    },
+    [
+      activeLearnerId,
+      date,
+      durationCheck.error,
+      durationCheck.minutes,
+      instructorsById,
+      isOverrideMode,
+      session,
+      startTime,
+      startTimeError,
+      vehicleTypeFilter,
+      vehiclesById,
+    ]
+  );
 
   useEffect(() => {
     fetchAvailability();
@@ -607,16 +618,20 @@ function BookingContent() {
         return;
       }
       setError({
+        code: apiError.code,
+        isBusinessRefusal:
+          isBusinessRefusalCode(apiError.code) || apiError.code === "VALIDATION_FAILED",
         title: "Unable to book lesson",
         message: apiError.message,
       });
       return;
     }
 
+    const prefix = formatSchoolToastPrefix(schoolName);
     setSuccessMessage(
       result.data.isExtra
-        ? `Extra lesson booked for ${formatTimeIST(result.data.startsAt)} with ${result.data.instructorName} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)} (charge ${result.data.chargeAmount}).`
-        : `Lesson booked for ${formatTimeIST(result.data.startsAt)} with ${result.data.instructorName} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)}.`
+        ? `${prefix}: extra lesson booked for ${formatTimeIST(result.data.startsAt)} with ${result.data.instructorName} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)} (charge ${result.data.chargeAmount}).`
+        : `${prefix}: lesson booked for ${formatTimeIST(result.data.startsAt)} with ${result.data.instructorName} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)}.`
     );
     setStartTime("");
     setSelectedInstructorId("");
@@ -719,23 +734,28 @@ function BookingContent() {
             instructorName,
             vehicleName,
             vehicleRegistration,
-            learnerName: selectedLearnerDetail?.name ?? selectedLearnerSummary?.name ?? session?.name,
+            learnerName:
+              selectedLearnerDetail?.name ?? selectedLearnerSummary?.name ?? session?.name,
           }),
           suggestions: parseOverlapSuggestions(apiError),
         });
         return;
       }
       setError({
+        code: apiError.code,
+        isBusinessRefusal:
+          isBusinessRefusalCode(apiError.code) || apiError.code === "VALIDATION_FAILED",
         title: "Unable to book lesson",
         message: apiError.message,
       });
       return;
     }
 
+    const prefix = formatSchoolToastPrefix(schoolName);
     setSuccessMessage(
       result.data.isExtra
-        ? `Extra lesson booked (charge ${result.data.chargeAmount}).`
-        : "Lesson booked."
+        ? `${prefix}: extra lesson booked (charge ${result.data.chargeAmount}).`
+        : `${prefix}: lesson booked for ${formatTimeIST(result.data.startsAt)} with ${result.data.instructorName} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)}.`
     );
     setStartTime("");
     setSelectedInstructorId("");
@@ -747,17 +767,20 @@ function BookingContent() {
   async function handleConfirmCancel() {
     if (!cancelTarget) return;
     setCancelError(null);
+    setCancelErrorCode(undefined);
     setBusyLessonId(cancelTarget.id);
     const result = await cancelLesson(cancelTarget.id);
     setBusyLessonId(null);
     if ("error" in result) {
+      setCancelErrorCode(result.error.error.code);
       setCancelError(result.error.error.message);
       return;
     }
+    const prefix = formatSchoolToastPrefix(schoolName);
     const statusMsg =
       result.data.status === "CANCELLED_FREE"
-        ? "Lesson cancelled — credit returned and slot freed."
-        : "Late cancellation — credit used and slot freed.";
+        ? `${prefix}: lesson cancelled — credit returned and slot freed.`
+        : `${prefix}: late cancellation — credit used and slot freed.`;
     setCancelTarget(null);
     setSuccessMessage(statusMsg);
     await Promise.all([loadDayLessons(), fetchAvailability()]);
@@ -767,6 +790,7 @@ function BookingContent() {
     event.preventDefault();
     if (!moveTarget) return;
     setMoveError(null);
+    setMoveErrorCode(undefined);
     if (!moveStartsAt) {
       setMoveErrorTitle("Check the new time");
       setMoveError("Choose a new lesson date and time.");
@@ -787,10 +811,9 @@ function BookingContent() {
     setBusyLessonId(null);
     if ("error" in result) {
       const apiError = result.error.error;
+      setMoveErrorCode(apiError.code);
       setMoveErrorTitle(
-        apiError.code === "LESSON_OVERLAP"
-          ? "This time is already booked"
-          : "Unable to move lesson"
+        apiError.code === "LESSON_OVERLAP" ? "This time is already booked" : "Unable to move lesson"
       );
       setMoveError(
         renderOverlapErrorMessage(apiError, {
@@ -802,8 +825,11 @@ function BookingContent() {
       );
       return;
     }
+    const prefix = formatSchoolToastPrefix(schoolName);
     setMoveTarget(null);
-    setSuccessMessage("Lesson moved.");
+    setSuccessMessage(
+      `${prefix}: lesson moved to ${formatTimeIST(result.data.startsAt)} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)}.`
+    );
     await Promise.all([loadDayLessons(), fetchAvailability()]);
   }
 
@@ -1109,9 +1135,7 @@ function BookingContent() {
                     })}
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm text-slate-600">
-                    No free instructors for this time.
-                  </p>
+                  <p className="mt-2 text-sm text-slate-600">No free instructors for this time.</p>
                 )}
               </fieldset>
 
@@ -1140,51 +1164,53 @@ function BookingContent() {
                   </div>
                 ) : null}
 
-                {vehicleOptions.length > 0 ? (() => {
-                  const selectedVehicle =
-                    vehiclesById[selectedVehicleId] ??
-                    availability?.vehicles.find((item) => item.id === selectedVehicleId);
-                  return (
-                    <div className="max-w-sm">
-                      <Select
-                        hint={
-                          isOverrideMode
-                            ? undefined
-                            : "Auto-selected from available vehicles — you can change it."
-                        }
-                        label="Vehicle"
-                        onChange={(event) => {
-                          setSelectedVehicleId(event.target.value);
-                          setError(null);
-                          setOverlapBanner(null);
-                        }}
-                        value={selectedVehicleId}
-                      >
-                        {vehicleOptions.map((option) => (
-                          <option key={option.vehicleId} value={option.vehicleId}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                      {selectedVehicle ? (
-                        <div className="mt-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5">
-                          <p className="text-xs font-medium text-slate-900">
-                            {formatVehicleLabel(
-                              selectedVehicle.vehicleName,
-                              selectedVehicle.makeModel
-                            )}
-                          </p>
-                          <p className="text-[11px] text-slate-500 tabular-nums">
-                            {selectedVehicle.registration}
-                          </p>
-                        </div>
-                      ) : null}
-                      {selectedVehicleLabel ? (
-                        <p className="sr-only">{selectedVehicleLabel}</p>
-                      ) : null}
-                    </div>
-                  );
-                })() : (
+                {vehicleOptions.length > 0 ? (
+                  (() => {
+                    const selectedVehicle =
+                      vehiclesById[selectedVehicleId] ??
+                      availability?.vehicles.find((item) => item.id === selectedVehicleId);
+                    return (
+                      <div className="max-w-sm">
+                        <Select
+                          hint={
+                            isOverrideMode
+                              ? undefined
+                              : "Auto-selected from available vehicles — you can change it."
+                          }
+                          label="Vehicle"
+                          onChange={(event) => {
+                            setSelectedVehicleId(event.target.value);
+                            setError(null);
+                            setOverlapBanner(null);
+                          }}
+                          value={selectedVehicleId}
+                        >
+                          {vehicleOptions.map((option) => (
+                            <option key={option.vehicleId} value={option.vehicleId}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </Select>
+                        {selectedVehicle ? (
+                          <div className="mt-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5">
+                            <p className="text-xs font-medium text-slate-900">
+                              {formatVehicleLabel(
+                                selectedVehicle.vehicleName,
+                                selectedVehicle.makeModel
+                              )}
+                            </p>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              {selectedVehicle.registration}
+                            </p>
+                          </div>
+                        ) : null}
+                        {selectedVehicleLabel ? (
+                          <p className="sr-only">{selectedVehicleLabel}</p>
+                        ) : null}
+                      </div>
+                    );
+                  })()
+                ) : (
                   <p className="text-sm text-slate-600">No free vehicles for this time.</p>
                 )}
               </div>
@@ -1192,11 +1218,18 @@ function BookingContent() {
           ) : null}
 
           {error ? (
-            <ErrorBanner message={error.message} onDismiss={() => setError(null)} title={error.title} />
+            <ErrorBanner
+              code={error.code}
+              message={error.message}
+              onDismiss={() => setError(null)}
+              title={error.title}
+              tone={error.isBusinessRefusal ? "warning" : undefined}
+            />
           ) : null}
           {overlapBanner ? (
             <div className="space-y-3">
               <ErrorBanner
+                code="LESSON_OVERLAP"
                 message={overlapBanner.message}
                 onDismiss={() => setOverlapBanner(null)}
                 title="This time is already booked"
@@ -1283,6 +1316,7 @@ function BookingContent() {
                         <Button
                           onClick={() => {
                             setMoveError(null);
+                            setMoveErrorCode(undefined);
                             setMoveStartsAt(formatDateTimeInputIST(lesson.startsAt));
                             setMoveDuration(String(durationMins));
                             setMoveTarget(lesson);
@@ -1295,6 +1329,7 @@ function BookingContent() {
                         <Button
                           onClick={() => {
                             setCancelError(null);
+                            setCancelErrorCode(undefined);
                             setCancelTarget(lesson);
                           }}
                           size="small"
@@ -1316,10 +1351,12 @@ function BookingContent() {
 
       <CancelLessonDialog
         error={cancelError}
+        errorCode={cancelErrorCode}
         isLoading={busyLessonId === cancelTarget?.id}
         lesson={cancelTarget}
         onCancel={() => {
           setCancelError(null);
+          setCancelErrorCode(undefined);
           setCancelTarget(null);
         }}
         onConfirm={handleConfirmCancel}
@@ -1333,9 +1370,14 @@ function BookingContent() {
             </p>
             {moveError ? (
               <ErrorBanner
+                code={moveErrorCode}
                 message={moveError}
-                onDismiss={() => setMoveError(null)}
+                onDismiss={() => {
+                  setMoveError(null);
+                  setMoveErrorCode(undefined);
+                }}
                 title={moveErrorTitle}
+                tone={moveErrorCode === "VALIDATION_FAILED" ? "warning" : undefined}
               />
             ) : null}
             <Input

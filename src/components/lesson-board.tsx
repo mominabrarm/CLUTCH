@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { z } from "zod";
 import {
   cancelLesson,
@@ -8,6 +16,7 @@ import {
   createProgressNote,
   getAuthMe,
   getLessons,
+  getPublicSchoolProfile,
   markLessonNoShow,
   moveLesson,
   reportVehicleBreakdown,
@@ -32,6 +41,7 @@ import {
   formatDateTimeIST,
   formatDateTimeInputIST,
   formatLessonProgressLabel,
+  formatSchoolToastPrefix,
   formatTimeIST,
   formatVehicleLabel,
   getIstDayRange,
@@ -132,7 +142,8 @@ function getOverlapResourceName(
   }
 ): string {
   if (resource === "instructor") return context.instructorName ?? "Instructor";
-  if (resource === "vehicle") return context.vehicleName ?? context.vehicleRegistration ?? "Vehicle";
+  if (resource === "vehicle")
+    return context.vehicleName ?? context.vehicleRegistration ?? "Vehicle";
   return context.learnerName ?? "Learner";
 }
 
@@ -175,6 +186,7 @@ function formatRemainingDuration(hours: number): string {
 
 type CancelLessonDialogProps = {
   error?: string | null;
+  errorCode?: string;
   isLoading: boolean;
   lesson: Lesson | null;
   onCancel: () => void;
@@ -183,6 +195,7 @@ type CancelLessonDialogProps = {
 
 export function CancelLessonDialog({
   error,
+  errorCode,
   isLoading,
   lesson,
   onCancel,
@@ -195,7 +208,9 @@ export function CancelLessonDialog({
   return (
     <Modal isOpen={Boolean(lesson)} onClose={onCancel} title="Cancel this lesson?">
       <div className="space-y-4">
-        {error ? <ErrorBanner message={error} title="Unable to cancel lesson" /> : null}
+        {error ? (
+          <ErrorBanner code={errorCode} message={error} title="Unable to cancel lesson" />
+        ) : null}
         <p className="text-sm text-slate-700 tabular-nums">
           {formatDateTimeIST(lesson.startsAt)} · {lesson.learnerName} ·{" "}
           {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
@@ -220,7 +235,7 @@ export function CancelLessonDialog({
             <p className="font-semibold">Late cancellation — lesson credit will be lost</p>
             <p className="mt-1">
               Less than 3 hours remain ({formatRemainingDuration(hoursUntilStart)} until start).
-              Under FirstGear&apos;s 3-hour rule, the credit stays used, and the slot is freed.
+              Under the 3-hour rule, the credit stays used, and the slot is freed.
             </p>
           </div>
         )}
@@ -262,19 +277,24 @@ type LessonBoardProps = {
 export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardProps) {
   const showToast = useLiveToast();
   const suppressLocalEventUntilRef = useRef(0);
+  const schoolNameRef = useRef<string | undefined>(undefined);
+  const [schoolName, setSchoolName] = useState<string | undefined>(undefined);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState<ReactNode | null>(null);
+  const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [success, setSuccess] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelErrorCode, setCancelErrorCode] = useState<string | undefined>(undefined);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveDuration, setMoveDuration] = useState("45");
   const [moveError, setMoveError] = useState<ReactNode | null>(null);
+  const [moveErrorCode, setMoveErrorCode] = useState<string | undefined>(undefined);
   const [moveErrorTitle, setMoveErrorTitle] = useState("Unable to move lesson");
   const [noteTarget, setNoteTarget] = useState<Lesson | null>(null);
   const [skills, setSkills] = useState<string[]>([]);
@@ -294,10 +314,19 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       if (!silent) {
         setIsLoading(true);
         setError(null);
+        setErrorCode(undefined);
       }
-      const sessionResult = await getAuthMe();
+      const [sessionResult, schoolResult] = await Promise.all([
+        getAuthMe(),
+        getPublicSchoolProfile(),
+      ]);
+      if ("data" in schoolResult) {
+        schoolNameRef.current = schoolResult.data.name;
+        setSchoolName(schoolResult.data.name);
+      }
       if ("error" in sessionResult) {
         if (!silent) {
+          setErrorCode(sessionResult.error.error.code);
           setError(sessionResult.error.error.message);
           setIsLoading(false);
         }
@@ -313,6 +342,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       });
       if ("error" in result) {
         if (!silent) {
+          setErrorCode(result.error.error.code);
           setError(result.error.error.message);
           setLessons([]);
         }
@@ -335,7 +365,8 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     (event) => {
       loadLessons(true);
       const isBreakdown =
-        event.type === "vehicle.status_changed" && event.message.toLowerCase().includes("broke down");
+        event.type === "vehicle.status_changed" &&
+        event.message.toLowerCase().includes("broke down");
       const isSelfAction = Date.now() < suppressLocalEventUntilRef.current;
       if (isSelfAction && !isBreakdown) return;
       if (mode === "instructor") {
@@ -345,10 +376,13 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
           event.type === "lesson.cancelled" ||
           event.type === "vehicle.status_changed"
         ) {
-          showToast(formatBoardToastMessage(event.type, event.message), isBreakdown ? "error" : "info");
+          showToast(
+            `${formatSchoolToastPrefix(schoolNameRef.current)}: ${formatBoardToastMessage(event.type, event.message)}`,
+            isBreakdown ? "error" : "info"
+          );
         }
       } else if (isBreakdown) {
-        showToast(event.message, "error");
+        showToast(`${formatSchoolToastPrefix(schoolNameRef.current)}: ${event.message}`, "error");
       }
     },
     () => {
@@ -363,39 +397,45 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
 
   async function handleComplete(lesson: Lesson) {
     setError(null);
+    setErrorCode(undefined);
     setBusyLessonId(lesson.id);
     suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await completeLesson(lesson.id);
     setBusyLessonId(null);
     if ("error" in result) {
+      setErrorCode(result.error.error.code);
       setError(result.error.error.message);
       return;
     }
-    setSuccess("Lesson marked complete.");
+    setSuccess(`${formatSchoolToastPrefix(schoolName)}: lesson marked complete.`);
     triggerRefresh();
   }
 
   async function handleNoShow(lesson: Lesson) {
     setError(null);
+    setErrorCode(undefined);
     setBusyLessonId(lesson.id);
     suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await markLessonNoShow(lesson.id);
     setBusyLessonId(null);
     if ("error" in result) {
+      setErrorCode(result.error.error.code);
       setError(result.error.error.message);
       return;
     }
-    setSuccess("Lesson marked as no-show.");
+    setSuccess(`${formatSchoolToastPrefix(schoolName)}: lesson marked as no-show.`);
     triggerRefresh();
   }
 
   async function handleReportBreakdown(lesson: Lesson) {
     setError(null);
+    setErrorCode(undefined);
     setBusyLessonId(lesson.id);
     suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await reportVehicleBreakdown(lesson.vehicleId);
     setBusyLessonId(null);
     if ("error" in result) {
+      setErrorCode(result.error.error.code);
       setError(result.error.error.message);
       return;
     }
@@ -403,25 +443,30 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       formatVehicleLabel(result.data.vehicle.vehicleName, result.data.vehicle.makeModel)
     );
     setBreakdownLessons(result.data.affectedLessons);
-    setSuccess(`${result.data.vehicle.vehicleName} reported as breakdown.`);
+    setSuccess(
+      `${formatSchoolToastPrefix(schoolName)}: ${result.data.vehicle.vehicleName} reported as breakdown.`
+    );
     triggerRefresh();
   }
 
   async function handleCancel() {
     if (!cancelTarget) return;
     setCancelError(null);
+    setCancelErrorCode(undefined);
     setBusyLessonId(cancelTarget.id);
     suppressLocalEventUntilRef.current = Date.now() + 2_000;
     const result = await cancelLesson(cancelTarget.id);
     setBusyLessonId(null);
     if ("error" in result) {
+      setCancelErrorCode(result.error.error.code);
       setCancelError(result.error.error.message);
       return;
     }
+    const prefix = formatSchoolToastPrefix(schoolName);
     const statusText =
       result.data.status === "CANCELLED_FREE"
-        ? "Lesson cancelled (credit returned)."
-        : "Lesson cancelled (late cancellation, credit used).";
+        ? `${prefix}: lesson cancelled (credit returned).`
+        : `${prefix}: lesson cancelled (late cancellation, credit used).`;
     setCancelTarget(null);
     setSuccess(statusText);
     triggerRefresh();
@@ -431,6 +476,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     event.preventDefault();
     if (!moveTarget) return;
     setMoveError(null);
+    setMoveErrorCode(undefined);
     const parsed = moveLessonSchema.safeParse({ startsAt: moveStartsAt });
     if (!parsed.success) {
       setMoveErrorTitle("Check the new time");
@@ -454,10 +500,9 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     setBusyLessonId(null);
     if ("error" in result) {
       const apiError = result.error.error;
+      setMoveErrorCode(apiError.code);
       setMoveErrorTitle(
-        apiError.code === "LESSON_OVERLAP"
-          ? "This time is already booked"
-          : "Unable to move lesson"
+        apiError.code === "LESSON_OVERLAP" ? "This time is already booked" : "Unable to move lesson"
       );
       setMoveError(
         renderOverlapErrorMessage(apiError, {
@@ -469,8 +514,12 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       );
       return;
     }
+    const prefix = formatSchoolToastPrefix(schoolName);
+    const movedVehicle = formatVehicleLabel(result.data.vehicleName, result.data.makeModel);
     setMoveTarget(null);
-    setSuccess("Lesson time updated.");
+    setSuccess(
+      `${prefix}: ${moveTarget.learnerName}'s ${formatTimeIST(result.data.startsAt)} lesson moved to ${movedVehicle}.`
+    );
     triggerRefresh();
   }
 
@@ -517,7 +566,16 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
 
   return (
     <div className="space-y-5">
-      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {error ? (
+        <ErrorBanner
+          code={errorCode}
+          message={error}
+          onDismiss={() => {
+            setError(null);
+            setErrorCode(undefined);
+          }}
+        />
+      ) : null}
       {success ? (
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
       ) : null}
@@ -647,6 +705,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                       <Button
                         onClick={() => {
                           setMoveError(null);
+                          setMoveErrorCode(undefined);
                           setMoveStartsAt(formatDateTimeInputIST(lesson.startsAt));
                           setMoveDuration(String(getLessonDurationMinutes(lesson)));
                           setMoveTarget(lesson);
@@ -659,6 +718,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                       <Button
                         onClick={() => {
                           setCancelError(null);
+                          setCancelErrorCode(undefined);
                           setCancelTarget(lesson);
                         }}
                         size="small"
@@ -677,10 +737,12 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
 
       <CancelLessonDialog
         error={cancelError}
+        errorCode={cancelErrorCode}
         isLoading={busyLessonId === cancelTarget?.id}
         lesson={cancelTarget}
         onCancel={() => {
           setCancelError(null);
+          setCancelErrorCode(undefined);
           setCancelTarget(null);
         }}
         onConfirm={handleCancel}
@@ -695,9 +757,14 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
             </p>
             {moveError ? (
               <ErrorBanner
+                code={moveErrorCode}
                 message={moveError}
-                onDismiss={() => setMoveError(null)}
+                onDismiss={() => {
+                  setMoveError(null);
+                  setMoveErrorCode(undefined);
+                }}
                 title={moveErrorTitle}
+                tone={moveErrorCode === "VALIDATION_FAILED" ? "warning" : undefined}
               />
             ) : null}
             <Input
