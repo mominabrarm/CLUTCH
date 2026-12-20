@@ -701,3 +701,43 @@ describe("first-run setup contract", () => {
     }
   });
 });
+
+describe("school identity and users contract", () => {
+  it("exposes only name, address, and phone on the public school endpoint", async () => {
+    const res = await apiRequest("/api/school/public");
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual(["address", "name", "phone"]);
+    expect(res.body.name).toBe("FirstGear Driving School");
+    expect(res.body.address).toBe("Pune, Maharashtra");
+    expect(typeof res.body.phone).toBe("string");
+  });
+
+  it("restricts GET /api/users to owners and omits sensitive fields", async () => {
+    const unauth = await apiRequest("/api/users");
+    expect(unauth.status).toBe(401);
+    expect(readErrorBody(unauth.body).code).toBe("UNAUTHENTICATED");
+
+    const forbidden = await apiRequest("/api/users", { cookie: learnerCookie });
+    expect(forbidden.status).toBe(403);
+    expect(readErrorBody(forbidden.body).code).toBe("FORBIDDEN");
+
+    const okRes = await apiRequest("/api/users", { cookie: ownerCookie });
+    expect(okRes.status).toBe(200);
+    const items = okRes.body.items as Array<Record<string, unknown>>;
+    expect(Array.isArray(items)).toBe(true);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.some((user) => user.role === "OWNER")).toBe(true);
+    expect(items[0]).not.toHaveProperty("passwordHash");
+  });
+
+  it("includes schoolPhone alongside school details on invoices", async () => {
+    const res = await apiRequest("/api/invoices", { cookie: ownerCookie });
+    expect(res.status).toBe(200);
+    const items = res.body.items as Array<Record<string, unknown>>;
+    expect(items.length).toBeGreaterThan(0);
+    expect(typeof items[0]?.schoolName).toBe("string");
+    expect(typeof items[0]?.schoolAddress).toBe("string");
+    expect(typeof items[0]?.schoolPhone).toBe("string");
+    expect("schoolGstin" in (items[0] ?? {})).toBe(true);
+  });
+});
