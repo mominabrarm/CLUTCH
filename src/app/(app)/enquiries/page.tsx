@@ -401,6 +401,7 @@ export default function EnquiriesPage() {
           />
           <Input
             error={fieldErrors.phone}
+            hint="This number becomes the login"
             inputMode="numeric"
             label="Mobile number"
             maxLength={10}

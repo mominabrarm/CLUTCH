@@ -227,9 +227,7 @@ export default function LearnersPage() {
           <Badge variant={learner.isReady ? "success" : "neutral"}>
             {learner.isReady ? "Ready" : "Not ready"}
           </Badge>
-          {learner.readyForLlTest ? (
-            <Badge variant="primary">Ready for LL test</Badge>
-          ) : null}
+          {learner.readyForLlTest ? <Badge variant="primary">Ready for LL test</Badge> : null}
         </div>
       ),
     },
@@ -403,6 +401,7 @@ export default function LearnersPage() {
           <Input
             autoComplete="tel"
             error={fieldErrors.phone}
+            hint="This number becomes the login"
             inputMode="numeric"
             label="Mobile number"
             maxLength={10}

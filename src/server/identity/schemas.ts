@@ -6,7 +6,6 @@ import {
   optionalGstinSchema,
   passwordSchema,
   schoolPhoneSchema,
-  signupSchema,
 } from "@/lib/validation";
 import { parseHhmmMinutes } from "@/lib/work-hours";
 
@@ -94,7 +93,6 @@ export const setupSchoolSchema = z.object({
   password: passwordSchema,
 });
 
-export { signupSchema };
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type CreateUserInput = z.infer<typeof createUserSchema>;

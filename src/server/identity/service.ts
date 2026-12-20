@@ -2,7 +2,6 @@ import { prisma } from "@/lib/db";
 import { AppError, getDuplicateContactMessage, isUniqueConstraintError } from "@/lib/errors";
 import { firstName, publish } from "@/lib/events";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
-import { getDateOfBirthError, type SignupInput } from "@/lib/validation";
 import { getSchoolScheduleSettings, validateInstructorWorkHours } from "@/server/catalog/service";
 import type { Session } from "@/lib/auth/session";
 import type {
@@ -307,107 +306,6 @@ export async function createUser(input: CreateUserInput) {
     });
 
     return created;
-  } catch (error) {
-    if (isUniqueConstraintError(error)) {
-      throw new AppError("VALIDATION_FAILED", 400, getDuplicateContactMessage(error));
-    }
-    throw error;
-  }
-}
-
-export async function signupLearner(input: SignupInput) {
-  const dobError = getDateOfBirthError(input.dateOfBirth, input.vehicleType);
-  if (dobError) {
-    throw new AppError("VALIDATION_FAILED", 400, dobError);
-  }
-
-  const passwordHash = await hashPassword(input.password);
-  const normalizedEmail = input.email ? input.email.toLowerCase() : null;
-
-  try {
-    const created = await prisma.$transaction(async (tx) => {
-      const course = await tx.course.findUnique({
-        where: { id: input.preferredCourseId },
-        select: { id: true, vehicleType: true },
-      });
-      if (!course) {
-        throw new AppError("VALIDATION_FAILED", 400, "Choose a valid course.");
-      }
-      if (course.vehicleType !== input.vehicleType) {
-        throw new AppError(
-          "VALIDATION_FAILED",
-          400,
-          "Selected course does not match the chosen vehicle type."
-        );
-      }
-
-      const user = await tx.user.create({
-        data: {
-          name: input.name,
-          phone: input.phone,
-          email: normalizedEmail,
-          role: "LEARNER",
-          passwordHash,
-          isActive: true,
-          mustChangePassword: false,
-        },
-        select: {
-          id: true,
-          name: true,
-          role: true,
-          mustChangePassword: true,
-        },
-      });
-
-      const learner = await tx.learner.create({
-        data: {
-          userId: user.id,
-          status: "PROSPECT",
-          name: input.name,
-          phone: input.phone,
-          dateOfBirth: new Date(`${input.dateOfBirth}T00:00:00.000Z`),
-          pickupAddress: input.pickupAddress,
-          vehicleType: input.vehicleType,
-          preferredCourseId: course.id,
-          prefersWomanInstructor: false,
-          documentsComplete: false,
-        },
-        select: { id: true },
-      });
-
-      const enquiry = await tx.enquiry.create({
-        data: {
-          learnerId: learner.id,
-          source: "WEBSITE",
-          status: "NEW",
-          lostReason: null,
-        },
-        select: { id: true },
-      });
-
-      return {
-        session: {
-          userId: user.id,
-          role: user.role,
-          learnerId: learner.id,
-        } satisfies Session,
-        user,
-        learnerId: learner.id,
-        enquiryId: enquiry.id,
-      };
-    });
-
-    publish({
-      type: "enquiry.created",
-      at: new Date().toISOString(),
-      learnerId: created.learnerId,
-      message: `New website sign-up from ${firstName(created.user.name)}.`,
-    });
-
-    return {
-      ...created,
-      message: "Welcome to FirstGear! The front desk will call you to confirm your course.",
-    };
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       throw new AppError("VALIDATION_FAILED", 400, getDuplicateContactMessage(error));

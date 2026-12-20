@@ -1096,6 +1096,12 @@ export default function LearnerDetailPage() {
       >
         {courses.length ? (
           <form className="space-y-4" onSubmit={handleConvert}>
+            <div className="rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-2">
+              <p className="text-xs font-medium text-[#111827] tabular-nums">
+                Mobile: {learner.phone}
+              </p>
+              <p className="text-xs text-[#4B5563]">This number becomes the login</p>
+            </div>
             <Select
               label="Course"
               onChange={(event) => setSelectedCourseId(event.target.value)}

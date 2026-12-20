@@ -604,26 +604,6 @@ export async function logout(): Promise<ApiResult<undefined>> {
   return request<undefined>("/api/auth/logout", { method: "POST" });
 }
 
-export async function signupLearner(input: {
-  name: string;
-  phone: string;
-  email?: string;
-  dateOfBirth: string;
-  vehicleType: "CAR" | "SCOOTER";
-  preferredCourseId: string;
-  pickupAddress: string;
-  password: string;
-}): Promise<ApiResult<{ user: AuthUser; learnerId: string; message: string }>> {
-  return request<{ user: AuthUser; learnerId: string; message: string }>("/api/signup", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-}
-
-export async function getSignupCourses(): Promise<ApiResult<{ items: Course[] }>> {
-  return request<{ items: Course[] }>("/api/signup");
-}
-
 export async function getAuthMe(): Promise<ApiResult<AuthSession>> {
   return request<AuthSession>("/api/auth/me");
 }

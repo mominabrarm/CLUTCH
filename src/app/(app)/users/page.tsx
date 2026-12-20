@@ -167,6 +167,7 @@ function UsersContent() {
           />
           <Input
             error={fieldErrors.phone}
+            hint="This number becomes the login"
             inputMode="numeric"
             label="Phone"
             maxLength={10}

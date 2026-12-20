@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { z } from "zod";
 import { getPublicSchoolProfile, getSetupStatus, login, type Role } from "@/lib/api-client";
+import { loginIdentifierSchema } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ const PROFILES_STORAGE_KEY = "clutch_remembered_profiles_v2";
 const MAX_REMEMBERED_PROFILES = 6;
 
 const loginSchema = z.object({
-  identifier: z.string().trim().min(1, "Enter your phone or email."),
+  identifier: loginIdentifierSchema,
   password: z.string().min(1, "Enter your password."),
 });
 
@@ -372,12 +372,6 @@ export default function LoginPage() {
                 >
                   Sign in
                 </Button>
-                <p className="text-center text-sm text-[#4B5563]">
-                  New learner?{" "}
-                  <Link className="font-semibold text-[#E45732] hover:underline" href="/signup">
-                    Sign up
-                  </Link>
-                </p>
               </div>
             </form>
           </div>

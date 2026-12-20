@@ -84,7 +84,6 @@ export default function MyLessonsPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
-  const [welcomeBanner, setWelcomeBanner] = useState<string | null>(null);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
@@ -174,22 +173,6 @@ export default function MyLessonsPage() {
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const stored = window.sessionStorage.getItem("clutch_signup_welcome");
-    if (stored) {
-      setWelcomeBanner(stored);
-      window.sessionStorage.removeItem("clutch_signup_welcome");
-      return;
-    }
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("welcome") === "1") {
-      setWelcomeBanner(
-        "Welcome to FirstGear! The front desk will call you to confirm your course."
-      );
-    }
-  }, []);
 
   useLiveEvents(
     MY_LESSONS_EVENT_TYPES,
@@ -379,7 +362,7 @@ export default function MyLessonsPage() {
               className="inline-flex min-h-11 items-center rounded-lg bg-[#E45732] px-4 text-sm font-medium text-white hover:bg-[#E45732]-dark"
               href="/booking"
             >
-              {learner?.status === "PROSPECT" ? "Book trial lesson" : "Book lesson"}
+              Book lesson
             </Link>
           </div>
         }
@@ -390,34 +373,6 @@ export default function MyLessonsPage() {
         }
         title="My lessons"
       />
-
-      {welcomeBanner ? (
-        <div
-          className="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 border-l-4 border-l-emerald-600 bg-emerald-50 p-4 text-sm text-emerald-950"
-          role="status"
-        >
-          <p className="font-medium">{welcomeBanner}</p>
-          <button
-            aria-label="Dismiss welcome message"
-            className="rounded px-2 py-0.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100"
-            onClick={() => setWelcomeBanner(null)}
-            type="button"
-          >
-            Dismiss
-          </button>
-        </div>
-      ) : null}
-
-      {learner?.status === "PROSPECT" && !welcomeBanner ? (
-        <div className="rounded-lg border border-[#F6CFC3] border-l-4 border-l-primary bg-[#FDF2EE]/70 p-4 text-sm text-[#111827]">
-          Welcome to {formatSchoolToastPrefix(schoolProfile?.name)}! The front desk will call you to
-          confirm your course. Meanwhile, you can{" "}
-          <Link className="font-semibold text-[#E45732] underline" href="/booking">
-            book a trial lesson
-          </Link>
-          .
-        </div>
-      ) : null}
 
       {error ? (
         <ErrorBanner code={error.code} message={error.message} onDismiss={() => setError(null)} />
