@@ -111,6 +111,22 @@ export type SchoolSchedule = {
   morningShiftEnd: string;
 };
 
+export type PublicSchoolProfile = {
+  name: string;
+  address: string;
+  phone: string;
+};
+
+export type UserSummary = {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  role: Role;
+  isActive: boolean;
+  createdAt: string;
+};
+
 export type SchoolProfile = SchoolSchedule & {
   id: string;
   name: string;
@@ -201,6 +217,10 @@ export type InvoiceLine = {
 export type Invoice = {
   id: string;
   number: string;
+  schoolName: string;
+  schoolAddress: string;
+  schoolPhone: string;
+  schoolGstin: string | null;
   learnerId: string;
   learnerName: string;
   courseName: string;
@@ -493,6 +513,14 @@ export async function getSchoolSchedule(): Promise<ApiResult<SchoolSchedule>> {
 
 export async function getSchoolProfile(): Promise<ApiResult<SchoolProfile>> {
   return request<SchoolProfile>("/api/school");
+}
+
+export async function getPublicSchoolProfile(): Promise<ApiResult<PublicSchoolProfile>> {
+  return request<PublicSchoolProfile>("/api/school/public");
+}
+
+export async function getUsers(): Promise<ApiResult<{ items: UserSummary[] }>> {
+  return request<{ items: UserSummary[] }>("/api/users");
 }
 
 export async function updateSchoolProfile(input: {

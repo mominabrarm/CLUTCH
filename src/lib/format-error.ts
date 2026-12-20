@@ -57,6 +57,19 @@ export function formatErrorTitle(code?: string): string {
   return ERROR_TITLES[code] ?? "Something went wrong";
 }
 
+const BUSINESS_REFUSAL_CODES = new Set([
+  "LESSON_OVERLAP",
+  "ILLEGAL_TRANSITION",
+  "NO_LLR_ON_FILE",
+  "LICENCE_NOT_ELIGIBLE",
+  "LICENCE_EXPIRED",
+  "BALANCE_DUE",
+]);
+
+export function isBusinessRefusalCode(code?: string): boolean {
+  return Boolean(code && BUSINESS_REFUSAL_CODES.has(code));
+}
+
 export function formatErrorMessage(
   error: unknown,
   fallback = "Something went wrong. Please try again."

@@ -113,6 +113,13 @@ export function formatLessonProgressLabel(lesson: {
   return lesson.isTrial ? "Trial lesson" : "Lesson";
 }
 
+export function formatSchoolToastPrefix(schoolName?: string): string {
+  const trimmed = schoolName?.trim();
+  if (!trimmed) return "Clutch";
+  const shortened = trimmed.replace(/\s+driving\s+school$/i, "").trim();
+  return shortened || trimmed;
+}
+
 export function formatVehicleLabel(vehicleName: string, makeModel?: string | null): string {
   const model = makeModel?.trim();
   return model ? `${vehicleName} · ${model}` : vehicleName;
