@@ -10,8 +10,8 @@
 
 ## Live final walkthrough
 
-1. **New owner setup (`/setup`)**
-   - Open /setup on the running app — it sends you to sign in because this school is already set up. Say: on an empty database this screen creates the school and the first owner exactly once; a second attempt is refused.
+1. **Staff-only learner onboarding (enquiry → convert)**
+   - Staff record a new enquiry (`POST /api/enquiries`), convert the prospect to a learner with a course (`POST /api/learners/[id]/convert`) to receive a temporary password, then the learner logs in with their mobile number and must change the password on first login before accessing any route.
 2. **Change closing time (school settings)**
    - As Owner (`9820000001` / `Clutch@123`), lower `closeTime` (e.g. `20:00` -> `18:00`) and show `/api/slots` immediately drops all later slots so no lesson ends after closing time. Restore `20:00` afterwards.
 3. **Book a lesson**
@@ -23,7 +23,7 @@
    - Attempt test booking on Karan Verma (no LLR), Riya Sharma (day 20 — shows the first eligible date), Neha Kulkarni (day 190 — expired), and Siddharth Rao (day 31, zero dues — accepted `201`).
 6. **Close with live KPIs & proof**
    - Show `/dashboard` (`GET /api/kpis?range=month`, CSV export, and `/api/alerts` for Car 7 breakdown, Tanvi Joshi's expiring LLR, scooter insurance, and car service).
-   - Quote the three proof numbers from `README.md`: `Test Files 6 passed (6)`, `Tests 32 passed (32)` (`constraints.test.ts`, `concurrency.test.ts`, `contract.test.ts`, `duration.test.ts`, `events.test.ts`, `timing.test.ts`), `20` rounds (`20` accepted, `20` refused, `0` double-bookings), and `about 155 ms on 2,000+ seeded lessons`.
+   - Quote the three proof numbers from `README.md`: `Test Files 9 passed (9)`, `Tests 55 passed (55)` (`concurrency.test.ts`, `constraints.test.ts`, `contract.test.ts`, `duration.test.ts`, `events.test.ts`, `ops-features.test.ts`, `timing.test.ts`, `validation.test.ts`, `whatsapp.test.ts`), `20` rounds (`20` accepted, `20` refused, `0` double-bookings), and `about 155 ms on 2,000+ seeded lessons`.
 
 ## If the network dies
 
