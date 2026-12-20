@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
-import { changePassword, getAuthMe, getPublicSchoolProfile, type Role } from "@/lib/api-client";
+import { changePassword, getAuthMe, getPublicSchoolProfile } from "@/lib/api-client";
+import { getLandingRoute } from "@/lib/auth/redirect";
 import { passwordSchema } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -13,13 +14,6 @@ const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Enter your current password."),
   newPassword: passwordSchema,
 });
-
-function getLandingRoute(role: Role): string {
-  if (role === "OWNER") return "/dashboard";
-  if (role === "STAFF") return "/learners";
-  if (role === "INSTRUCTOR") return "/today";
-  return "/my-lessons";
-}
 
 export default function ChangePasswordPage() {
   const router = useRouter();

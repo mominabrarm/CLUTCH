@@ -339,6 +339,8 @@ export function LearnerModals({
             <a
               className="block break-all text-sm font-medium text-[#E45732] underline"
               href={shareUrl}
+              rel="noopener noreferrer"
+              target="_blank"
             >
               {shareUrl}
             </a>

@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import {
   SESSION_COOKIE_NAME,
-  SESSION_TTL_SECONDS,
+  buildClearedCookieOptions,
+  buildSessionCookieOptions,
   isHttpsRequest,
   signSessionToken,
   verifySessionToken,
@@ -16,27 +17,26 @@ type RequireSessionOptions = {
   allowPasswordChangePending?: boolean;
 };
 
-function buildCookieOptions(maxAge: number, secure: boolean) {
-  return {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    secure,
-    path: "/",
-    maxAge,
-  };
-}
+type CreateSessionOptions = {
+  rememberMe?: boolean;
+};
 
-export async function createSession(session: Session, req: Request): Promise<void> {
-  const token = await signSessionToken(session);
+export async function createSession(
+  session: Session,
+  req: Request,
+  options?: CreateSessionOptions
+): Promise<void> {
+  const rememberMe = options?.rememberMe === true;
+  const token = await signSessionToken(session, { rememberMe });
   cookies().set(
     SESSION_COOKIE_NAME,
     token,
-    buildCookieOptions(SESSION_TTL_SECONDS, isHttpsRequest(req))
+    buildSessionCookieOptions(isHttpsRequest(req), rememberMe)
   );
 }
 
 export async function clearSession(req: Request): Promise<void> {
-  cookies().set(SESSION_COOKIE_NAME, "", buildCookieOptions(0, isHttpsRequest(req)));
+  cookies().set(SESSION_COOKIE_NAME, "", buildClearedCookieOptions(isHttpsRequest(req)));
 }
 
 async function getSession(): Promise<Session | null> {

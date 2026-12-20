@@ -582,6 +582,7 @@ async function request<T>(
 export async function login(input: {
   identifier: string;
   password: string;
+  rememberMe?: boolean;
 }): Promise<ApiResult<{ user: AuthUser }>> {
   return request<{ user: AuthUser }>("/api/auth/login", {
     method: "POST",

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, KeyRound, LogOut, Menu, X } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Menu, UserRoundCheck, X } from "lucide-react";
 import {
   getAuthMe,
   getPublicSchoolProfile,
@@ -11,6 +11,7 @@ import {
   type AuthSession,
   type Role,
 } from "@/lib/api-client";
+import { getLandingRoute } from "@/lib/auth/redirect";
 import { LiveEventsProvider, useLiveEventStatus } from "@/lib/use-live-events";
 import { SkeletonCard, SkeletonTable } from "@/components/ui/skeleton";
 
@@ -89,18 +90,11 @@ const navGroupsByRole: Record<Role, NavGroup[]> = {
 };
 
 const roleDisplayLabels: Record<Role, string> = {
-  OWNER: "OWNER",
-  STAFF: "OFFICE STAFF",
-  INSTRUCTOR: "INSTRUCTOR",
-  LEARNER: "LEARNER",
+  OWNER: "Owner",
+  STAFF: "Staff",
+  INSTRUCTOR: "Instructor",
+  LEARNER: "Learner",
 };
-
-function getLandingRoute(role: Role): string {
-  if (role === "OWNER") return "/dashboard";
-  if (role === "STAFF") return "/learners";
-  if (role === "INSTRUCTOR") return "/today";
-  return "/my-lessons";
-}
 
 function isRouteActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -391,7 +385,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
             <div className="flex shrink-0 items-center gap-2.5">
               <LiveIndicator />
-              <span className="hidden whitespace-nowrap rounded-full border border-[#E5E7EB] bg-[#F8F9FB] px-4 py-1.5 text-[13px] font-semibold uppercase tracking-wide text-[#374151] sm:inline-flex">
+              <span className="hidden whitespace-nowrap rounded-full border border-[#E5E7EB] bg-[#F8F9FB] px-4 py-1.5 text-[13px] font-semibold text-[#374151] sm:inline-flex">
                 {roleDisplayLabels[session.role]}
               </span>
 
@@ -414,18 +408,27 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     role="menu"
                   >
                     <div className="border-b border-[#E5E7EB] px-3 py-2 sm:hidden">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#374151]">
+                      <p className="text-xs font-semibold text-[#374151]">
                         {roleDisplayLabels[session.role]}
                       </p>
                     </div>
                     <Link
-                      className="flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold text-[#111827] transition-colors duration-150 hover:bg-[#F8F9FB] focus-visible:bg-[#F8F9FB] focus-visible:outline-none"
+                      className="flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold text-[#111111] transition-colors duration-150 hover:bg-[#F8F9FB] focus-visible:bg-[#F8F9FB] focus-visible:outline-none"
                       href="/change-password"
                       role="menuitem"
                     >
                       <KeyRound aria-hidden="true" className="size-4 text-[#4B5563]" />
                       Change password
                     </Link>
+                    <button
+                      className="flex h-9 w-full items-center gap-2 rounded-xl px-3 text-left text-[13px] font-semibold text-[#111111] transition-colors duration-150 hover:bg-[#F8F9FB] focus-visible:bg-[#F8F9FB] focus-visible:outline-none"
+                      onClick={handleSignOut}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <UserRoundCheck aria-hidden="true" className="size-4 text-[#4B5563]" />
+                      Switch account
+                    </button>
                     <button
                       className="flex h-9 w-full items-center gap-2 rounded-xl px-3 text-left text-[13px] font-semibold text-[#CC4927] transition-colors duration-150 hover:bg-[#FDF2EE] focus-visible:bg-[#FDF2EE] focus-visible:outline-none"
                       onClick={handleSignOut}

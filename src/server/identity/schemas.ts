@@ -12,6 +12,7 @@ import { parseHhmmMinutes } from "@/lib/work-hours";
 export const loginSchema = z.object({
   identifier: loginIdentifierSchema,
   password: z.string().min(1, "Password is required"),
+  rememberMe: z.boolean().optional(),
 });
 
 export const changePasswordSchema = z

@@ -1,55 +1,83 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE_NAME, isHttpsRequest, verifySessionToken } from "@/lib/auth/jwt";
-import type { Role } from "@/lib/auth/jwt";
-
-const ROLE_LANDING_PATH: Record<Role, string> = {
-  OWNER: "/dashboard",
-  STAFF: "/learners",
-  INSTRUCTOR: "/today",
-  LEARNER: "/my-lessons",
-};
+import {
+  IDLE_REFRESH_INTERVAL_SECONDS,
+  SESSION_COOKIE_NAME,
+  buildClearedCookieOptions,
+  buildSessionCookieOptions,
+  inspectSessionToken,
+  isHttpsRequest,
+  signSessionToken,
+} from "@/lib/auth/jwt";
 
 function redirectTo(req: NextRequest, pathname: string): NextResponse {
   return NextResponse.redirect(new URL(pathname, req.url));
 }
 
 export async function middleware(req: NextRequest): Promise<NextResponse> {
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
 
   if (pathname === "/setup" || pathname.startsWith("/share/")) {
     return NextResponse.next();
   }
 
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const session = token ? await verifySessionToken(token) : null;
+  const inspected = token ? await inspectSessionToken(token) : null;
+  const secure = isHttpsRequest(req);
 
-  if (pathname === "/login") {
-    if (session) {
-      return redirectTo(req, ROLE_LANDING_PATH[session.role]);
+  if (inspected?.status === "timeout") {
+    if (pathname === "/login" && req.nextUrl.searchParams.get("reason") === "timeout") {
+      const response = NextResponse.next();
+      response.cookies.set(SESSION_COOKIE_NAME, "", buildClearedCookieOptions(secure));
+      return response;
     }
-    return NextResponse.next();
-  }
-
-  if (!session) {
-    const response = redirectTo(req, "/login");
-    if (token) {
-      response.cookies.set(SESSION_COOKIE_NAME, "", {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: isHttpsRequest(req),
-        path: "/",
-        maxAge: 0,
-      });
-    }
+    const response = redirectTo(req, "/login?reason=timeout");
+    response.cookies.set(SESSION_COOKIE_NAME, "", buildClearedCookieOptions(secure));
     return response;
   }
 
   if (pathname === "/") {
-    return redirectTo(req, ROLE_LANDING_PATH[session.role]);
+    const response = redirectTo(req, "/login");
+    if (token && (!inspected || inspected.status === "invalid")) {
+      response.cookies.set(SESSION_COOKIE_NAME, "", buildClearedCookieOptions(secure));
+    }
+    return response;
   }
 
-  return NextResponse.next();
+  if (pathname === "/login") {
+    const response = NextResponse.next();
+    if (token && (!inspected || inspected.status === "invalid")) {
+      response.cookies.set(SESSION_COOKIE_NAME, "", buildClearedCookieOptions(secure));
+    }
+    return response;
+  }
+
+  if (!inspected || inspected.status !== "valid") {
+    const nextTarget = `${pathname}${search}`;
+    const loginUrl = new URL("/login", req.url);
+    loginUrl.searchParams.set("next", nextTarget);
+    const response = NextResponse.redirect(loginUrl);
+    if (token) {
+      response.cookies.set(SESSION_COOKIE_NAME, "", buildClearedCookieOptions(secure));
+    }
+    return response;
+  }
+
+  const response = NextResponse.next();
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (nowSeconds - inspected.lastActive >= IDLE_REFRESH_INTERVAL_SECONDS) {
+    const refreshedToken = await signSessionToken(inspected.session, {
+      rememberMe: inspected.rememberMe,
+      lastActive: nowSeconds,
+      nowSeconds,
+    });
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      refreshedToken,
+      buildSessionCookieOptions(secure, inspected.rememberMe)
+    );
+  }
+  return response;
 }
 
 export const config = {
