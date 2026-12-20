@@ -228,6 +228,34 @@ export default function LearnerDetailPage() {
     setSuccess("Learner documents uploaded.");
   }
 
+  async function submitBookTest(
+    targetEnrollmentId: string,
+    targetDate: string,
+    targetVehicleId?: string
+  ) {
+    if (!learner) return;
+    setError(null);
+    setTestError(null);
+    setIsSaving(true);
+    const result = await bookLicenceTest(targetEnrollmentId, {
+      testDate: toIstIsoFromDateInput(targetDate),
+      vehicleId: targetVehicleId || undefined,
+    });
+    setIsSaving(false);
+    if ("error" in result) {
+      const { code, message } = result.error.error;
+      setTestError({
+        code,
+        message: formatTestErrorMessage(code, message, learner, targetDate),
+      });
+      return;
+    }
+
+    setIsTestOpen(false);
+    setSuccess("Licence test booked.");
+    await loadLearner();
+  }
+
   async function handleBookTest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!learner) return;
@@ -246,24 +274,18 @@ export default function LearnerDetailPage() {
       return;
     }
 
-    setIsSaving(true);
-    const result = await bookLicenceTest(parsed.data.enrollmentId, {
-      testDate: toIstIsoFromDateInput(parsed.data.testDate),
-      vehicleId: parsed.data.vehicleId,
-    });
-    setIsSaving(false);
-    if ("error" in result) {
-      const { code, message } = result.error.error;
-      setTestError({
-        code,
-        message: formatTestErrorMessage(code, message, learner, parsed.data.testDate),
-      });
-      return;
-    }
+    await submitBookTest(parsed.data.enrollmentId, parsed.data.testDate, parsed.data.vehicleId);
+  }
 
-    setIsTestOpen(false);
-    setSuccess("Licence test booked.");
-    await loadLearner();
+  async function handleBookOnEligibleDate() {
+    if (!learner || !learner.llrIssueDate) return;
+    const targetEnrollmentId = testEnrollmentId || eligibleForTest[0]?.id;
+    if (!targetEnrollmentId) return;
+    const eligibleDate = addDaysToDate(learner.llrIssueDate, 30);
+    const eligibleDateInput = formatDateInputIST(eligibleDate);
+    setTestDate(eligibleDateInput);
+    setTestEnrollmentId(targetEnrollmentId);
+    await submitBookTest(targetEnrollmentId, eligibleDateInput, testVehicleId || undefined);
   }
 
   async function handleRecordTestResult(testId: string, resultValue: TestResult) {
@@ -413,11 +435,25 @@ export default function LearnerDetailPage() {
 
       {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
       {testError ? (
-        <ErrorBanner
-          message={testError.message}
-          onDismiss={() => setTestError(null)}
-          title={formatErrorTitle(testError.code)}
-        />
+        <div className="space-y-2">
+          <ErrorBanner
+            message={testError.message}
+            onDismiss={() => setTestError(null)}
+            title={formatErrorTitle(testError.code)}
+          />
+          {testError.code === "LICENCE_NOT_ELIGIBLE" &&
+          llrEligibleFrom &&
+          (testEnrollmentId || eligibleForTest[0]?.id) ? (
+            <Button
+              isLoading={isSaving}
+              onClick={handleBookOnEligibleDate}
+              size="small"
+              variant="secondary"
+            >
+              Book on {formatDateIST(llrEligibleFrom)}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       {success ? (
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
@@ -903,7 +939,22 @@ export default function LearnerDetailPage() {
             ))}
           </Select>
           {testError ? (
-            <ErrorBanner message={testError.message} title={formatErrorTitle(testError.code)} />
+            <div className="space-y-2">
+              <ErrorBanner message={testError.message} title={formatErrorTitle(testError.code)} />
+              {testError.code === "LICENCE_NOT_ELIGIBLE" &&
+              llrEligibleFrom &&
+              (testEnrollmentId || eligibleForTest[0]?.id) ? (
+                <Button
+                  isLoading={isSaving}
+                  onClick={handleBookOnEligibleDate}
+                  size="small"
+                  type="button"
+                  variant="secondary"
+                >
+                  Book on {formatDateIST(llrEligibleFrom)}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button onClick={() => setIsTestOpen(false)} variant="secondary">
