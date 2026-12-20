@@ -227,6 +227,26 @@ export async function getSchoolScheduleSettings(
   return row ?? DEFAULT_SCHOOL_SCHEDULE;
 }
 
+export type PublicSchoolProfileDto = {
+  name: string;
+  address: string;
+  phone: string;
+};
+
+export async function getPublicSchoolProfile(): Promise<PublicSchoolProfileDto> {
+  const existing = await prisma.schoolProfile.findFirst({
+    orderBy: { createdAt: "asc" },
+    select: { name: true, address: true, phone: true },
+  });
+  return (
+    existing ?? {
+      name: "FirstGear Driving School",
+      address: "Pune, Maharashtra",
+      phone: "9820000001",
+    }
+  );
+}
+
 export async function getSchoolProfile(): Promise<SchoolProfileDto> {
   const existing = await prisma.schoolProfile.findFirst({
     orderBy: { createdAt: "asc" },
@@ -239,7 +259,7 @@ export async function getSchoolProfile(): Promise<SchoolProfileDto> {
   return {
     id: DEFAULT_SCHOOL_PROFILE_ID,
     name: "FirstGear Driving School",
-    address: "Pune",
+    address: "Pune, Maharashtra",
     phone: "9820000001",
     email: null,
     gstin: null,

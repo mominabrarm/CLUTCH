@@ -318,3 +318,30 @@ export async function createUser(input: CreateUserInput) {
     throw error;
   }
 }
+
+export async function listUsers() {
+  const users = await prisma.user.findMany({
+    orderBy: [{ createdAt: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      email: true,
+      role: true,
+      isActive: true,
+      createdAt: true,
+    },
+  });
+
+  return {
+    items: users.map((user) => ({
+      id: user.id,
+      name: user.name,
+      phone: user.phone,
+      email: user.email,
+      role: user.role,
+      isActive: user.isActive,
+      createdAt: user.createdAt.toISOString(),
+    })),
+  };
+}

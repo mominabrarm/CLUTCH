@@ -1562,7 +1562,7 @@ async function seedSchoolProfile(): Promise<void> {
     where: { id: "school-profile-default" },
     update: {
       name: "FirstGear Driving School",
-      address: "Pune",
+      address: "Pune, Maharashtra",
       phone: "9820000001",
       email: "owner@firstgear.local",
       openTime: "06:00",
@@ -1573,7 +1573,7 @@ async function seedSchoolProfile(): Promise<void> {
     create: {
       id: "school-profile-default",
       name: "FirstGear Driving School",
-      address: "Pune",
+      address: "Pune, Maharashtra",
       phone: "9820000001",
       email: "owner@firstgear.local",
       openTime: "06:00",

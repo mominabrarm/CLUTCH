@@ -53,6 +53,7 @@ type ComputedLine = DraftLineInput & {
 type SchoolHeader = {
   schoolName: string;
   schoolAddress: string;
+  schoolPhone: string;
   schoolGstin: string | null;
 };
 
@@ -61,6 +62,7 @@ export type InvoiceDto = {
   number: string;
   schoolName: string;
   schoolAddress: string;
+  schoolPhone: string;
   schoolGstin: string | null;
   learnerId: string;
   learnerName: string;
@@ -144,6 +146,7 @@ async function loadSchoolHeader(): Promise<SchoolHeader> {
   return {
     schoolName: school.name,
     schoolAddress: school.address,
+    schoolPhone: school.phone,
     schoolGstin: school.gstin,
   };
 }
@@ -157,6 +160,7 @@ function formatInvoice(invoice: InvoiceWithRelations, school: SchoolHeader): Inv
     number: invoice.number,
     schoolName: school.schoolName,
     schoolAddress: school.schoolAddress,
+    schoolPhone: school.schoolPhone,
     schoolGstin: school.schoolGstin,
     learnerId: invoice.enrollment.learnerId,
     learnerName: invoice.enrollment.learner.name,
