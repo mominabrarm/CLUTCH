@@ -24,7 +24,7 @@ import { Table, type TableColumn } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
-import { formatDateTimeIST, toIstIsoFromDateInput } from "@/lib/format";
+import { formatDateTimeIST, formatEnumLabel, toIstIsoFromDateInput } from "@/lib/format";
 
 const ENQUIRIES_EVENT_TYPES: readonly LiveEventType[] = [
   "enquiry.created",
@@ -187,7 +187,11 @@ export default function EnquiriesPage() {
         </div>
       ),
     },
-    { key: "source", header: "Source", render: (enquiry) => enquiry.source.replaceAll("_", " ") },
+    {
+      key: "source",
+      header: "Source",
+      render: (enquiry) => formatEnumLabel(enquiry.source),
+    },
     {
       key: "status",
       header: "Status",
@@ -250,7 +254,7 @@ export default function EnquiriesPage() {
           <option value="">All statuses</option>
           {enquiryStatuses.map((item) => (
             <option key={item} value={item}>
-              {item.replaceAll("_", " ")}
+              {formatEnumLabel(item)}
             </option>
           ))}
         </Select>
@@ -282,7 +286,7 @@ export default function EnquiriesPage() {
                     <StatusBadge status={enquiry.status} />
                   </div>
                   <p className="text-xs text-slate-600 tabular-nums">
-                    {enquiry.source.replaceAll("_", " ")} · {formatDateTimeIST(enquiry.createdAt)}
+                    {formatEnumLabel(enquiry.source)} · {formatDateTimeIST(enquiry.createdAt)}
                   </p>
                   {enquiry.lostReason ? (
                     <p className="text-xs text-slate-700">Lost reason: {enquiry.lostReason}</p>

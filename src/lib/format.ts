@@ -120,6 +120,19 @@ export function formatSchoolToastPrefix(schoolName?: string): string {
   return shortened || trimmed;
 }
 
+const ENUM_LABEL_OVERRIDES: Record<string, string> = {
+  LLR_EXPIRING: "LLR expiring",
+  WHATSAPP: "WhatsApp",
+};
+
+export function formatEnumLabel(value: string): string {
+  const override = ENUM_LABEL_OVERRIDES[value];
+  if (override) return override;
+  const normalized = value.trim().replaceAll("_", " ").toLowerCase();
+  if (!normalized) return "";
+  return `${normalized.charAt(0).toUpperCase()}${normalized.slice(1)}`;
+}
+
 export function formatVehicleLabel(vehicleName: string, makeModel?: string | null): string {
   const model = makeModel?.trim();
   return model ? `${vehicleName} · ${model}` : vehicleName;

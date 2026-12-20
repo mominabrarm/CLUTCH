@@ -1,4 +1,5 @@
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
+import { formatEnumLabel } from "@/lib/format";
 
 export type Status =
   | "ACTIVE"
@@ -57,7 +58,7 @@ type StatusBadgeProps = {
 };
 
 export function StatusBadge({ className, status }: StatusBadgeProps) {
-  const label = status.replaceAll("_", " ");
+  const label = formatEnumLabel(status);
 
   return (
     <Badge className={className} variant={statusVariants[status]}>

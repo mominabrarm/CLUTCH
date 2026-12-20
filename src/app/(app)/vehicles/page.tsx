@@ -32,6 +32,7 @@ import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import {
   formatDateIST,
   formatDateTimeIST,
+  formatEnumLabel,
   formatVehicleLabel,
   toIstIsoFromDateInput,
 } from "@/lib/format";
@@ -133,7 +134,7 @@ export default function VehiclesPage() {
       setError(result.error.error.message);
       return;
     }
-    setSuccess(`${vehicle.vehicleName} moved to ${nextStatus.replaceAll("_", " ")}.`);
+    setSuccess(`${vehicle.vehicleName} moved to ${formatEnumLabel(nextStatus).toLowerCase()}.`);
     setRefreshKey((value) => value + 1);
   }
 

@@ -26,7 +26,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
-import { formatDateTimeIST, formatRupees } from "@/lib/format";
+import { formatDateTimeIST, formatEnumLabel, formatRupees } from "@/lib/format";
 
 const INVOICES_EVENT_TYPES: readonly LiveEventType[] = ["invoice.issued", "payment.recorded"];
 
@@ -306,7 +306,7 @@ export default function InvoicesPage() {
           <option value="">All statuses</option>
           {(["DRAFT", "ISSUED", "PART_PAID", "PAID"] as InvoiceStatus[]).map((item) => (
             <option key={item} value={item}>
-              {item.replaceAll("_", " ")}
+              {formatEnumLabel(item)}
             </option>
           ))}
         </Select>

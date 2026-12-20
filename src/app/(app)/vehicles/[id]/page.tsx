@@ -39,6 +39,7 @@ import {
   formatDateIST,
   formatDateTimeIST,
   formatDateTimeInputIST,
+  formatEnumLabel,
   formatRupees,
   formatVehicleLabel,
   toIstIsoFromDateTimeInput,
@@ -152,7 +153,7 @@ export default function VehicleDetailPage() {
       setError(result.error.error.message);
       return;
     }
-    setSuccess(`Status changed to ${nextStatus.replaceAll("_", " ")}.`);
+    setSuccess(`Status changed to ${formatEnumLabel(nextStatus).toLowerCase()}.`);
     await loadVehicle();
   }
 
@@ -241,7 +242,9 @@ export default function VehicleDetailPage() {
       key: "type",
       header: "Type",
       render: (cost) => (
-        <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>{cost.type}</Badge>
+        <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>
+          {formatEnumLabel(cost.type)}
+        </Badge>
       ),
     },
     {
@@ -487,7 +490,9 @@ export default function VehicleDetailPage() {
               {costs.map((cost) => (
                 <li className="rounded-lg border border-slate-200 p-3" key={cost.id}>
                   <div className="flex items-center justify-between gap-2">
-                    <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>{cost.type}</Badge>
+                    <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>
+                      {formatEnumLabel(cost.type)}
+                    </Badge>
                     <span className="font-semibold text-slate-900 tabular-nums">
                       {formatRupees(cost.amount)}
                     </span>

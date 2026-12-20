@@ -29,6 +29,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import {
   formatDateInputIST,
+  formatEnumLabel,
   formatRupees,
   formatSchoolToastPrefix,
   formatTimeIST,
@@ -363,33 +364,62 @@ export default function DashboardPage() {
             <Card>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-slate-900">Attention alerts</h2>
-                {alerts.length ? <Badge variant="danger">{alerts.length}</Badge> : null}
+                {alerts.length ? (
+                  <Badge
+                    variant={
+                      alerts.some((item) => item.type === "BREAKDOWN") ? "danger" : "warning"
+                    }
+                  >
+                    {alerts.length}
+                  </Badge>
+                ) : null}
               </div>
               {alerts.length ? (
                 <ul className="mt-4 space-y-3">
-                  {alerts.map((alert) => (
-                    <li
-                      className="rounded-lg border border-red-200 border-l-4 border-l-red-600 bg-red-50 p-3 text-red-800"
-                      key={`${alert.type}-${alert.refId}`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge variant="danger">{alert.type.replaceAll("_", " ")}</Badge>
-                        <Link
-                          className="text-xs font-semibold text-red-900 underline"
-                          href={getAlertHref(alert)}
+                  {alerts.map((alert) => {
+                    const isBreakdown = alert.type === "BREAKDOWN";
+                    return (
+                      <li
+                        className={`rounded-lg border border-l-4 p-3 ${
+                          isBreakdown
+                            ? "border-red-200 border-l-red-600 bg-red-50 text-red-800"
+                            : "border-amber-200 border-l-amber-500 bg-amber-50 text-amber-900"
+                        }`}
+                        key={`${alert.type}-${alert.refId}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Badge variant={isBreakdown ? "danger" : "warning"}>
+                            {formatEnumLabel(alert.type)}
+                          </Badge>
+                          <Link
+                            className={`text-xs font-semibold underline ${
+                              isBreakdown ? "text-red-900" : "text-amber-950"
+                            }`}
+                            href={getAlertHref(alert)}
+                          >
+                            Inspect
+                          </Link>
+                        </div>
+                        <p
+                          className={`mt-1.5 text-sm font-medium ${
+                            isBreakdown ? "text-red-900" : "text-amber-950"
+                          }`}
                         >
-                          Inspect
-                        </Link>
-                      </div>
-                      <p className="mt-1.5 text-sm font-medium text-red-900">{alert.message}</p>
-                      {alert.vehicleName && alert.vehicleRegistration ? (
-                        <p className="mt-0.5 text-xs text-red-800 tabular-nums">
-                          {formatVehicleLabel(alert.vehicleName, alert.makeModel)} ·{" "}
-                          {alert.vehicleRegistration}
+                          {alert.message}
                         </p>
-                      ) : null}
-                    </li>
-                  ))}
+                        {alert.vehicleName && alert.vehicleRegistration ? (
+                          <p
+                            className={`mt-0.5 text-xs tabular-nums ${
+                              isBreakdown ? "text-red-800" : "text-amber-800"
+                            }`}
+                          >
+                            {formatVehicleLabel(alert.vehicleName, alert.makeModel)} ·{" "}
+                            {alert.vehicleRegistration}
+                          </p>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <div className="mt-4">
