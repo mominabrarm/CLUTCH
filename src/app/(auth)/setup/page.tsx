@@ -117,21 +117,21 @@ export default function SetupPage() {
 
   if (isChecking) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F9FB] px-4">
         <Spinner label="Checking school setup" />
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <main className="flex min-h-screen items-center justify-center bg-[#F8F9FB] px-4 py-10">
+      <div className="w-full max-w-lg rounded-lg border border-[#E5E7EB] bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-6">
-          <p className="text-xs font-semibold uppercase tracking-wide text-primary">Clutch</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#E45732]">Clutch</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#111111]">
             Set up your driving school
           </h1>
-          <p className="mt-1.5 text-sm text-slate-600">
+          <p className="mt-1.5 text-sm text-[#4B5563]">
             Create your school profile and the first owner account. This can only be done once.
           </p>
         </div>
@@ -144,7 +144,7 @@ export default function SetupPage() {
 
         <form className="space-y-5" noValidate onSubmit={handleSubmit}>
           <fieldset className="space-y-4">
-            <legend className="text-sm font-semibold text-slate-900">Your school</legend>
+            <legend className="text-sm font-semibold text-[#111111]">Your school</legend>
             <Input
               error={fieldErrors.schoolName}
               label="School name"
@@ -186,8 +186,8 @@ export default function SetupPage() {
             </div>
           </fieldset>
 
-          <fieldset className="space-y-4 border-t border-slate-200 pt-5">
-            <legend className="text-sm font-semibold text-slate-900">Owner account</legend>
+          <fieldset className="space-y-4 border-t border-[#E5E7EB] pt-5">
+            <legend className="text-sm font-semibold text-[#111111]">Owner account</legend>
             <Input
               autoComplete="name"
               error={fieldErrors.name}

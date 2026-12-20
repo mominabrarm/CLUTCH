@@ -207,12 +207,12 @@ export default function VehiclesPage() {
       render: (vehicle) => (
         <div>
           <Link
-            className="font-medium text-primary hover:underline"
+            className="font-medium text-[#E45732] hover:underline"
             href={`/vehicles/${vehicle.id}`}
           >
             {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}
           </Link>
-          <p className="text-xs text-slate-600 tabular-nums">
+          <p className="text-xs text-[#4B5563] tabular-nums">
             {vehicle.registration} · {vehicle.type} ·{" "}
             {vehicle.isDualControl ? "Dual control" : "Standard"}
           </p>
@@ -251,7 +251,7 @@ export default function VehiclesPage() {
       render: (vehicle) => (
         <div className="flex justify-end gap-2">
           <Link
-            className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-9 items-center rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#374151] hover:bg-[#F8F9FB]"
             href={`/vehicles/${vehicle.id}`}
           >
             Details & costs
@@ -323,7 +323,7 @@ export default function VehiclesPage() {
             <ul className="mt-3 divide-y divide-red-200 rounded-md border border-red-200 bg-white">
               {affectedLessons.map((lesson) => (
                 <li
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm text-slate-900"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm text-[#111111]"
                   key={lesson.id}
                 >
                   <span className="font-medium tabular-nums">
@@ -333,7 +333,7 @@ export default function VehiclesPage() {
                     {lesson.learnerName} · {lesson.instructorName}
                   </span>
                   <Link
-                    className="text-xs font-medium text-primary hover:underline"
+                    className="text-xs font-medium text-[#E45732] hover:underline"
                     href="/booking"
                   >
                     Reassign in Booking
@@ -361,19 +361,19 @@ export default function VehiclesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <Link
-                        className="font-semibold text-primary hover:underline"
+                        className="font-semibold text-[#E45732] hover:underline"
                         href={`/vehicles/${vehicle.id}`}
                       >
                         {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}
                       </Link>
-                      <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                      <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
                         {vehicle.registration} · {vehicle.type} ·{" "}
                         {vehicle.isDualControl ? "Dual control" : "Standard"}
                       </p>
                     </div>
                     <StatusBadge status={vehicle.status} />
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 tabular-nums">
+                  <div className="grid grid-cols-2 gap-2 text-xs text-[#4B5563] tabular-nums">
                     <span>Insurance: {formatDateIST(vehicle.insuranceDueOn)}</span>
                     <span>Service: {formatDateIST(vehicle.serviceDueOn)}</span>
                     <span>Breakdowns: {vehicle.breakdownCount}</span>
@@ -381,7 +381,7 @@ export default function VehiclesPage() {
                   </div>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Link
-                      className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                      className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#374151] hover:bg-[#F8F9FB]"
                       href={`/vehicles/${vehicle.id}`}
                     >
                       Details & costs
@@ -469,7 +469,7 @@ export default function VehiclesPage() {
             type="date"
             value={serviceDueOn}
           />
-          <label className="flex min-h-11 items-center gap-3 text-sm text-slate-800">
+          <label className="flex min-h-11 items-center gap-3 text-sm text-[#111827]">
             <input
               checked={isDualControl}
               className="size-4 accent-primary"

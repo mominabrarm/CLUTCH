@@ -459,7 +459,7 @@ export default function InstructorsPage() {
           isOwner ? (
             <div className="flex flex-wrap gap-2">
               <Link
-                className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#374151] hover:bg-[#F8F9FB]"
                 href="/users?role=INSTRUCTOR"
               >
                 Users directory
@@ -587,8 +587,8 @@ export default function InstructorsPage() {
                 <Card className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-semibold text-slate-900">{instructor.name}</p>
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="font-semibold text-[#111111]">{instructor.name}</p>
+                      <p className="mt-1 text-xs text-[#4B5563]">
                         {formatEnumLabel(instructor.gender)} ·{" "}
                         {formatWorkHoursLabel(instructor.workStart, instructor.workEnd)}
                       </p>
@@ -743,7 +743,7 @@ export default function InstructorsPage() {
             <ErrorBanner message={editError} onDismiss={() => setEditError(null)} tone="warning" />
           ) : null}
           {schoolProfile ? (
-            <p className="text-xs text-slate-600 tabular-nums">
+            <p className="text-xs text-[#4B5563] tabular-nums">
               Must be between {schoolProfile.openTime} and {schoolProfile.closeTime} (at least 1
               hour, in {schoolProfile.slotStepMinutes}-minute steps).
             </p>

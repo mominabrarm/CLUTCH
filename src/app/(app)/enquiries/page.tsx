@@ -221,12 +221,12 @@ export default function EnquiriesPage() {
       render: (enquiry) => (
         <div>
           <Link
-            className="font-medium text-primary hover:underline"
+            className="font-medium text-[#E45732] hover:underline"
             href={`/learners/${enquiry.learnerId}`}
           >
             {enquiry.name}
           </Link>
-          <p className="text-xs text-slate-600 tabular-nums">{enquiry.phone}</p>
+          <p className="text-xs text-[#4B5563] tabular-nums">{enquiry.phone}</p>
         </div>
       ),
     },
@@ -277,7 +277,7 @@ export default function EnquiriesPage() {
           ) : null}
           {enquiry.status === "NEW" ? (
             <Link
-              className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-9 items-center rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#374151] hover:bg-[#F8F9FB]"
               href={`/booking?learnerId=${enquiry.learnerId}&trial=1`}
             >
               Book trial
@@ -336,16 +336,16 @@ export default function EnquiriesPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <Link
-                        className="font-semibold text-primary hover:underline"
+                        className="font-semibold text-[#E45732] hover:underline"
                         href={`/learners/${enquiry.learnerId}`}
                       >
                         {enquiry.name}
                       </Link>
-                      <p className="text-xs text-slate-600 tabular-nums">{enquiry.phone}</p>
+                      <p className="text-xs text-[#4B5563] tabular-nums">{enquiry.phone}</p>
                     </div>
                     <StatusBadge status={enquiry.status} />
                   </div>
-                  <p className="text-xs text-slate-600 tabular-nums">
+                  <p className="text-xs text-[#4B5563] tabular-nums">
                     {formatEnumLabel(enquiry.source)} · {formatDateTimeIST(enquiry.createdAt)}
                   </p>
                   {enquiry.interestedCourseName ? (
@@ -354,7 +354,7 @@ export default function EnquiriesPage() {
                     </p>
                   ) : null}
                   {enquiry.lostReason ? (
-                    <p className="text-xs text-slate-700">Lost reason: {enquiry.lostReason}</p>
+                    <p className="text-xs text-[#374151]">Lost reason: {enquiry.lostReason}</p>
                   ) : null}
                   {enquiry.status !== "LOST" && enquiry.status !== "CONVERTED" ? (
                     <div className="flex flex-wrap gap-2 pt-1">
@@ -366,7 +366,7 @@ export default function EnquiriesPage() {
                       </Link>
                       {enquiry.status === "NEW" ? (
                         <Link
-                          className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#374151] hover:bg-[#F8F9FB]"
                           href={`/booking?learnerId=${enquiry.learnerId}&trial=1`}
                         >
                           Book trial
@@ -459,7 +459,7 @@ export default function EnquiriesPage() {
             required
             value={pickupAddress}
           />
-          <label className="flex min-h-11 items-center gap-3 text-sm text-slate-800">
+          <label className="flex min-h-11 items-center gap-3 text-sm text-[#111827]">
             <input
               checked={prefersWomanInstructor}
               className="size-4 accent-primary"

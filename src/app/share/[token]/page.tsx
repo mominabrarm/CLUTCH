@@ -50,7 +50,7 @@ export default function SharedProgressPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50">
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F9FB]">
         <Spinner label="Loading shared progress" />
       </main>
     );
@@ -79,14 +79,14 @@ export default function SharedProgressPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             {progress.courseName ? (
-              <h2 className="text-base font-semibold text-slate-900">{progress.courseName}</h2>
+              <h2 className="text-base font-semibold text-[#111111]">{progress.courseName}</h2>
             ) : null}
             {progress.lessonCount > 0 ? (
-              <p className="mt-1.5 text-sm text-slate-600 tabular-nums">
+              <p className="mt-1.5 text-sm text-[#4B5563] tabular-nums">
                 Lesson {progress.lessonsDone} of {progress.lessonCount} completed
               </p>
             ) : (
-              <p className="mt-1.5 text-sm text-slate-600">No course progress available.</p>
+              <p className="mt-1.5 text-sm text-[#4B5563]">No course progress available.</p>
             )}
           </div>
           <Badge variant={progress.isReady ? "success" : "neutral"}>
@@ -96,13 +96,13 @@ export default function SharedProgressPage() {
       </Card>
 
       <Card>
-        <h2 className="text-base font-semibold text-slate-900">Progress notes</h2>
+        <h2 className="text-base font-semibold text-[#111111]">Progress notes</h2>
         {progress.notes.length ? (
-          <ul className="mt-3 divide-y divide-slate-100">
+          <ul className="mt-3 divide-y divide-[#E5E7EB]">
             {progress.notes.map((note, index) => (
               <li className="py-4" key={`${note.date}-${index}`}>
                 <div className="flex items-center justify-between gap-3">
-                  <time className="text-xs text-slate-600 tabular-nums">
+                  <time className="text-xs text-[#4B5563] tabular-nums">
                     {formatDateTimeIST(note.date)}
                   </time>
                   <Badge variant="primary">Rating {note.rating}/5</Badge>
@@ -115,7 +115,7 @@ export default function SharedProgressPage() {
                   ))}
                 </div>
                 {note.comment ? (
-                  <p className="mt-2 text-sm text-slate-800">{note.comment}</p>
+                  <p className="mt-2 text-sm text-[#111827]">{note.comment}</p>
                 ) : null}
               </li>
             ))}

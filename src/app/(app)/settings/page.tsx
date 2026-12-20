@@ -296,8 +296,8 @@ export default function SettingsPage() {
       <Card>
         <form className="space-y-6" noValidate onSubmit={handleSubmit}>
           <fieldset className="space-y-4">
-            <legend className="text-sm font-semibold text-slate-900">School details</legend>
-            <p className="text-xs text-slate-600">
+            <legend className="text-sm font-semibold text-[#111111]">School details</legend>
+            <p className="text-xs text-[#4B5563]">
               School details: shown on the login page, invoices and learner pages
             </p>
             <Input
@@ -340,9 +340,9 @@ export default function SettingsPage() {
             </div>
           </fieldset>
 
-          <fieldset className="space-y-4 border-t border-slate-200 pt-5">
-            <legend className="text-sm font-semibold text-slate-900">Opening hours</legend>
-            <p className="text-xs text-slate-600">
+          <fieldset className="space-y-4 border-t border-[#E5E7EB] pt-5">
+            <legend className="text-sm font-semibold text-[#111111]">Opening hours</legend>
+            <p className="text-xs text-[#4B5563]">
               Opening hours: lessons can only be booked inside these times
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -374,8 +374,8 @@ export default function SettingsPage() {
             </p>
           </fieldset>
 
-          <fieldset className="space-y-4 border-t border-slate-200 pt-5">
-            <legend className="text-sm font-semibold text-slate-900">Booking start times</legend>
+          <fieldset className="space-y-4 border-t border-[#E5E7EB] pt-5">
+            <legend className="text-sm font-semibold text-[#111111]">Booking start times</legend>
             <div className="max-w-xs">
               <Select
                 error={fieldErrors.slotStepMinutes}
@@ -391,20 +391,20 @@ export default function SettingsPage() {
                 <option value="60">60 min</option>
               </Select>
             </div>
-            <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-700 tabular-nums">
+            <p className="rounded-md bg-[#F8F9FB] px-3 py-2 text-xs text-[#374151] tabular-nums">
               {startTimesPreview}
             </p>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[#4B5563]">
               Lesson length is set per course in{" "}
-              <Link className="font-medium text-primary underline" href="/courses">
+              <Link className="font-medium text-[#E45732] underline" href="/courses">
                 Courses
               </Link>{" "}
               (20–120 minutes)
             </p>
           </fieldset>
 
-          <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
-            <p className="text-xs text-slate-600">
+          <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-lg border border-[#E5E7EB] bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+            <p className="text-xs text-[#4B5563]">
               {hasChanges ? "You have unsaved changes." : "All settings saved."}
             </p>
             <Button disabled={!hasChanges} isLoading={isSaving} type="submit">

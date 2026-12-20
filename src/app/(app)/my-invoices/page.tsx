@@ -95,18 +95,18 @@ export default function MyInvoicesPage() {
                 <Card className="space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
                         {invoice.schoolName}
                         {invoice.schoolAddress ? ` · ${invoice.schoolAddress}` : ""}
                         {invoice.schoolPhone ? ` · ${invoice.schoolPhone}` : ""}
                         {invoice.schoolGstin ? ` · GSTIN ${invoice.schoolGstin}` : " · GSTIN —"}
                       </p>
-                      <p className="mt-1 font-semibold text-slate-900 tabular-nums">
+                      <p className="mt-1 font-semibold text-[#111111] tabular-nums">
                         {invoice.number}
                       </p>
-                      <p className="mt-0.5 text-sm text-slate-600">{invoice.courseName}</p>
+                      <p className="mt-0.5 text-sm text-[#4B5563]">{invoice.courseName}</p>
                       {invoice.issuedAt ? (
-                        <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                        <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
                           Issued {formatDateTimeIST(invoice.issuedAt)}
                         </p>
                       ) : null}
@@ -115,20 +115,20 @@ export default function MyInvoicesPage() {
                   </div>
 
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
                       School fee lines (18% GST)
                     </p>
-                    <ul className="mt-2 divide-y divide-slate-100">
+                    <ul className="mt-2 divide-y divide-[#E5E7EB]">
                       {schoolLines.map((line, index) => (
                         <li
                           className="flex items-center justify-between gap-4 py-2 text-sm"
                           key={`${line.lineType}-${index}`}
                         >
-                          <span className="text-slate-800">
+                          <span className="text-[#111827]">
                             {line.description} ({line.quantity} × {formatRupees(line.unitPrice)} +
                             GST {formatRupees(line.gstAmount)})
                           </span>
-                          <span className="font-medium text-slate-900 tabular-nums">
+                          <span className="font-medium text-[#111111] tabular-nums">
                             {formatRupees(line.lineTotal)}
                           </span>
                         </li>
@@ -138,17 +138,17 @@ export default function MyInvoicesPage() {
 
                   {govtLines.length ? (
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
                         Government licence fees (untaxed)
                       </p>
-                      <ul className="mt-2 divide-y divide-slate-100">
+                      <ul className="mt-2 divide-y divide-[#E5E7EB]">
                         {govtLines.map((line, index) => (
                           <li
                             className="flex items-center justify-between gap-4 py-2 text-sm"
                             key={`${line.lineType}-${index}`}
                           >
-                            <span className="text-slate-800">{line.description}</span>
-                            <span className="font-medium text-slate-900 tabular-nums">
+                            <span className="text-[#111827]">{line.description}</span>
+                            <span className="font-medium text-[#111111] tabular-nums">
                               {formatRupees(line.lineTotal)}
                             </span>
                           </li>
@@ -157,17 +157,17 @@ export default function MyInvoicesPage() {
                     </div>
                   ) : null}
 
-                  <dl className="grid grid-cols-2 gap-2 border-t border-slate-200 pt-3 text-sm tabular-nums">
-                    <dt className="text-slate-600">Grand total</dt>
-                    <dd className="text-right font-medium text-slate-900">
+                  <dl className="grid grid-cols-2 gap-2 border-t border-[#E5E7EB] pt-3 text-sm tabular-nums">
+                    <dt className="text-[#4B5563]">Grand total</dt>
+                    <dd className="text-right font-medium text-[#111111]">
                       {formatRupees(invoice.grandTotal)}
                     </dd>
-                    <dt className="text-slate-600">Paid</dt>
-                    <dd className="text-right font-medium text-slate-900">
+                    <dt className="text-[#4B5563]">Paid</dt>
+                    <dd className="text-right font-medium text-[#111111]">
                       {formatRupees(invoice.paidTotal)}
                     </dd>
-                    <dt className="font-semibold text-slate-900">Balance due</dt>
-                    <dd className="text-right font-semibold text-slate-900">
+                    <dt className="font-semibold text-[#111111]">Balance due</dt>
+                    <dd className="text-right font-semibold text-[#111111]">
                       {formatRupees(invoice.balance)}
                     </dd>
                   </dl>

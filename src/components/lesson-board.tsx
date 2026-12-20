@@ -215,14 +215,14 @@ export function CancelLessonDialog({
         {error ? (
           <ErrorBanner code={errorCode} message={error} title="Unable to cancel lesson" />
         ) : null}
-        <p className="text-sm text-slate-700 tabular-nums">
+        <p className="text-sm text-[#374151] tabular-nums">
           {formatDateTimeIST(lesson.startsAt)} · {lesson.learnerName} ·{" "}
           {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
-          <span className="block text-xs text-slate-500">{lesson.vehicleRegistration}</span>
+          <span className="block text-xs text-[#4B5563]">{lesson.vehicleRegistration}</span>
         </p>
 
         {lesson.isTrial ? (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+          <div className="rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] p-3 text-sm text-[#374151]">
             This is a trial lesson with no course credit attached. Cancelling frees the slot for
             other learners.
           </div>
@@ -637,7 +637,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
             <ul className="mt-3 divide-y divide-red-200 rounded-md border border-red-200 bg-white">
               {breakdownLessons.map((affected) => (
                 <li
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm text-slate-900"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm text-[#111111]"
                   key={affected.id}
                 >
                   <span className="font-medium tabular-nums">
@@ -673,23 +673,23 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
             <Card className="space-y-4" key={lesson.id}>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <p className="font-semibold text-slate-900 tabular-nums">
+                  <p className="font-semibold text-[#111111] tabular-nums">
                     {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                   </p>
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="mt-1 text-sm text-[#4B5563]">
                     {lesson.learnerName} · {lesson.instructorName} ·{" "}
                     {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
                   </p>
-                  <p className="text-xs text-slate-500 tabular-nums">
+                  <p className="text-xs text-[#4B5563] tabular-nums">
                     {lesson.vehicleRegistration}
                   </p>
-                  <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                  <p className="mt-1 text-xs text-[#4B5563] tabular-nums">
                     {formatLessonProgressLabel(lesson)}
                     {lesson.isTrial && lesson.lessonNumber !== null ? " · Trial" : ""}
                     {lesson.isExtra ? ` · Extra (₹${lesson.chargeAmount})` : ""}
                   </p>
                   {lesson.pickupAddress ? (
-                    <p className="mt-1 text-xs text-slate-600">Pickup: {lesson.pickupAddress}</p>
+                    <p className="mt-1 text-xs text-[#4B5563]">Pickup: {lesson.pickupAddress}</p>
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -793,7 +793,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       <Modal isOpen={Boolean(moveTarget)} onClose={() => setMoveTarget(null)} title="Move lesson">
         {moveTarget ? (
           <form className="space-y-4" noValidate onSubmit={handleMove}>
-            <p className="text-sm leading-6 text-slate-600">
+            <p className="text-sm leading-6 text-[#4B5563]">
               Lessons can be moved at least 3 hours before their current start time without using an
               extra credit.
             </p>
@@ -854,17 +854,17 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
               <ErrorBanner message={noteError} onDismiss={() => setNoteError(null)} />
             ) : null}
             <fieldset>
-              <legend className="text-sm font-medium text-slate-800">Skills practised</legend>
+              <legend className="text-sm font-medium text-[#111827]">Skills practised</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {skillOptions.map((skill) => {
                   const isSelected = skills.includes(skill);
                   return (
                     <button
                       aria-pressed={isSelected}
-                      className={`min-h-10 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      className={`min-h-10 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] ${
                         isSelected
-                          ? "border-indigo-500 bg-indigo-50 text-indigo-800"
-                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          ? "border-indigo-500 bg-[#FDF2EE] text-indigo-800"
+                          : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
                       }`}
                       key={skill}
                       onClick={() => toggleSkill(skill)}
@@ -877,14 +877,14 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
               </div>
             </fieldset>
             <fieldset>
-              <legend className="text-sm font-medium text-slate-800">Rating (1–5)</legend>
+              <legend className="text-sm font-medium text-[#111827]">Rating (1–5)</legend>
               <div className="mt-2 flex gap-2">
                 {[1, 2, 3, 4, 5].map((score) => (
                   <label
                     className={`flex size-11 cursor-pointer items-center justify-center rounded-lg border text-sm font-semibold tabular-nums ${
                       rating === String(score)
-                        ? "border-primary bg-indigo-50 text-primary"
-                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        ? "border-[#E45732] bg-[#FDF2EE] text-[#E45732]"
+                        : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
                     }`}
                     key={score}
                   >

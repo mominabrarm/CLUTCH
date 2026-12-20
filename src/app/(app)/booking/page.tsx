@@ -966,7 +966,7 @@ function BookingContent() {
             {session?.role !== "LEARNER" ? (
               <div className="relative" ref={learnerPickerRef}>
                 <label
-                  className="block text-sm font-medium text-slate-800"
+                  className="block text-sm font-medium text-[#111827]"
                   htmlFor="booking-learner-search"
                 >
                   Learner
@@ -977,7 +977,7 @@ function BookingContent() {
                     aria-controls="booking-learner-listbox"
                     aria-expanded={isLearnerMenuOpen}
                     autoComplete="off"
-                    className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-10 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+                    className="h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-3 pr-10 text-sm text-[#111111] placeholder:text-[#4B5563] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] focus-visible:ring-offset-1"
                     id="booking-learner-search"
                     onChange={(event) => {
                       const value = event.target.value;
@@ -1009,7 +1009,7 @@ function BookingContent() {
                   {learnerSearch ? (
                     <button
                       aria-label="Clear learner selection"
-                      className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-[#4B5563] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
                       onClick={() => {
                         setLearnerId("");
                         setLearnerSearch("");
@@ -1032,7 +1032,7 @@ function BookingContent() {
 
                 {isLearnerMenuOpen ? (
                   <div
-                    className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                    className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-[#E5E7EB] bg-white py-1 shadow-lg"
                     id="booking-learner-listbox"
                   >
                     {topMatchingLearners.length ? (
@@ -1043,8 +1043,8 @@ function BookingContent() {
                             <li key={learner.id}>
                               <button
                                 aria-selected={isSelected}
-                                className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${
-                                  isSelected ? "bg-indigo-50" : ""
+                                className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-[#F8F9FB] focus-visible:bg-[#F8F9FB] focus-visible:outline-none ${
+                                  isSelected ? "bg-[#FDF2EE]" : ""
                                 }`}
                                 onClick={() => {
                                   setLearnerId(learner.id);
@@ -1062,10 +1062,10 @@ function BookingContent() {
                                 type="button"
                               >
                                 <span className="min-w-0">
-                                  <span className="block truncate font-medium text-slate-900">
+                                  <span className="block truncate font-medium text-[#111111]">
                                     {learner.name}
                                   </span>
-                                  <span className="block truncate text-xs text-slate-600 tabular-nums">
+                                  <span className="block truncate text-xs text-[#4B5563] tabular-nums">
                                     {learner.phone}
                                     {learner.activeEnrollment
                                       ? ` · ${learner.activeEnrollment.courseName}`
@@ -1079,10 +1079,10 @@ function BookingContent() {
                         })}
                       </ul>
                     ) : (
-                      <p className="px-3 py-2.5 text-sm text-slate-600">No matching learners.</p>
+                      <p className="px-3 py-2.5 text-sm text-[#4B5563]">No matching learners.</p>
                     )}
                     {filteredLearners.length > 8 ? (
-                      <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">
+                      <p className="border-t border-slate-100 px-3 py-1.5 text-xs text-[#4B5563]">
                         Showing top 8 of {filteredLearners.length} matches. Keep typing to narrow.
                       </p>
                     ) : null}
@@ -1091,8 +1091,8 @@ function BookingContent() {
               </div>
             ) : (
               <div>
-                <p className="text-sm font-medium text-slate-800">Learner</p>
-                <p className="mt-2 text-sm text-slate-700">{session.name}</p>
+                <p className="text-sm font-medium text-[#111827]">Learner</p>
+                <p className="mt-2 text-sm text-[#374151]">{session.name}</p>
               </div>
             )}
 
@@ -1113,7 +1113,7 @@ function BookingContent() {
           </div>
 
           {selectedLearnerSummary ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-2 text-xs text-[#374151]">
               <StatusBadge status={selectedLearnerSummary.status} />
               {selectedLearnerSummary.activeEnrollment ? (
                 <span className="tabular-nums">
@@ -1174,10 +1174,10 @@ function BookingContent() {
                     return (
                       <button
                         aria-pressed={active}
-                        className={`min-h-8 rounded-md border px-2.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        className={`min-h-8 rounded-md border px-2.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] ${
                           active
-                            ? "border-primary bg-primary text-white"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                            ? "border-[#E45732] bg-[#E45732] text-white"
+                            : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
                         }`}
                         key={minutes}
                         onClick={() => {
@@ -1193,7 +1193,7 @@ function BookingContent() {
                   })}
                 </div>
                 {endTimeLabel && !durationCheck.error ? (
-                  <p className="text-xs font-medium text-slate-700 tabular-nums">
+                  <p className="text-xs font-medium text-[#374151] tabular-nums">
                     Ends at {endTimeLabel}
                   </p>
                 ) : null}
@@ -1216,7 +1216,7 @@ function BookingContent() {
             {isStaffOrOwner ? (
               <div className="flex flex-col justify-end gap-2 pb-1">
                 {isSelectedProspect ? (
-                  <label className="flex min-h-9 items-center gap-2.5 text-sm text-slate-800">
+                  <label className="flex min-h-9 items-center gap-2.5 text-sm text-[#111827]">
                     <input
                       checked={isTrial}
                       className="size-4 accent-primary"
@@ -1232,7 +1232,7 @@ function BookingContent() {
                     Book as trial lesson
                   </label>
                 ) : null}
-                <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
+                <label className="flex min-h-9 items-center gap-2.5 text-xs text-[#374151]">
                   <input
                     checked={femaleOnly}
                     className="size-4 accent-primary"
@@ -1265,15 +1265,15 @@ function BookingContent() {
           </div>
 
           {!activeLearnerId && session?.role !== "LEARNER" ? (
-            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+            <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F8F9FB] px-3 py-2.5 text-sm text-[#4B5563]">
               Choose a learner, start time, and duration to check free instructors and vehicles.
             </div>
           ) : !startTime ? (
-            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+            <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F8F9FB] px-3 py-2.5 text-sm text-[#4B5563]">
               Enter a start time to see free instructors and auto-select a vehicle.
             </div>
           ) : isCheckingAvailability ? (
-            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700">
+            <div className="flex items-center gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-3 text-sm text-[#374151]">
               <Spinner label="Checking availability" />
             </div>
           ) : availabilityError ? (
@@ -1291,7 +1291,7 @@ function BookingContent() {
                   <div className="flex flex-wrap gap-2">
                     {availability.suggestions.map((suggestion) => (
                       <button
-                        className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 transition-colors hover:border-primary hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary tabular-nums"
+                        className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-[#111111] transition-colors hover:border-[#E45732] hover:bg-[#FDF2EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] tabular-nums"
                         key={`${suggestion.startsAt}-${suggestion.instructorId}-${suggestion.vehicleId}`}
                         onClick={() => handleApplySuggestion(suggestion)}
                         type="button"
@@ -1303,7 +1303,7 @@ function BookingContent() {
                             suggestion.makeModel
                           )}
                         </span>
-                        <span className="block text-[11px] font-normal text-slate-500">
+                        <span className="block text-xs font-normal text-[#4B5563]">
                           {suggestion.vehicleRegistration}
                         </span>
                       </button>
@@ -1315,7 +1315,7 @@ function BookingContent() {
           ) : readyToQueryAvailability ? (
             <div className="space-y-5">
               <fieldset>
-                <legend className="text-sm font-medium text-slate-800">
+                <legend className="text-sm font-medium text-[#111827]">
                   Free instructors
                   {endTimeLabel
                     ? ` (${formatHhmmLabel(startTime)} – ${formatHhmmLabel(endTimeLabel)})`
@@ -1327,10 +1327,10 @@ function BookingContent() {
                       const isSelected = selectedInstructorId === option.instructorId;
                       return (
                         <label
-                          className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 focus-within:ring-2 focus-within:ring-primary ${
+                          className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 focus-within:ring-2 focus-within:ring-[#E45732] ${
                             isSelected
-                              ? "border-primary bg-indigo-50"
-                              : "border-slate-200 bg-white hover:bg-slate-50"
+                              ? "border-[#E45732] bg-[#FDF2EE]"
+                              : "border-[#E5E7EB] bg-white hover:bg-[#F8F9FB]"
                           }`}
                           key={option.instructorId}
                         >
@@ -1347,17 +1347,17 @@ function BookingContent() {
                             value={option.instructorId}
                           />
                           <span>
-                            <span className="block text-sm font-medium text-slate-900">
+                            <span className="block text-sm font-medium text-[#111111]">
                               {option.instructorName}
                             </span>
-                            <span className="block text-xs text-slate-600">{option.detail}</span>
+                            <span className="block text-xs text-[#4B5563]">{option.detail}</span>
                           </span>
                         </label>
                       );
                     })}
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm text-slate-600">No free instructors for this time.</p>
+                  <p className="mt-2 text-sm text-[#4B5563]">No free instructors for this time.</p>
                 )}
               </fieldset>
 
@@ -1372,8 +1372,8 @@ function BookingContent() {
                           aria-pressed={active}
                           className={`min-h-9 rounded-lg border px-3 text-xs font-medium transition-colors ${
                             active
-                              ? "border-primary bg-primary text-white"
-                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                              ? "border-[#E45732] bg-[#E45732] text-white"
+                              : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
                           }`}
                           key={kind}
                           onClick={() => handleSelectVehicleTypeFilter(kind)}
@@ -1414,14 +1414,14 @@ function BookingContent() {
                           ))}
                         </Select>
                         {selectedVehicle ? (
-                          <div className="mt-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5">
-                            <p className="text-xs font-medium text-slate-900">
+                          <div className="mt-1.5 rounded-md border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-1.5">
+                            <p className="text-xs font-medium text-[#111111]">
                               {formatVehicleLabel(
                                 selectedVehicle.vehicleName,
                                 selectedVehicle.makeModel
                               )}
                             </p>
-                            <p className="text-[11px] text-slate-500 tabular-nums">
+                            <p className="text-xs text-[#4B5563] tabular-nums">
                               {selectedVehicle.registration}
                             </p>
                           </div>
@@ -1433,7 +1433,7 @@ function BookingContent() {
                     );
                   })()
                 ) : (
-                  <p className="text-sm text-slate-600">No free vehicles for this time.</p>
+                  <p className="text-sm text-[#4B5563]">No free vehicles for this time.</p>
                 )}
               </div>
             </div>
@@ -1458,13 +1458,13 @@ function BookingContent() {
               />
               {overlapBanner.suggestions.length > 0 ? (
                 <div className="space-y-2">
-                  <p className="text-xs font-medium text-slate-700">
+                  <p className="text-xs font-medium text-[#374151]">
                     Click an open alternative to book right away:
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     {overlapBanner.suggestions.map((suggestion) => (
                       <button
-                        className="min-h-10 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-left text-xs font-medium text-indigo-950 transition-colors hover:border-primary hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 tabular-nums"
+                        className="min-h-10 rounded-lg border border-indigo-300 bg-[#FDF2EE] px-3 py-1.5 text-left text-xs font-medium text-indigo-950 transition-colors hover:border-[#E45732] hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] disabled:opacity-60 tabular-nums"
                         disabled={isBooking}
                         key={`${suggestion.startsAt}-${suggestion.instructorId}-${suggestion.vehicleId}`}
                         onClick={() => handleBookSuggestion(suggestion)}
@@ -1477,7 +1477,7 @@ function BookingContent() {
                             suggestion.makeModel
                           )}
                         </span>
-                        <span className="block text-[11px] font-normal text-indigo-800">
+                        <span className="block text-xs font-normal text-indigo-800">
                           {suggestion.vehicleRegistration}
                         </span>
                       </button>
@@ -1500,13 +1500,13 @@ function BookingContent() {
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-[#111111]">
             Scheduled lessons on {formattedSelectedDate}
           </h2>
           <Badge variant="neutral">{dayLessons.length}</Badge>
         </div>
         {dayLessons.length ? (
-          <ul className="mt-4 divide-y divide-slate-100">
+          <ul className="mt-4 divide-y divide-[#E5E7EB]">
             {dayLessons.map((lesson) => {
               const lessonVehicle = vehiclesById[lesson.vehicleId];
               const vehicleTypeText = lessonVehicle
@@ -1519,17 +1519,17 @@ function BookingContent() {
                   key={lesson.id}
                 >
                   <div>
-                    <p className="font-medium text-slate-900 tabular-nums">
+                    <p className="font-medium text-[#111111] tabular-nums">
                       {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)} (
                       {durationMins} min) · {lesson.learnerName}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-600">
+                    <p className="mt-0.5 text-xs text-[#4B5563]">
                       {lesson.instructorName} · {vehicleTypeText}
                       {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)} ·{" "}
                       {formatLessonProgressLabel(lesson)}
                       {lesson.isTrial && lesson.lessonNumber !== null ? " · Trial" : ""}
                     </p>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
+                    <p className="text-xs text-[#4B5563] tabular-nums">
                       {lesson.vehicleRegistration}
                     </p>
                   </div>
@@ -1569,7 +1569,7 @@ function BookingContent() {
             })}
           </ul>
         ) : (
-          <p className="mt-3 text-sm text-slate-600">No lessons booked for this date yet.</p>
+          <p className="mt-3 text-sm text-[#4B5563]">No lessons booked for this date yet.</p>
         )}
       </Card>
 
@@ -1589,7 +1589,7 @@ function BookingContent() {
       <Modal isOpen={Boolean(moveTarget)} onClose={() => setMoveTarget(null)} title="Move lesson">
         {moveTarget ? (
           <form className="space-y-4" noValidate onSubmit={handleMoveSubmit}>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[#4B5563]">
               Moving a lesson requires at least 3 hours notice before its current start time.
             </p>
             {moveError ? (

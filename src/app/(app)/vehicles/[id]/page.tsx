@@ -329,7 +329,7 @@ export default function VehicleDetailPage() {
         cost.tracedLessonId ? (
           <Badge variant="warning">Lesson {cost.tracedLessonId}</Badge>
         ) : (
-          <span className="text-slate-600">—</span>
+          <span className="text-[#4B5563]">—</span>
         ),
     },
     {
@@ -369,7 +369,7 @@ export default function VehicleDetailPage() {
         action={
           <div className="flex flex-wrap gap-2">
             <Link
-              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#374151] hover:bg-[#F8F9FB]"
               href="/vehicles"
             >
               All vehicles
@@ -538,10 +538,10 @@ export default function VehicleDetailPage() {
                   className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
                   key={lesson.id}
                 >
-                  <span className="font-medium text-slate-900 tabular-nums">
+                  <span className="font-medium text-[#111111] tabular-nums">
                     {formatDateTimeIST(lesson.startsAt)}
                   </span>
-                  <span className="text-slate-700">
+                  <span className="text-[#374151]">
                     {lesson.learnerName} · {lesson.instructorName}
                   </span>
                 </li>
@@ -555,34 +555,34 @@ export default function VehicleDetailPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Status</p>
+          <p className="text-[13px] font-medium text-[#4B5563]">Status</p>
           <div className="mt-2">
             <StatusBadge status={vehicle.status} />
           </div>
-          <p className="mt-2 text-xs text-slate-600">
+          <p className="mt-2 text-xs text-[#4B5563]">
             {vehicle.status === "BREAKDOWN"
               ? "Must pass through IN SERVICE before becoming AVAILABLE"
               : "Allowed transitions shown above"}
           </p>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Breakdowns</p>
-          <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+          <p className="text-[13px] font-medium text-[#4B5563]">Breakdowns</p>
+          <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
             {vehicle.breakdownCount}
           </p>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1 text-xs text-[#4B5563]">
             {vehicle.hasOpenAlert ? "Open alert active" : "No open alert"}
           </p>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Insurance due</p>
-          <p className="mt-1.5 text-base font-semibold text-slate-900 tabular-nums">
+          <p className="text-[13px] font-medium text-[#4B5563]">Insurance due</p>
+          <p className="mt-1.5 text-base font-semibold text-[#111111] tabular-nums">
             {formatDateIST(vehicle.insuranceDueOn)}
           </p>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Total recorded costs</p>
-          <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+          <p className="text-[13px] font-medium text-[#4B5563]">Total recorded costs</p>
+          <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
             {formatRupees(totalCost)}
           </p>
         </Card>
@@ -590,7 +590,7 @@ export default function VehicleDetailPage() {
 
       {canManageFleet ? (
         <Card>
-          <h2 className="text-base font-semibold text-slate-900">Record vehicle cost</h2>
+          <h2 className="text-base font-semibold text-[#111111]">Record vehicle cost</h2>
           <form className="mt-4 space-y-4" onSubmit={handleAddCost}>
             {costError ? (
               <ErrorBanner message={costError} onDismiss={() => setCostError(null)} />
@@ -659,8 +659,8 @@ export default function VehicleDetailPage() {
 
       <Card>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-slate-900">Cost log</h2>
-          <span className="text-sm font-semibold text-slate-900 tabular-nums">
+          <h2 className="text-base font-semibold text-[#111111]">Cost log</h2>
+          <span className="text-sm font-semibold text-[#111111] tabular-nums">
             Total {formatRupees(totalCost)}
           </span>
         </div>
@@ -671,19 +671,19 @@ export default function VehicleDetailPage() {
             </div>
             <ul className="mt-4 space-y-3 md:hidden">
               {costs.map((cost) => (
-                <li className="rounded-lg border border-slate-200 p-3" key={cost.id}>
+                <li className="rounded-lg border border-[#E5E7EB] p-3" key={cost.id}>
                   <div className="flex items-center justify-between gap-2">
                     <Badge variant={cost.type === "FINE" ? "danger" : "neutral"}>
                       {formatEnumLabel(cost.type)}
                     </Badge>
-                    <span className="font-semibold text-slate-900 tabular-nums">
+                    <span className="font-semibold text-[#111111] tabular-nums">
                       {formatRupees(cost.amount)}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                  <p className="mt-1.5 text-xs text-[#4B5563] tabular-nums">
                     {formatDateTimeIST(cost.occurredAt)}
                   </p>
-                  {cost.note ? <p className="mt-1 text-xs text-slate-800">{cost.note}</p> : null}
+                  {cost.note ? <p className="mt-1 text-xs text-[#111827]">{cost.note}</p> : null}
                   {cost.tracedLessonId ? (
                     <p className="mt-1 text-xs font-medium text-amber-800">
                       Traced lesson: {cost.tracedLessonId}

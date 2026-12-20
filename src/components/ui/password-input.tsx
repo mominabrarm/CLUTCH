@@ -33,7 +33,10 @@ export function PasswordInput({
 
   return (
     <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-slate-800" htmlFor={inputId}>
+      <label
+        className="block text-xs font-semibold uppercase tracking-wider text-[#374151]"
+        htmlFor={inputId}
+      >
         {label}
       </label>
       <div className="relative">
@@ -41,14 +44,14 @@ export function PasswordInput({
           {...props}
           aria-describedby={describedBy || undefined}
           aria-invalid={error ? true : ariaInvalid}
-          className={`h-11 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-11 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:bg-slate-100 disabled:text-slate-600 ${error ? "border-red-600" : ""} ${className}`}
+          className={`h-10 w-full rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] pl-3 pr-11 text-sm text-[#111827] placeholder:text-[#52525B] transition-colors duration-150 focus-visible:border-[#E45732] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]/20 disabled:bg-[#F8F9FB] disabled:text-[#4B5563] ${error ? "border-red-500" : ""} ${className}`}
           id={inputId}
           type={isVisible ? "text" : "password"}
         />
         <button
           aria-label={isVisible ? "Hide password" : "Show password"}
           aria-pressed={isVisible}
-          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-[#4B5563] transition-colors hover:text-[#111111] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
           onClick={() => setIsVisible((current) => !current)}
           type="button"
         >
@@ -60,7 +63,7 @@ export function PasswordInput({
         </button>
       </div>
       {hint ? (
-        <p className="text-xs text-slate-600" id={`${inputId}-hint`}>
+        <p className="text-[13px] text-[#4B5563]" id={`${inputId}-hint`}>
           {hint}
         </p>
       ) : null}

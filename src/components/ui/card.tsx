@@ -6,7 +6,7 @@ export function Card({ className = "", ...props }: CardProps) {
   return (
     <div
       {...props}
-      className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${className}`}
+      className={`rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 transition-colors duration-150 hover:border-[#D1D5DB] ${className}`}
     />
   );
 }

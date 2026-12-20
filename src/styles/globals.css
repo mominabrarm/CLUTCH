@@ -1,3 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Syne:wght@700;800&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -6,8 +8,20 @@
   color-scheme: light;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+html,
+body {
+  background-color: #f8f9fa;
+  color: #111827;
+}
+
 body {
   font-family:
+    var(--font-sans),
+    "Plus Jakarta Sans",
     Inter,
     ui-sans-serif,
     system-ui,
@@ -17,4 +31,239 @@ body {
     Helvetica,
     Arial,
     sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Fixed non-interactive dot-to-grid gradient background layer */
+.editorial-bg-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.editorial-bg-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(17, 17, 17, 0.085) 1px, transparent 1px);
+  background-size: 10px 10px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 85% 65% at 28% 12%,
+    rgba(0, 0, 0, 0.85) 0%,
+    rgba(0, 0, 0, 0.35) 45%,
+    transparent 78%
+  );
+  mask-image: radial-gradient(
+    ellipse 85% 65% at 28% 12%,
+    rgba(0, 0, 0, 0.85) 0%,
+    rgba(0, 0, 0, 0.35) 45%,
+    transparent 78%
+  );
+}
+
+.editorial-bg-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(17, 17, 17, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.045) 1px, transparent 1px);
+  background-size: 36px 36px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 95% 85% at 20% 85%,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.45) 50%,
+    transparent 85%
+  );
+  mask-image: radial-gradient(
+    ellipse 95% 85% at 20% 85%,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.45) 50%,
+    transparent 85%
+  );
+}
+
+.editorial-app-shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* Loading shimmer & top progress bar */
+@keyframes editorialShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.editorial-shimmer {
+  background-image: linear-gradient(90deg, #f3f4f6 25%, #e9ebee 50%, #f3f4f6 75%);
+  background-size: 200% 100%;
+  animation: editorialShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes editorialIndeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.editorial-indeterminate {
+  animation: editorialIndeterminate 1.25s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Pure CSS Intro Splash & Route/Card Entrance Animations */
+@keyframes clutchLetterUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes clutchRuleIn {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes clutchFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.clutch-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #f8f9fa;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition:
+    opacity 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.clutch-splash--exiting {
+  opacity: 0;
+  transform: translate3d(0, -12px, 0);
+  pointer-events: none;
+}
+
+.clutch-splash-row {
+  overflow: hidden;
+  display: flex;
+  align-items: baseline;
+}
+
+.clutch-splash-letter {
+  display: inline-block;
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.18em;
+  animation: clutchLetterUp 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clutch-splash-rule {
+  width: 180px;
+  height: 2px;
+  margin-top: 12px;
+  background-color: #e45732;
+  transform-origin: left center;
+  animation: clutchRuleIn 400ms cubic-bezier(0.16, 1, 0.3, 1) 320ms both;
+}
+
+.clutch-fade-up {
+  animation: clutchFadeUp 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clutch-stagger > * {
+  animation: clutchFadeUp 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clutch-stagger > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+
+.clutch-stagger > *:nth-child(2) {
+  animation-delay: 55ms;
+}
+
+.clutch-stagger > *:nth-child(3) {
+  animation-delay: 110ms;
+}
+
+.clutch-stagger > *:nth-child(4) {
+  animation-delay: 165ms;
+}
+
+.clutch-stagger > *:nth-child(5) {
+  animation-delay: 220ms;
+}
+
+.clutch-stagger > *:nth-child(6) {
+  animation-delay: 275ms;
+}
+
+/* Login Hero Typography & Scroll Cue */
+.font-display {
+  font-family: "Syne", Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.clutch-hero-wordmark {
+  font-size: clamp(4.5rem, 13vw, 10rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.92;
+}
+
+@keyframes clutchHeroIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.clutch-hero-in {
+  animation: clutchHeroIn 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes clutchFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(5px);
+  }
+}
+
+.clutch-float {
+  animation: clutchFloat 2.4s ease-in-out infinite;
 }

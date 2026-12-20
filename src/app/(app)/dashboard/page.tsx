@@ -224,7 +224,7 @@ export default function DashboardPage() {
       header: "Learner",
       render: (row) => (
         <Link
-          className="font-medium text-primary hover:underline"
+          className="font-medium text-[#E45732] hover:underline"
           href={`/learners/${row.learnerId}`}
         >
           {row.name}
@@ -286,7 +286,7 @@ export default function DashboardPage() {
             <label className="block">
               <span className="sr-only">Dashboard range</span>
               <select
-                className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="h-11 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
                 onChange={(event) => setRange(event.target.value as Range)}
                 value={range}
               >
@@ -330,11 +330,11 @@ export default function DashboardPage() {
             setupCounts.vehicles === 0 ||
             setupCounts.instructors === 0 ||
             setupCounts.staff === 0) ? (
-            <Card className="border-l-4 border-l-indigo-600 bg-indigo-50/40">
-              <h2 className="text-base font-semibold text-slate-900">
+            <Card className="border-l-4 border-l-indigo-600 bg-[#FDF2EE]/40">
+              <h2 className="text-base font-semibold text-[#111111]">
                 Finish setting up your school
               </h2>
-              <p className="mt-1 text-sm text-slate-600">
+              <p className="mt-1 text-sm text-[#4B5563]">
                 Complete these steps before booking your first lessons.
               </p>
               <ul className="mt-4 divide-y divide-indigo-100 rounded-lg border border-indigo-100 bg-white">
@@ -370,7 +370,7 @@ export default function DashboardPage() {
                   >
                     <span
                       className={
-                        item.done ? "text-slate-500 line-through" : "font-medium text-slate-900"
+                        item.done ? "text-[#4B5563] line-through" : "font-medium text-[#111111]"
                       }
                     >
                       {item.label}
@@ -379,7 +379,7 @@ export default function DashboardPage() {
                       <Badge variant="success">Done</Badge>
                     ) : (
                       <Link
-                        className="text-xs font-semibold text-primary hover:underline"
+                        className="text-xs font-semibold text-[#E45732] hover:underline"
                         href={item.href}
                       >
                         {item.cta}
@@ -392,7 +392,7 @@ export default function DashboardPage() {
           ) : null}
 
           {kpis ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="clutch-stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
               <KpiCard detail={rangeLabels[range]} title="Lessons" value={kpis.lessonsCount} />
               <KpiCard
                 detail="Completed lessons"
@@ -424,10 +424,10 @@ export default function DashboardPage() {
             <EmptyState description="There is no KPI data for this range." title="No KPI data" />
           )}
 
-          <div className="grid gap-6 xl:grid-cols-2">
+          <div className="clutch-stagger grid gap-6 xl:grid-cols-2">
             <Card>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">Attention alerts</h2>
+                <h2 className="text-base font-semibold text-[#111111]">Attention alerts</h2>
                 {alerts.length ? (
                   <Badge
                     variant={
@@ -496,7 +496,7 @@ export default function DashboardPage() {
             </Card>
 
             <Card>
-              <h2 className="text-base font-semibold text-slate-900">Top debtors</h2>
+              <h2 className="text-base font-semibold text-[#111111]">Top debtors</h2>
               {kpis?.topDebtors.length ? (
                 <div className="mt-4">
                   <Table
@@ -516,30 +516,30 @@ export default function DashboardPage() {
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-900">Today&apos;s lessons</h2>
+                <h2 className="text-base font-semibold text-[#111111]">Today&apos;s lessons</h2>
                 <Badge variant="neutral">{todayLessons.length}</Badge>
               </div>
-              <Link className="text-xs font-medium text-primary hover:underline" href="/lessons">
+              <Link className="text-xs font-medium text-[#E45732] hover:underline" href="/lessons">
                 Open timetable
               </Link>
             </div>
             {todayLessons.length ? (
-              <ul className="mt-4 divide-y divide-slate-100">
+              <ul className="mt-4 divide-y divide-[#E5E7EB]">
                 {todayLessons.map((lesson) => (
                   <li
                     className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                     key={lesson.id}
                   >
                     <div>
-                      <p className="text-sm font-medium text-slate-900 tabular-nums">
+                      <p className="text-sm font-medium text-[#111111] tabular-nums">
                         {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)} ·{" "}
                         {lesson.learnerName}
                       </p>
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-[#4B5563]">
                         {lesson.instructorName} ·{" "}
                         {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
                       </p>
-                      <p className="text-[11px] text-slate-500 tabular-nums">
+                      <p className="text-xs text-[#4B5563] tabular-nums">
                         {lesson.vehicleRegistration}
                       </p>
                     </div>
@@ -557,9 +557,9 @@ export default function DashboardPage() {
             )}
           </Card>
 
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="clutch-stagger grid gap-6 lg:grid-cols-3">
             <Card>
-              <h2 className="text-base font-semibold text-slate-900">Income by course</h2>
+              <h2 className="text-base font-semibold text-[#111111]">Income by course</h2>
               {kpis?.incomeByCourse.length ? (
                 <ul className="mt-4 space-y-3">
                   {kpis.incomeByCourse.map((course) => {
@@ -568,16 +568,16 @@ export default function DashboardPage() {
                     return (
                       <li key={course.courseName}>
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="truncate font-medium text-slate-800">
+                          <span className="truncate font-medium text-[#111827]">
                             {course.courseName}
                           </span>
-                          <span className="font-semibold text-slate-900 tabular-nums">
+                          <span className="font-semibold text-[#111111] tabular-nums">
                             {formatRupees(course.amount)}
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2 w-full rounded bg-slate-100">
+                        <div className="mt-1.5 h-2 w-full rounded bg-[#F8F9FB]">
                           <div
-                            className="h-2 rounded bg-primary"
+                            className="h-2 rounded bg-[#E45732]"
                             style={{ width: `${widthPct}%` }}
                           />
                         </div>
@@ -596,7 +596,7 @@ export default function DashboardPage() {
             </Card>
 
             <Card>
-              <h2 className="text-base font-semibold text-slate-900">Instructor hours</h2>
+              <h2 className="text-base font-semibold text-[#111111]">Instructor hours</h2>
               {kpis?.instructorHours.length ? (
                 <ul className="mt-4 space-y-3">
                   {kpis.instructorHours.map((item) => {
@@ -607,14 +607,14 @@ export default function DashboardPage() {
                     return (
                       <li key={item.instructorId}>
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="truncate font-medium text-slate-800">{item.name}</span>
-                          <span className="font-semibold text-slate-900 tabular-nums">
+                          <span className="truncate font-medium text-[#111827]">{item.name}</span>
+                          <span className="font-semibold text-[#111111] tabular-nums">
                             {item.hours.toFixed(1)} hrs
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2 w-full rounded bg-slate-100">
+                        <div className="mt-1.5 h-2 w-full rounded bg-[#F8F9FB]">
                           <div
-                            className="h-2 rounded bg-indigo-500"
+                            className="h-2 rounded bg-[#FDF2EE]0"
                             style={{ width: `${widthPct}%` }}
                           />
                         </div>
@@ -633,7 +633,7 @@ export default function DashboardPage() {
             </Card>
 
             <Card>
-              <h2 className="text-base font-semibold text-slate-900">Cost per vehicle</h2>
+              <h2 className="text-base font-semibold text-[#111111]">Cost per vehicle</h2>
               {kpis?.costPerVehicle.length ? (
                 <ul className="mt-4 space-y-3">
                   {kpis.costPerVehicle.map((item) => {
@@ -644,20 +644,20 @@ export default function DashboardPage() {
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <div>
                             <Link
-                              className="block truncate font-medium text-primary hover:underline"
+                              className="block truncate font-medium text-[#E45732] hover:underline"
                               href={`/vehicles/${item.vehicleId}`}
                             >
                               {formatVehicleLabel(item.vehicleName, item.makeModel)}
                             </Link>
-                            <span className="block text-[11px] text-slate-500 tabular-nums">
+                            <span className="block text-xs text-[#4B5563] tabular-nums">
                               {item.registration}
                             </span>
                           </div>
-                          <span className="font-semibold text-slate-900 tabular-nums">
+                          <span className="font-semibold text-[#111111] tabular-nums">
                             {formatRupees(item.cost)} · {item.breakdowns} brk
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2 w-full rounded bg-slate-100">
+                        <div className="mt-1.5 h-2 w-full rounded bg-[#F8F9FB]">
                           <div
                             className="h-2 rounded bg-slate-700"
                             style={{ width: `${widthPct}%` }}

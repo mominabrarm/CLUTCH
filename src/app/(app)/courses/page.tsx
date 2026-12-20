@@ -226,8 +226,8 @@ export default function CoursesPage() {
                 <Card className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-slate-900">{course.name}</p>
-                      <p className="text-xs text-slate-600 tabular-nums">
+                      <p className="font-semibold text-[#111111]">{course.name}</p>
+                      <p className="text-xs text-[#4B5563] tabular-nums">
                         {course.vehicleType} · {course.lessonCount} lessons × {course.lessonMinutes}{" "}
                         min
                       </p>
@@ -237,10 +237,10 @@ export default function CoursesPage() {
                     </Badge>
                   </div>
                   <div className="flex justify-between text-sm tabular-nums">
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-[#111111]">
                       {formatRupees(course.price)}
                     </span>
-                    <span className="text-slate-600">
+                    <span className="text-[#4B5563]">
                       Extra {formatRupees(course.extraLessonPrice)}
                     </span>
                   </div>
@@ -333,7 +333,7 @@ export default function CoursesPage() {
               value={lessonMinutes}
             />
           </div>
-          <label className="flex min-h-11 items-center gap-3 text-sm text-slate-800">
+          <label className="flex min-h-11 items-center gap-3 text-sm text-[#111827]">
             <input
               checked={includesLicenceService}
               className="size-4 accent-primary"

@@ -34,14 +34,17 @@ export function Select({
 
   return (
     <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-slate-800" htmlFor={selectId}>
+      <label
+        className="block text-xs font-semibold uppercase tracking-wider text-[#374151]"
+        htmlFor={selectId}
+      >
         {label}
       </label>
       <select
         {...props}
         aria-describedby={describedBy || undefined}
         aria-invalid={error ? true : ariaInvalid}
-        className={`h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:bg-slate-100 disabled:text-slate-600 ${error ? "border-red-600" : ""} ${className}`}
+        className={`h-10 w-full rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-3 text-sm text-[#111827] transition-colors duration-150 focus-visible:border-[#E45732] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]/20 disabled:bg-[#F8F9FB] disabled:text-[#4B5563] ${error ? "border-red-500" : ""} ${className}`}
         id={selectId}
       >
         {placeholder ? (
@@ -52,7 +55,7 @@ export function Select({
         {children}
       </select>
       {hint ? (
-        <p className="text-xs text-slate-600" id={`${selectId}-hint`}>
+        <p className="text-[13px] text-[#4B5563]" id={`${selectId}-hint`}>
           {hint}
         </p>
       ) : null}

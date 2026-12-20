@@ -75,13 +75,13 @@ export default function ChangePasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-wide text-primary">{schoolName}</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+    <main className="flex min-h-screen items-center justify-center bg-[#F8F9FB] px-4 py-10">
+      <div className="w-full max-w-md rounded-lg border border-[#E5E7EB] bg-white p-6 shadow-sm sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-wide text-[#E45732]">{schoolName}</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#111111]">
           Change password
         </h1>
-        <p className="mt-1.5 text-sm text-slate-600">
+        <p className="mt-1.5 text-sm text-[#4B5563]">
           Set a new password before continuing to Clutch.
         </p>
 
