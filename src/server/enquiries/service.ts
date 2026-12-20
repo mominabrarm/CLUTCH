@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { AppError, isUniqueConstraintError } from "@/lib/errors";
+import { AppError, getDuplicateContactMessage, isUniqueConstraintError } from "@/lib/errors";
 import { firstName, publish } from "@/lib/events";
 import type {
   CreateEnquiryInput,
@@ -41,6 +41,8 @@ export async function createEnquiry(input: CreateEnquiryInput) {
           status: "PROSPECT",
           name: input.name,
           phone: input.phone,
+          dateOfBirth: input.dateOfBirth ? new Date(`${input.dateOfBirth}T00:00:00.000Z`) : null,
+          llrNumber: input.llrNumber ?? null,
           pickupAddress: input.pickupAddress ?? null,
           vehicleType: input.vehicleType,
           llrIssueDate: input.llrIssueDate ? new Date(input.llrIssueDate) : null,
@@ -76,11 +78,7 @@ export async function createEnquiry(input: CreateEnquiryInput) {
     return result;
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      throw new AppError(
-        "VALIDATION_FAILED",
-        400,
-        "A learner with this phone number is already registered."
-      );
+      throw new AppError("VALIDATION_FAILED", 400, getDuplicateContactMessage(error));
     }
     throw error;
   }

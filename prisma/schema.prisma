@@ -82,6 +82,7 @@ enum EnquirySource {
   CALL
   WALK_IN
   WHATSAPP
+  WEBSITE
 }
 
 enum EnquiryStatus {
@@ -193,6 +194,7 @@ model Course {
   createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   enrollments            Enrollment[]
+  preferredLearners      Learner[]
 
   @@map("courses")
 }
@@ -207,7 +209,11 @@ model Learner {
   address                String?
   pickupAddress          String?       @map("pickup_address")
   vehicleType            VehicleType   @default(CAR) @map("vehicle_type")
+  dateOfBirth            DateTime?     @map("date_of_birth") @db.Date
+  llrNumber              String?       @map("llr_number")
   llrIssueDate           DateTime?     @map("llr_issue_date") @db.Timestamptz(3)
+  preferredCourseId      String?       @map("preferred_course_id")
+  preferredCourse        Course?       @relation(fields: [preferredCourseId], references: [id], onDelete: SetNull)
   prefersWomanInstructor Boolean       @default(false) @map("prefers_woman_instructor")
   documentsComplete      Boolean       @default(false) @map("documents_complete")
   idProofPath            String?       @map("id_proof_path")

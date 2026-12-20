@@ -1,20 +1,22 @@
 import { z } from "zod";
+import { parseDateInputToIstIso, positiveMoneySchema } from "@/lib/validation";
 
-const isoDateOrDateTime = z.union([
-  z.string().datetime({ offset: true }),
-  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD or ISO datetime"),
-]);
+const isoDateOrDateTime = z
+  .string()
+  .trim()
+  .refine((value) => parseDateInputToIstIso(value) !== null, "Enter a valid date.");
 
-const decimalAmount = z.preprocess(
-  (value) => (typeof value === "number" ? String(value) : value),
-  z
-    .string()
-    .trim()
-    .regex(/^\d+(\.\d{1,2})?$/, "Expected decimal amount with up to 2 decimals")
-);
+const plateRegistration = z
+  .string()
+  .trim()
+  .transform((value) => value.toUpperCase())
+  .refine(
+    (value) => value.length >= 3 && value.length <= 30,
+    "Registration must be between 3 and 30 characters."
+  );
 
 export const createVehicleSchema = z.object({
-  registration: z.string().trim().min(3).max(30),
+  registration: plateRegistration,
   nickname: z.string().trim().min(1, "Enter a vehicle nickname.").max(40),
   makeModel: z.string().trim().max(80).optional(),
   type: z.enum(["CAR", "SCOOTER"]),
@@ -25,7 +27,7 @@ export const createVehicleSchema = z.object({
 
 export const updateVehicleSchema = z
   .object({
-    registration: z.string().trim().min(3).max(30).optional(),
+    registration: plateRegistration.optional(),
     nickname: z.string().trim().min(1, "Enter a vehicle nickname.").max(40).optional(),
     makeModel: z.union([z.string().trim().max(80), z.null()]).optional(),
     type: z.enum(["CAR", "SCOOTER"]).optional(),
@@ -43,7 +45,7 @@ export const updateVehicleStatusSchema = z.object({
 
 export const createVehicleCostSchema = z.object({
   type: z.enum(["FUEL", "SERVICE", "INSURANCE", "REPAIR", "FINE"]),
-  amount: decimalAmount,
+  amount: positiveMoneySchema,
   occurredAt: isoDateOrDateTime,
   note: z.string().trim().min(1).max(300).optional(),
 });

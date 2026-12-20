@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { DocumentType } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { AppError, isUniqueConstraintError } from "@/lib/errors";
+import { AppError, getDuplicateContactMessage, isUniqueConstraintError } from "@/lib/errors";
 import { firstName, publish } from "@/lib/events";
+import { getDateOfBirthError } from "@/lib/validation";
 import { generateTemporaryPassword, hashPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
 import { getLearnerDues } from "@/server/billing/service";
@@ -31,7 +32,11 @@ const LEARNER_SELECT = {
   address: true,
   pickupAddress: true,
   vehicleType: true,
+  dateOfBirth: true,
+  llrNumber: true,
   llrIssueDate: true,
+  preferredCourseId: true,
+  preferredCourse: { select: { name: true } },
   prefersWomanInstructor: true,
   documentsComplete: true,
   idProofPath: true,
@@ -50,7 +55,11 @@ type LearnerRecord = {
   address: string | null;
   pickupAddress: string | null;
   vehicleType: "CAR" | "SCOOTER";
+  dateOfBirth: Date | null;
+  llrNumber: string | null;
   llrIssueDate: Date | null;
+  preferredCourseId: string | null;
+  preferredCourse: { name: string } | null;
   prefersWomanInstructor: boolean;
   documentsComplete: boolean;
   idProofPath: string | null;
@@ -77,7 +86,11 @@ function serializeLearner(learner: LearnerRecord) {
     address: learner.address,
     pickupAddress: learner.pickupAddress,
     vehicleType: learner.vehicleType,
+    dateOfBirth: learner.dateOfBirth ? learner.dateOfBirth.toISOString().slice(0, 10) : null,
+    llrNumber: learner.llrNumber,
     llrIssueDate: learner.llrIssueDate ? learner.llrIssueDate.toISOString() : null,
+    preferredCourseId: learner.preferredCourseId,
+    preferredCourseName: learner.preferredCourse?.name ?? null,
     prefersWomanInstructor: learner.prefersWomanInstructor,
     documentsComplete: learner.documentsComplete,
     idProofPath: learner.idProofPath,
@@ -89,7 +102,10 @@ function serializeLearner(learner: LearnerRecord) {
 }
 
 function sanitizeFileName(name: string, fallback: string): string {
-  const base = path.basename(name || fallback).replace(/[\r\n"\\/]+/g, "_").trim();
+  const base = path
+    .basename(name || fallback)
+    .replace(/[\r\n"\\/]+/g, "_")
+    .trim();
   return base.slice(0, 120) || fallback;
 }
 
@@ -157,7 +173,8 @@ async function readValidatedDocumentBytes(
   if (bytes.length > MAX_DOCUMENT_BYTES) {
     throw new AppError("VALIDATION_FAILED", 400, `${label} must be 2 MB or smaller.`);
   }
-  const ext = file.type === "application/pdf" ? ".pdf" : file.type === "image/png" ? ".png" : ".jpg";
+  const ext =
+    file.type === "application/pdf" ? ".pdf" : file.type === "image/png" ? ".png" : ".jpg";
   const fileName = sanitizeFileName(file.name, `${type.toLowerCase()}${ext}`);
   return { fileName, mimeType: file.type, bytes };
 }
@@ -265,6 +282,8 @@ export async function createLearner(input: CreateLearnerInput) {
         address: input.address ?? null,
         pickupAddress: input.pickupAddress ?? null,
         vehicleType: input.vehicleType,
+        dateOfBirth: input.dateOfBirth ? new Date(`${input.dateOfBirth}T00:00:00.000Z`) : null,
+        llrNumber: input.llrNumber ?? null,
         llrIssueDate: input.llrIssueDate ? new Date(input.llrIssueDate) : null,
         prefersWomanInstructor: input.prefersWomanInstructor,
         documentsComplete: false,
@@ -275,11 +294,7 @@ export async function createLearner(input: CreateLearnerInput) {
     return serializeLearner(learner);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      throw new AppError(
-        "VALIDATION_FAILED",
-        400,
-        "A learner with this phone number is already registered."
-      );
+      throw new AppError("VALIDATION_FAILED", 400, getDuplicateContactMessage(error));
     }
     throw error;
   }
@@ -528,7 +543,7 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
         throw new AppError("NOT_FOUND", 404, "We could not find that learner.");
       }
 
-      if (learner.status !== "PROSPECT" || learner.userId !== null) {
+      if (learner.status !== "PROSPECT") {
         throw new AppError(
           "ILLEGAL_TRANSITION",
           409,
@@ -545,21 +560,27 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
         throw new AppError("NOT_FOUND", 404, "We could not find the selected course.");
       }
 
-      const user = await tx.user.create({
-        data: {
-          name: learner.name,
-          phone: learner.phone,
-          role: "LEARNER",
-          passwordHash,
-          isActive: true,
-          mustChangePassword: true,
-        },
-        select: { id: true },
-      });
+      let userId = learner.userId;
+      let issuedTempPassword: string | null = null;
+      if (!userId) {
+        const user = await tx.user.create({
+          data: {
+            name: learner.name,
+            phone: learner.phone,
+            role: "LEARNER",
+            passwordHash,
+            isActive: true,
+            mustChangePassword: true,
+          },
+          select: { id: true },
+        });
+        userId = user.id;
+        issuedTempPassword = temporaryPassword;
+      }
 
       const updated = await tx.learner.updateMany({
-        where: { id: learner.id, status: "PROSPECT", userId: null },
-        data: { status: "ACTIVE", userId: user.id },
+        where: { id: learner.id, status: "PROSPECT" },
+        data: { status: "ACTIVE", userId },
       });
 
       if (updated.count === 0) {
@@ -602,7 +623,7 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
             createdAt: enrollment.createdAt.toISOString(),
             updatedAt: enrollment.updatedAt.toISOString(),
           },
-          temporaryPassword,
+          temporaryPassword: issuedTempPassword,
         },
       };
     });
@@ -617,11 +638,7 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
     return committed.payload;
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      throw new AppError(
-        "VALIDATION_FAILED",
-        400,
-        "Another login account already uses this learner's phone number."
-      );
+      throw new AppError("VALIDATION_FAILED", 400, getDuplicateContactMessage(error));
     }
     throw error;
   }
@@ -634,10 +651,17 @@ export async function updateLearner(
 ) {
   const existing = await prisma.learner.findUnique({
     where: { id: learnerId },
-    select: { id: true },
+    select: { id: true, vehicleType: true },
   });
   if (!existing) {
     throw new AppError("NOT_FOUND", 404, "We could not find that learner.");
+  }
+
+  if (input.dateOfBirth) {
+    const dobError = getDateOfBirthError(input.dateOfBirth, existing.vehicleType);
+    if (dobError) {
+      throw new AppError("VALIDATION_FAILED", 400, dobError);
+    }
   }
 
   await prisma.learner.update({
@@ -648,6 +672,10 @@ export async function updateLearner(
         : {}),
       ...(input.pickupAddress !== undefined ? { pickupAddress: input.pickupAddress } : {}),
       ...(input.address !== undefined ? { address: input.address } : {}),
+      ...(input.dateOfBirth !== undefined
+        ? { dateOfBirth: new Date(`${input.dateOfBirth}T00:00:00.000Z`) }
+        : {}),
+      ...(input.llrNumber !== undefined ? { llrNumber: input.llrNumber } : {}),
       ...(input.llrIssueDate !== undefined
         ? { llrIssueDate: input.llrIssueDate ? new Date(input.llrIssueDate) : null }
         : {}),
@@ -733,11 +761,7 @@ export async function uploadLearnerDocuments(
   return getLearnerById(learnerId, session);
 }
 
-export async function getLearnerDocumentFile(
-  learnerId: string,
-  docId: string,
-  session: Session
-) {
+export async function getLearnerDocumentFile(learnerId: string, docId: string, session: Session) {
   if (session.role === "LEARNER" && (!session.learnerId || session.learnerId !== learnerId)) {
     throw new AppError("FORBIDDEN", 403, "You can only view your own documents.");
   }

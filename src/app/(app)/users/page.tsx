@@ -4,6 +4,14 @@ import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
 import { createUser, getSchoolProfile, type SchoolProfile } from "@/lib/api-client";
+import {
+  mobilePhoneSchema,
+  optionalEmailSchema,
+  passwordSchema,
+  personNameSchema,
+  sanitizeMobileInput,
+} from "@/lib/validation";
+import { getWorkHoursValidationError } from "@/lib/work-hours";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -20,11 +28,11 @@ const hhmmSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM format.");
 
 const userSchema = z.object({
-  name: z.string().trim().min(1, "Enter a name."),
-  phone: z.string().trim().min(1, "Enter a phone number."),
-  email: z.string().optional(),
+  name: personNameSchema,
+  phone: mobilePhoneSchema,
+  email: optionalEmailSchema,
   role: z.enum(["STAFF", "INSTRUCTOR"]),
-  password: z.string().min(8, "Temporary password must be at least 8 characters."),
+  password: passwordSchema,
   gender: z.enum(["FEMALE", "MALE", "OTHER"]).optional(),
   workStart: hhmmSchema.optional(),
   workEnd: hhmmSchema.optional(),
@@ -45,6 +53,7 @@ function UsersContent() {
   const [fieldErrors, setFieldErrors] = useState<{
     name?: string;
     phone?: string;
+    email?: string;
     password?: string;
     workStart?: string;
     workEnd?: string;
@@ -83,19 +92,38 @@ function UsersContent() {
       const nextErrors: {
         name?: string;
         phone?: string;
+        email?: string;
         password?: string;
         workStart?: string;
         workEnd?: string;
       } = {};
       for (const issue of parsed.error.issues) {
-        if (issue.path[0] === "name") nextErrors.name = issue.message;
-        if (issue.path[0] === "phone") nextErrors.phone = issue.message;
-        if (issue.path[0] === "password") nextErrors.password = issue.message;
-        if (issue.path[0] === "workStart") nextErrors.workStart = issue.message;
-        if (issue.path[0] === "workEnd") nextErrors.workEnd = issue.message;
+        if (issue.path[0] === "name" && !nextErrors.name) nextErrors.name = issue.message;
+        if (issue.path[0] === "phone" && !nextErrors.phone) nextErrors.phone = issue.message;
+        if (issue.path[0] === "email" && !nextErrors.email) nextErrors.email = issue.message;
+        if (issue.path[0] === "password" && !nextErrors.password) {
+          nextErrors.password = issue.message;
+        }
+        if (issue.path[0] === "workStart" && !nextErrors.workStart) {
+          nextErrors.workStart = issue.message;
+        }
+        if (issue.path[0] === "workEnd" && !nextErrors.workEnd) {
+          nextErrors.workEnd = issue.message;
+        }
       }
       setFieldErrors(nextErrors);
       return;
+    }
+    if (parsed.data.role === "INSTRUCTOR" && parsed.data.workStart && parsed.data.workEnd) {
+      const hoursError = getWorkHoursValidationError(
+        parsed.data.workStart,
+        parsed.data.workEnd,
+        schoolProfile ?? undefined
+      );
+      if (hoursError) {
+        setFieldErrors({ [hoursError.field]: hoursError.message });
+        return;
+      }
     }
 
     setIsLoading(true);
@@ -139,13 +167,17 @@ function UsersContent() {
           />
           <Input
             error={fieldErrors.phone}
+            inputMode="numeric"
             label="Phone"
-            onChange={(event) => setPhone(event.target.value)}
+            maxLength={10}
+            onChange={(event) => setPhone(sanitizeMobileInput(event.target.value))}
+            placeholder="10-digit mobile starting with 6–9"
             required
             type="tel"
             value={phone}
           />
           <Input
+            error={fieldErrors.email}
             label="Email (optional)"
             onChange={(event) => setEmail(event.target.value)}
             type="email"
@@ -195,6 +227,7 @@ function UsersContent() {
           <PasswordInput
             autoComplete="new-password"
             error={fieldErrors.password}
+            hint="At least 8 characters with a letter and a number."
             label="Temporary password"
             onChange={(event) => setPassword(event.target.value)}
             required

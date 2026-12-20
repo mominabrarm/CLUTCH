@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
   addInvoicePayment,
@@ -27,19 +27,17 @@ import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import { formatDateTimeIST, formatEnumLabel, formatRupees } from "@/lib/format";
+import { positiveMoneySchema } from "@/lib/validation";
+import { buildInvoiceWhatsAppUrl } from "@/lib/whatsapp";
 
 const INVOICES_EVENT_TYPES: readonly LiveEventType[] = ["invoice.issued", "payment.recorded"];
 
 const invoiceSchema = z.object({
   enrollmentId: z.string().min(1, "Choose an enrollment."),
-  govtFeeAmount: z.string().optional(),
+  govtFeeAmount: positiveMoneySchema.optional(),
 });
 const paymentSchema = z.object({
-  amount: z
-    .string()
-    .trim()
-    .min(1, "Enter a payment amount.")
-    .refine((val) => Number(val) > 0, "Amount must be greater than zero."),
+  amount: positiveMoneySchema,
   method: z.enum(["CASH", "CARD", "UPI"]),
 });
 
@@ -55,10 +53,12 @@ export default function InvoicesPage() {
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState("");
   const [govtFeeAmount, setGovtFeeAmount] = useState("");
   const [createError, setCreateError] = useState<{ code?: string; message: string } | null>(null);
+  const [govtFeeError, setGovtFeeError] = useState<string | undefined>(undefined);
   const [paymentTarget, setPaymentTarget] = useState<Invoice | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "CARD" | "UPI">("CASH");
   const [paymentError, setPaymentError] = useState<{ code?: string; message: string } | null>(null);
+  const [paymentAmountError, setPaymentAmountError] = useState<string | undefined>(undefined);
   const [detailTarget, setDetailTarget] = useState<Invoice | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -112,11 +112,14 @@ export default function InvoicesPage() {
   async function handleCreateInvoice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setCreateError(null);
+    setGovtFeeError(undefined);
     const parsed = invoiceSchema.safeParse({
       enrollmentId: selectedEnrollmentId,
       govtFeeAmount: govtFeeAmount.trim() || undefined,
     });
     if (!parsed.success) {
+      const govtIssue = parsed.error.issues.find((issue) => issue.path[0] === "govtFeeAmount");
+      if (govtIssue) setGovtFeeError(govtIssue.message);
       setCreateError({
         message: parsed.error.issues[0]?.message ?? "Check the invoice details.",
       });
@@ -164,8 +167,11 @@ export default function InvoicesPage() {
     event.preventDefault();
     if (!paymentTarget) return;
     setPaymentError(null);
+    setPaymentAmountError(undefined);
     const parsed = paymentSchema.safeParse({ amount: paymentAmount, method: paymentMethod });
     if (!parsed.success) {
+      const amountIssue = parsed.error.issues.find((issue) => issue.path[0] === "amount");
+      if (amountIssue) setPaymentAmountError(amountIssue.message);
       setPaymentError({
         message: parsed.error.issues[0]?.message ?? "Check the payment details.",
       });
@@ -202,6 +208,36 @@ export default function InvoicesPage() {
       return;
     }
     setDetailTarget(result.data);
+  }
+
+  const learnerPhoneById = useMemo(
+    () => Object.fromEntries(learners.map((learner) => [learner.id, learner.phone])),
+    [learners]
+  );
+
+  function renderWhatsAppAction(invoice: Invoice, compact = true) {
+    const waUrl = buildInvoiceWhatsAppUrl({
+      phone: learnerPhoneById[invoice.learnerId] ?? "",
+      learnerName: invoice.learnerName,
+      invoiceNumber: invoice.number,
+      grandTotal: invoice.grandTotal,
+      paidTotal: invoice.paidTotal,
+      balance: invoice.balance,
+      schoolName: invoice.schoolName,
+      schoolPhone: invoice.schoolPhone,
+    });
+    if (!waUrl) return null;
+    const sizeClasses = compact ? "px-3 py-1.5 text-xs" : "min-h-11 px-4 text-sm";
+    return (
+      <a
+        className={`inline-flex items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 font-medium text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap ${sizeClasses}`}
+        href={waUrl}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        Send on WhatsApp
+      </a>
+    );
   }
 
   const columns: TableColumn<Invoice>[] = [
@@ -248,6 +284,7 @@ export default function InvoicesPage() {
           <Button onClick={() => handleViewInvoice(invoice)} size="small" variant="secondary">
             View bill
           </Button>
+          {renderWhatsAppAction(invoice)}
           {invoice.status === "DRAFT" ? (
             <Button isLoading={isSaving} onClick={() => handleIssue(invoice)} size="small">
               Issue
@@ -347,6 +384,7 @@ export default function InvoicesPage() {
                     >
                       View bill
                     </Button>
+                    {renderWhatsAppAction(invoice)}
                     {invoice.status === "DRAFT" ? (
                       <Button
                         isLoading={isSaving}
@@ -412,6 +450,7 @@ export default function InvoicesPage() {
             )}
           </Select>
           <Input
+            error={govtFeeError}
             inputMode="decimal"
             label="Government licence fee (INR, optional)"
             onChange={(event) => setGovtFeeAmount(event.target.value)}
@@ -455,6 +494,7 @@ export default function InvoicesPage() {
               />
             ) : null}
             <Input
+              error={paymentAmountError}
               inputMode="decimal"
               label="Amount (INR)"
               onChange={(event) => setPaymentAmount(event.target.value)}
@@ -641,6 +681,7 @@ export default function InvoicesPage() {
             </div>
 
             <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
+              {renderWhatsAppAction(detailTarget, false)}
               {detailTarget.status === "DRAFT" ? (
                 <Button isLoading={isSaving} onClick={() => handleIssue(detailTarget)}>
                   Issue invoice

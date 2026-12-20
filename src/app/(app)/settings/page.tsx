@@ -14,19 +14,18 @@ import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Toast } from "@/components/ui/toast";
 import { formatSchoolToastPrefix } from "@/lib/format";
+import { GSTIN_REGEX, schoolPhoneSchema } from "@/lib/validation";
 
 const hhmmSchema = z
   .string()
   .trim()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM format.");
 
-const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-
 const settingsSchema = z
   .object({
     name: z.string().trim().min(1, "Enter the school name.").max(120),
     address: z.string().trim().min(1, "Enter the school address.").max(300),
-    phone: z.string().trim().min(5, "Enter a valid school phone.").max(30),
+    phone: schoolPhoneSchema,
     gstin: z
       .string()
       .trim()
@@ -366,6 +365,13 @@ export default function SettingsPage() {
                 value={closeTime}
               />
             </div>
+            <p className="text-xs text-slate-600">
+              Each instructor&apos;s working hours are set in{" "}
+              <Link className="font-medium text-primary underline" href="/instructors">
+                Instructors
+              </Link>
+              .
+            </p>
           </fieldset>
 
           <fieldset className="space-y-4 border-t border-slate-200 pt-5">

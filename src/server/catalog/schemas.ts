@@ -1,20 +1,20 @@
 import { z } from "zod";
-
-const decimalAmount = z.preprocess(
-  (value) => (typeof value === "number" ? String(value) : value),
-  z
-    .string()
-    .trim()
-    .regex(/^\d+(\.\d{1,2})?$/, "Expected decimal amount with up to 2 decimals")
-);
+import {
+  lessonDurationSchema,
+  nonNegativeMoneySchema,
+  nullableGstinSchema,
+  positiveMoneySchema,
+  schoolPhoneSchema,
+} from "@/lib/validation";
+import { parseHhmmMinutes } from "@/lib/work-hours";
 
 export const createCourseSchema = z.object({
   name: z.string().trim().min(1).max(120),
   vehicleType: z.enum(["CAR", "SCOOTER"]),
-  price: decimalAmount,
+  price: positiveMoneySchema,
   lessonCount: z.number().int().positive(),
-  lessonMinutes: z.number().int().positive(),
-  extraLessonPrice: decimalAmount,
+  lessonMinutes: lessonDurationSchema,
+  extraLessonPrice: positiveMoneySchema,
   includesLicenceService: z.boolean().optional(),
 });
 
@@ -29,25 +29,12 @@ const hhmmTime = z
   .trim()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM time in 24-hour format");
 
-const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-
-const optionalGstin = z.preprocess((value) => {
-  if (typeof value !== "string") return value;
-  const trimmed = value.trim().toUpperCase();
-  return trimmed === "" ? null : trimmed;
-}, z.string().regex(GSTIN_REGEX, "Enter a valid 15-character GSTIN, e.g. 27ABCDE1234F1Z5.").nullable().optional());
-
-function parseHhmmMinutes(hhmm: string): number {
-  const [hoursStr, minutesStr] = hhmm.split(":");
-  return Number(hoursStr) * 60 + Number(minutesStr);
-}
-
 export const updateInstructorSchema = z
   .object({
     gender: z.enum(["FEMALE", "MALE", "OTHER"]).optional(),
     workStart: hhmmTime.optional(),
     workEnd: hhmmTime.optional(),
-    hourlyRate: decimalAmount.optional(),
+    hourlyRate: nonNegativeMoneySchema.optional(),
     status: z.enum(["ACTIVE", "ON_LEAVE"]).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
@@ -76,9 +63,13 @@ export const updateSchoolProfileSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
     address: z.string().trim().min(1).max(300).optional(),
-    phone: z.string().trim().min(5).max(30).optional(),
-    email: z.string().trim().email().max(120).nullable().optional(),
-    gstin: optionalGstin,
+    phone: schoolPhoneSchema.optional(),
+    email: z.preprocess((value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      return trimmed === "" ? null : trimmed;
+    }, z.string().email().max(120).nullable().optional()),
+    gstin: nullableGstinSchema,
     openTime: hhmmTime.optional(),
     closeTime: hhmmTime.optional(),
     slotStepMinutes: z

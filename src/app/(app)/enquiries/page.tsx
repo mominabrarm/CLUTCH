@@ -25,6 +25,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import { formatDateTimeIST, formatEnumLabel, toIstIsoFromDateInput } from "@/lib/format";
+import {
+  getDateOfBirthError,
+  llrNumberSchema,
+  mobilePhoneSchema,
+  optionalDateOfBirthSchema,
+  optionalLlrIssueDateSchema,
+  personNameSchema,
+  pickupAddressSchema,
+  sanitizeLlrNumberInput,
+  sanitizeMobileInput,
+} from "@/lib/validation";
 
 const ENQUIRIES_EVENT_TYPES: readonly LiveEventType[] = [
   "enquiry.created",
@@ -32,15 +43,39 @@ const ENQUIRIES_EVENT_TYPES: readonly LiveEventType[] = [
   "lesson.booked",
 ];
 
-const enquirySchema = z.object({
-  name: z.string().trim().min(1, "Enter a name."),
-  phone: z.string().trim().min(1, "Enter a phone number."),
-  source: z.enum(["CALL", "WALK_IN", "WHATSAPP"]),
-  vehicleType: z.enum(["CAR", "SCOOTER"]),
-  llrIssueDate: z.string().optional(),
-  pickupAddress: z.string().optional(),
-  prefersWomanInstructor: z.boolean(),
-});
+const enquirySchema = z
+  .object({
+    name: personNameSchema,
+    phone: mobilePhoneSchema,
+    source: z.enum(["CALL", "WALK_IN", "WHATSAPP"]),
+    vehicleType: z.enum(["CAR", "SCOOTER"]),
+    dateOfBirth: optionalDateOfBirthSchema,
+    llrNumber: llrNumberSchema,
+    llrIssueDate: optionalLlrIssueDateSchema,
+    pickupAddress: pickupAddressSchema,
+    prefersWomanInstructor: z.boolean(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dateOfBirth) {
+      const dobError = getDateOfBirthError(data.dateOfBirth, data.vehicleType);
+      if (dobError) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: dobError,
+          path: ["dateOfBirth"],
+        });
+      }
+    }
+  });
+
+type EnquiryFieldErrors = {
+  name?: string;
+  phone?: string;
+  pickupAddress?: string;
+  dateOfBirth?: string;
+  llrNumber?: string;
+  llrIssueDate?: string;
+};
 
 const lostSchema = z.object({
   lostReason: z.string().trim().min(1, "Enter a reason."),
@@ -59,9 +94,11 @@ export default function EnquiriesPage() {
   const [lostError, setLostError] = useState<string | undefined>(undefined);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<{ name?: string; phone?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<EnquiryFieldErrors>({});
   const [source, setSource] = useState<"CALL" | "WALK_IN" | "WHATSAPP">("CALL");
   const [vehicleType, setVehicleType] = useState<"CAR" | "SCOOTER">("CAR");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [llrNumber, setLlrNumber] = useState("");
   const [llrIssueDate, setLlrIssueDate] = useState("");
   const [pickupAddress, setPickupAddress] = useState("");
   const [prefersWomanInstructor, setPrefersWomanInstructor] = useState(false);
@@ -114,15 +151,19 @@ export default function EnquiriesPage() {
       phone,
       source,
       vehicleType,
+      dateOfBirth,
+      llrNumber,
       llrIssueDate: llrIssueDate ? toIstIsoFromDateInput(llrIssueDate) : undefined,
-      pickupAddress: pickupAddress || undefined,
+      pickupAddress,
       prefersWomanInstructor,
     });
     if (!parsed.success) {
-      const nextErrors: { name?: string; phone?: string } = {};
+      const nextErrors: EnquiryFieldErrors = {};
       for (const issue of parsed.error.issues) {
-        if (issue.path[0] === "name") nextErrors.name = issue.message;
-        if (issue.path[0] === "phone") nextErrors.phone = issue.message;
+        const key = issue.path[0] as keyof EnquiryFieldErrors | undefined;
+        if (key && !nextErrors[key]) {
+          nextErrors[key] = issue.message;
+        }
       }
       setFieldErrors(nextErrors);
       return;
@@ -138,6 +179,8 @@ export default function EnquiriesPage() {
     setIsCreateOpen(false);
     setName("");
     setPhone("");
+    setDateOfBirth("");
+    setLlrNumber("");
     setLlrIssueDate("");
     setPickupAddress("");
     setPrefersWomanInstructor(false);
@@ -224,6 +267,14 @@ export default function EnquiriesPage() {
       align: "right",
       render: (enquiry) => (
         <div className="flex justify-end gap-2">
+          {enquiry.status === "NEW" || enquiry.status === "TRIAL_BOOKED" ? (
+            <Link
+              className="inline-flex min-h-9 items-center rounded-lg border border-primary/30 bg-indigo-50 px-3 text-xs font-medium text-primary hover:bg-indigo-100"
+              href={`/learners/${enquiry.learnerId}`}
+            >
+              Convert
+            </Link>
+          ) : null}
           {enquiry.status === "NEW" ? (
             <Link
               className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -307,6 +358,12 @@ export default function EnquiriesPage() {
                   ) : null}
                   {enquiry.status !== "LOST" && enquiry.status !== "CONVERTED" ? (
                     <div className="flex flex-wrap gap-2 pt-1">
+                      <Link
+                        className="inline-flex min-h-11 items-center rounded-lg border border-primary/30 bg-indigo-50 px-3 text-sm font-medium text-primary hover:bg-indigo-100"
+                        href={`/learners/${enquiry.learnerId}`}
+                      >
+                        Convert
+                      </Link>
                       {enquiry.status === "NEW" ? (
                         <Link
                           className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -344,8 +401,11 @@ export default function EnquiriesPage() {
           />
           <Input
             error={fieldErrors.phone}
-            label="Phone"
-            onChange={(event) => setPhone(event.target.value)}
+            inputMode="numeric"
+            label="Mobile number"
+            maxLength={10}
+            onChange={(event) => setPhone(sanitizeMobileInput(event.target.value))}
+            placeholder="10-digit mobile starting with 6–9"
             required
             type="tel"
             value={phone}
@@ -368,14 +428,35 @@ export default function EnquiriesPage() {
             <option value="SCOOTER">Scooter</option>
           </Select>
           <Input
-            label="Learner's licence issue date (optional)"
-            onChange={(event) => setLlrIssueDate(event.target.value)}
+            error={fieldErrors.dateOfBirth}
+            label="Date of birth (optional)"
+            onChange={(event) => setDateOfBirth(event.target.value)}
             type="date"
-            value={llrIssueDate}
+            value={dateOfBirth}
           />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              error={fieldErrors.llrNumber}
+              label="LLR number (optional)"
+              maxLength={20}
+              onChange={(event) => setLlrNumber(sanitizeLlrNumberInput(event.target.value))}
+              placeholder="e.g. MH12/2026/001234"
+              value={llrNumber}
+            />
+            <Input
+              error={fieldErrors.llrIssueDate}
+              label="LLR issue date (optional)"
+              onChange={(event) => setLlrIssueDate(event.target.value)}
+              type="date"
+              value={llrIssueDate}
+            />
+          </div>
           <Input
-            label="Pickup address (optional)"
+            error={fieldErrors.pickupAddress}
+            label="Pickup address"
             onChange={(event) => setPickupAddress(event.target.value)}
+            placeholder="5–120 characters, e.g. Paud Road, Kothrud"
+            required
             value={pickupAddress}
           />
           <label className="flex min-h-11 items-center gap-3 text-sm text-slate-800">

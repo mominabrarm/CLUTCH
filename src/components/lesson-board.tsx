@@ -15,6 +15,7 @@ import {
   completeLesson,
   createProgressNote,
   getAuthMe,
+  getLearners,
   getLessons,
   getPublicSchoolProfile,
   markLessonNoShow,
@@ -38,6 +39,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, useLiveToast, type LiveEventType } from "@/lib/use-live-events";
 import {
+  formatDateIST,
   formatDateInputIST,
   formatDateTimeIST,
   formatDateTimeInputIST,
@@ -48,6 +50,9 @@ import {
   getIstDayRange,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
+
+import { buildLessonReminderWhatsAppUrl } from "@/lib/whatsapp";
+import { lessonDurationSchema } from "@/lib/validation";
 
 type BoardMode = "instructor" | "learner" | "staff";
 
@@ -95,13 +100,11 @@ export function validateDurationInput(value: string): { minutes?: number; error?
   const trimmed = value.trim();
   if (!trimmed) return { error: "Enter a lesson duration." };
   const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
-    return { error: "Duration must be a whole number of minutes." };
+  const checked = lessonDurationSchema.safeParse(parsed);
+  if (!checked.success) {
+    return { error: checked.error.issues[0]?.message ?? "Enter a valid lesson duration." };
   }
-  if (parsed < 20) return { error: "A lesson must be at least 20 minutes." };
-  if (parsed > 120) return { error: "A lesson can be at most 120 minutes." };
-  if (parsed % 5 !== 0) return { error: "Lesson duration must be in 5-minute steps." };
-  return { minutes: parsed };
+  return { minutes: checked.data };
 }
 
 export function formatEndClockHHMM(startTime: string, durationMinutes: number): string | null {
@@ -282,6 +285,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   const [schoolName, setSchoolName] = useState<string | undefined>(undefined);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [learnerPhoneById, setLearnerPhoneById] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -317,13 +321,19 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
         setError(null);
         setErrorCode(undefined);
       }
-      const [sessionResult, schoolResult] = await Promise.all([
+      const [sessionResult, schoolResult, learnersResult] = await Promise.all([
         getAuthMe(),
         getPublicSchoolProfile(),
+        mode === "staff" ? getLearners() : Promise.resolve(null),
       ]);
       if ("data" in schoolResult) {
         schoolNameRef.current = schoolResult.data.name;
         setSchoolName(schoolResult.data.name);
+      }
+      if (learnersResult && "data" in learnersResult) {
+        setLearnerPhoneById(
+          Object.fromEntries(learnersResult.data.items.map((item) => [item.id, item.phone]))
+        );
       }
       if ("error" in sessionResult) {
         if (!silent) {
@@ -565,6 +575,31 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
     mode !== "instructor" &&
     (session?.role === "LEARNER" || session?.role === "STAFF" || session?.role === "OWNER");
 
+  function renderStaffWhatsAppReminder(lesson: Lesson) {
+    if (mode !== "staff" || lesson.status !== "SCHEDULED") return null;
+    const waUrl = buildLessonReminderWhatsAppUrl({
+      phone: learnerPhoneById[lesson.learnerId] ?? "",
+      learnerName: lesson.learnerName,
+      date: formatDateIST(lesson.startsAt),
+      time: formatTimeIST(lesson.startsAt),
+      instructorName: lesson.instructorName,
+      vehicleName: lesson.vehicleName,
+      pickupAddress: lesson.pickupAddress,
+      schoolName,
+    });
+    if (!waUrl) return null;
+    return (
+      <a
+        className="inline-flex items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
+        href={waUrl}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        Remind on WhatsApp
+      </a>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {error ? (
@@ -732,6 +767,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                       >
                         Cancel
                       </Button>
+                      {renderStaffWhatsAppReminder(lesson)}
                     </>
                   ) : null}
                 </div>

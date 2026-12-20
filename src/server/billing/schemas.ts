@@ -1,13 +1,9 @@
 import { z } from "zod";
-
-const moneyStringSchema = z
-  .string()
-  .trim()
-  .regex(/^\d+(\.\d{1,2})?$/, "Enter a valid amount with up to 2 decimal places");
+import { positiveMoneySchema } from "@/lib/validation";
 
 export const createInvoiceSchema = z.object({
   enrollmentId: z.string().trim().min(1, "Enrollment is required"),
-  govtFeeAmount: moneyStringSchema.optional(),
+  govtFeeAmount: positiveMoneySchema.optional(),
 });
 
 export const listInvoicesQuerySchema = z.object({
@@ -16,7 +12,7 @@ export const listInvoicesQuerySchema = z.object({
 });
 
 export const recordPaymentSchema = z.object({
-  amount: moneyStringSchema,
+  amount: positiveMoneySchema,
   method: z.enum(["CASH", "CARD", "UPI"]),
 });
 

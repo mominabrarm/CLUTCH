@@ -25,6 +25,14 @@ import {
   type Vehicle,
 } from "@/lib/api-client";
 import { DocumentChecklistCard } from "@/components/document-checklist";
+import {
+  getDateOfBirthError,
+  llrNumberSchema,
+  optionalDateOfBirthSchema,
+  optionalLlrIssueDateSchema,
+  pickupAddressSchema,
+  sanitizeLlrNumberInput,
+} from "@/lib/validation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -111,8 +119,8 @@ function formatTestErrorMessage(
 export default function LearnerDetailPage() {
   const params = useParams<{ id: string }>();
   const learnerId = params.id;
-  const [learner, setLearner] = useState<LearnerDetail | null>(null);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [learner, setLearner] = useState<LearnerDetail | null>(null);
   const [courses, setCourses] = useState<Course[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -125,6 +133,17 @@ export default function LearnerDetailPage() {
   const [isConvertOpen, setIsConvertOpen] = useState(false);
   const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
   const [isTestOpen, setIsTestOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editPickup, setEditPickup] = useState("");
+  const [editDob, setEditDob] = useState("");
+  const [editLlrNumber, setEditLlrNumber] = useState("");
+  const [editLlrIssueDate, setEditLlrIssueDate] = useState("");
+  const [editFieldErrors, setEditFieldErrors] = useState<{
+    pickupAddress?: string;
+    dateOfBirth?: string;
+    llrNumber?: string;
+    llrIssueDate?: string;
+  }>({});
   const [convertedPassword, setConvertedPassword] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState("");
@@ -205,7 +224,80 @@ export default function LearnerDetailPage() {
 
     setIsConvertOpen(false);
     setConvertedPassword(result.data.temporaryPassword);
-    setSuccess("Learner converted and enrolled.");
+    setSuccess(
+      result.data.temporaryPassword
+        ? "Learner converted and enrolled."
+        : "Learner converted and enrolled. They can sign in with their sign-up password."
+    );
+    await loadLearner();
+  }
+
+  function openEditModal() {
+    if (!learner) return;
+    setEditPickup(learner.pickupAddress ?? "");
+    setEditDob(learner.dateOfBirth ?? "");
+    setEditLlrNumber(learner.llrNumber ?? "");
+    setEditLlrIssueDate(learner.llrIssueDate ? formatDateInputIST(learner.llrIssueDate) : "");
+    setEditFieldErrors({});
+    setIsEditOpen(true);
+  }
+
+  async function handleSaveProfileDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!learner) return;
+    setError(null);
+    setEditFieldErrors({});
+
+    const nextErrors: {
+      pickupAddress?: string;
+      dateOfBirth?: string;
+      llrNumber?: string;
+      llrIssueDate?: string;
+    } = {};
+
+    const pickupParsed = pickupAddressSchema.safeParse(editPickup);
+    if (!pickupParsed.success) {
+      nextErrors.pickupAddress = pickupParsed.error.issues[0]?.message;
+    }
+
+    const dobParsed = optionalDateOfBirthSchema.safeParse(editDob);
+    if (!dobParsed.success) {
+      nextErrors.dateOfBirth = dobParsed.error.issues[0]?.message;
+    } else if (dobParsed.data) {
+      const dobErr = getDateOfBirthError(dobParsed.data, learner.vehicleType);
+      if (dobErr) nextErrors.dateOfBirth = dobErr;
+    }
+
+    const llrNumParsed = llrNumberSchema.safeParse(editLlrNumber);
+    if (!llrNumParsed.success) {
+      nextErrors.llrNumber = llrNumParsed.error.issues[0]?.message;
+    }
+
+    const llrIso = editLlrIssueDate ? toIstIsoFromDateInput(editLlrIssueDate) : undefined;
+    const llrDateParsed = optionalLlrIssueDateSchema.safeParse(llrIso);
+    if (!llrDateParsed.success) {
+      nextErrors.llrIssueDate = llrDateParsed.error.issues[0]?.message;
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setEditFieldErrors(nextErrors);
+      return;
+    }
+
+    setIsSaving(true);
+    const result = await updateLearner(learner.id, {
+      pickupAddress: pickupParsed.success ? pickupParsed.data : undefined,
+      ...(dobParsed.success && dobParsed.data ? { dateOfBirth: dobParsed.data } : {}),
+      ...(llrNumParsed.success && llrNumParsed.data ? { llrNumber: llrNumParsed.data } : {}),
+      ...(llrDateParsed.success && llrDateParsed.data ? { llrIssueDate: llrDateParsed.data } : {}),
+    });
+    setIsSaving(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setIsEditOpen(false);
+    setSuccess("Learner details updated.");
     await loadLearner();
   }
 
@@ -496,7 +588,14 @@ export default function LearnerDetailPage() {
               Upload documents
             </Button>
             {learner.status === "PROSPECT" ? (
-              <Button onClick={() => setIsConvertOpen(true)}>Convert learner</Button>
+              <Button
+                onClick={() => {
+                  setSelectedCourseId(learner.preferredCourseId ?? "");
+                  setIsConvertOpen(true);
+                }}
+              >
+                Convert learner
+              </Button>
             ) : null}
           </div>
         }
@@ -607,8 +706,14 @@ export default function LearnerDetailPage() {
         <Card>
           <p className="text-[13px] font-medium text-slate-600">Documents</p>
           <div className="mt-2">
-            <Badge variant={learner.documentChecklist?.allComplete ?? learner.documentsComplete ? "success" : "warning"}>
-              {learner.documentChecklist?.allComplete ?? learner.documentsComplete
+            <Badge
+              variant={
+                (learner.documentChecklist?.allComplete ?? learner.documentsComplete)
+                  ? "success"
+                  : "warning"
+              }
+            >
+              {(learner.documentChecklist?.allComplete ?? learner.documentsComplete)
                 ? "All complete"
                 : "Documents pending"}
             </Badge>
@@ -620,9 +725,7 @@ export default function LearnerDetailPage() {
             <Badge variant={learner.isReady ? "success" : "neutral"}>
               {learner.isReady ? "Ready for test" : "Not ready"}
             </Badge>
-            {learner.readyForLlTest ? (
-              <Badge variant="primary">Ready for LL test</Badge>
-            ) : null}
+            {learner.readyForLlTest ? <Badge variant="primary">Ready for LL test</Badge> : null}
           </div>
         </Card>
         <Card>
@@ -640,14 +743,23 @@ export default function LearnerDetailPage() {
           setUploadError(null);
           setIsDocumentsOpen(true);
         }}
-        signatureDataUrl={learner.enrollments.find((enr) => enr.signatureDataUrl)?.signatureDataUrl ?? null}
+        signatureDataUrl={
+          learner.enrollments.find((enr) => enr.signatureDataUrl)?.signatureDataUrl ?? null
+        }
         signedAt={learner.enrollments.find((enr) => enr.signedAt)?.signedAt ?? null}
       />
 
       <Card>
-        <h2 className="text-base font-semibold text-slate-900">
-          Learner profile and licence clock
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">
+            Learner profile and licence clock
+          </h2>
+          {session?.role === "OWNER" || session?.role === "STAFF" ? (
+            <Button onClick={openEditModal} size="small" variant="secondary">
+              Edit details
+            </Button>
+          ) : null}
+        </div>
         <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <dt className="text-xs font-medium text-slate-600">Address</dt>
@@ -662,6 +774,18 @@ export default function LearnerDetailPage() {
           <div>
             <dt className="text-xs font-medium text-slate-600">Vehicle wanted</dt>
             <dd className="mt-1 text-sm text-slate-900">{learner.vehicleType}</dd>
+          </div>
+          {learner.preferredCourseName ? (
+            <div>
+              <dt className="text-xs font-medium text-slate-600">Preferred course</dt>
+              <dd className="mt-1 text-sm text-slate-900">{learner.preferredCourseName}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt className="text-xs font-medium text-slate-600">Date of birth</dt>
+            <dd className="mt-1 text-sm text-slate-900 tabular-nums">
+              {learner.dateOfBirth ? formatDateIST(learner.dateOfBirth) : "Not on file"}
+            </dd>
           </div>
           <div>
             <dt className="text-xs font-medium text-slate-600">Instructor preference</dt>
@@ -682,6 +806,12 @@ export default function LearnerDetailPage() {
               ) : (
                 "No preference"
               )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-600">LLR number</dt>
+            <dd className="mt-1 text-sm text-slate-900 tabular-nums">
+              {learner.llrNumber ?? "Not on file"}
             </dd>
           </div>
           <div>
@@ -901,7 +1031,10 @@ export default function LearnerDetailPage() {
         {learner.practiceAttempts && learner.practiceAttempts.length > 0 ? (
           <ul className="mt-3 divide-y divide-slate-100">
             {learner.practiceAttempts.map((attempt) => (
-              <li className="flex items-center justify-between gap-2 py-2.5 text-sm" key={attempt.id}>
+              <li
+                className="flex items-center justify-between gap-2 py-2.5 text-sm"
+                key={attempt.id}
+              >
                 <time className="text-slate-600 tabular-nums">
                   {formatDateTimeIST(attempt.createdAt)}
                 </time>
@@ -1022,7 +1155,8 @@ export default function LearnerDetailPage() {
       >
         <form className="space-y-4" onSubmit={handleUploadDocuments}>
           <p className="text-xs text-slate-600">
-            Upload one or more files (JPG, PNG, or PDF, max 2 MB each). Originals are verified at the RTO.
+            Upload one or more files (JPG, PNG, or PDF, max 2 MB each). Originals are verified at
+            the RTO.
           </p>
           <label className="block space-y-1.5">
             <span className="text-sm font-medium text-slate-800">ID proof</span>
@@ -1117,8 +1251,8 @@ export default function LearnerDetailPage() {
               <option value="">Use the most-used vehicle</option>
               {vehicles.map((vehicle) => (
                 <option key={vehicle.id} value={vehicle.id}>
-                  {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} ({vehicle.registration}
-                  )
+                  {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} (
+                  {vehicle.registration})
                 </option>
               ))}
             </Select>
@@ -1193,6 +1327,49 @@ export default function LearnerDetailPage() {
             </div>
           </div>
         ) : null}
+      </Modal>
+
+      <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit learner details">
+        <form className="space-y-4" noValidate onSubmit={handleSaveProfileDetails}>
+          <Input
+            error={editFieldErrors.pickupAddress}
+            label="Pickup address"
+            onChange={(event) => setEditPickup(event.target.value)}
+            placeholder="5–120 characters, e.g. Paud Road, Kothrud"
+            required
+            value={editPickup}
+          />
+          <Input
+            error={editFieldErrors.dateOfBirth}
+            label="Date of birth"
+            onChange={(event) => setEditDob(event.target.value)}
+            type="date"
+            value={editDob}
+          />
+          <Input
+            error={editFieldErrors.llrNumber}
+            label="LLR number"
+            maxLength={20}
+            onChange={(event) => setEditLlrNumber(sanitizeLlrNumberInput(event.target.value))}
+            placeholder="e.g. MH12/2026/001234"
+            value={editLlrNumber}
+          />
+          <Input
+            error={editFieldErrors.llrIssueDate}
+            label="LLR issue date"
+            onChange={(event) => setEditLlrIssueDate(event.target.value)}
+            type="date"
+            value={editLlrIssueDate}
+          />
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button onClick={() => setIsEditOpen(false)} variant="secondary">
+              Cancel
+            </Button>
+            <Button isLoading={isSaving} type="submit">
+              Save details
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

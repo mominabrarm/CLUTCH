@@ -4,6 +4,15 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { getSetupStatus, setupSchool } from "@/lib/api-client";
+import {
+  mobilePhoneSchema,
+  optionalEmailSchema,
+  optionalGstinSchema,
+  passwordSchema,
+  personNameSchema,
+  sanitizeMobileInput,
+  schoolPhoneSchema,
+} from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
@@ -13,26 +22,12 @@ import { Spinner } from "@/components/ui/spinner";
 const setupFormSchema = z.object({
   schoolName: z.string().trim().min(1, "Enter your driving school name.").max(120),
   schoolAddress: z.string().trim().min(1, "Enter the school address.").max(300),
-  schoolPhone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid school phone number."),
-  gstin: z.string().trim().max(20).optional(),
-  name: z.string().trim().min(1, "Enter the owner name.").max(120),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid phone number."),
-  email: z
-    .string()
-    .trim()
-    .refine((value) => value === "" || z.string().email().safeParse(value).success, {
-      message: "Enter a valid email address.",
-    }),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters.")
-    .max(128, "Password must be at most 128 characters."),
+  schoolPhone: schoolPhoneSchema,
+  gstin: optionalGstinSchema,
+  name: personNameSchema,
+  phone: mobilePhoneSchema,
+  email: optionalEmailSchema,
+  password: passwordSchema,
 });
 
 type FieldErrors = Partial<Record<keyof z.infer<typeof setupFormSchema>, string>>;
@@ -181,9 +176,11 @@ export default function SetupPage() {
               />
               <Input
                 error={fieldErrors.gstin}
+                hint="15 characters, e.g. 27ABCDE1234F1Z5"
                 label="GSTIN (optional)"
+                maxLength={15}
                 name="gstin"
-                onChange={(event) => setGstin(event.target.value)}
+                onChange={(event) => setGstin(event.target.value.toUpperCase())}
                 value={gstin}
               />
             </div>
@@ -204,9 +201,12 @@ export default function SetupPage() {
               <Input
                 autoComplete="tel"
                 error={fieldErrors.phone}
+                inputMode="numeric"
                 label="Owner phone"
+                maxLength={10}
                 name="phone"
-                onChange={(event) => setPhone(event.target.value)}
+                onChange={(event) => setPhone(sanitizeMobileInput(event.target.value))}
+                placeholder="10-digit mobile starting with 6–9"
                 required
                 type="tel"
                 value={phone}
@@ -224,7 +224,7 @@ export default function SetupPage() {
             <PasswordInput
               autoComplete="new-password"
               error={fieldErrors.password}
-              hint="At least 8 characters."
+              hint="At least 8 characters with a letter and a number."
               id="setup-password"
               label="Password"
               name="password"

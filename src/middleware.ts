@@ -24,7 +24,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname === "/signup") {
     if (session) {
       return redirectTo(req, ROLE_LANDING_PATH[session.role]);
     }

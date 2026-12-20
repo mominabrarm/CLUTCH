@@ -36,18 +36,26 @@ import {
   formatVehicleLabel,
   toIstIsoFromDateInput,
 } from "@/lib/format";
+import { indianPlateSchema, normalizePlateInput, validDateInputSchema } from "@/lib/validation";
 
 const VEHICLES_EVENT_TYPES: readonly LiveEventType[] = ["vehicle.status_changed"];
 
 const vehicleSchema = z.object({
-  registration: z.string().trim().min(1, "Enter vehicle registration."),
-  nickname: z.string().trim().min(1, "Enter a vehicle nickname."),
+  registration: indianPlateSchema,
+  nickname: z.string().trim().min(1, "Enter a vehicle nickname.").max(40),
   makeModel: z.string().trim().max(80).optional(),
   type: z.enum(["CAR", "SCOOTER"]),
   isDualControl: z.boolean(),
-  insuranceDueOn: z.string().min(1, "Choose insurance due date."),
-  serviceDueOn: z.string().min(1, "Choose service due date."),
+  insuranceDueOn: validDateInputSchema,
+  serviceDueOn: validDateInputSchema,
 });
+
+type VehicleFieldErrors = {
+  registration?: string;
+  nickname?: string;
+  insuranceDueOn?: string;
+  serviceDueOn?: string;
+};
 
 export default function VehiclesPage() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -67,6 +75,7 @@ export default function VehiclesPage() {
   const [insuranceDueOn, setInsuranceDueOn] = useState("");
   const [serviceDueOn, setServiceDueOn] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
+  const [createFieldErrors, setCreateFieldErrors] = useState<VehicleFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -141,6 +150,7 @@ export default function VehiclesPage() {
   async function handleCreateVehicle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setCreateError(null);
+    setCreateFieldErrors({});
     const parsed = vehicleSchema.safeParse({
       registration,
       nickname,
@@ -151,6 +161,14 @@ export default function VehiclesPage() {
       serviceDueOn,
     });
     if (!parsed.success) {
+      const nextErrors: VehicleFieldErrors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof VehicleFieldErrors | undefined;
+        if (key && !nextErrors[key]) {
+          nextErrors[key] = issue.message;
+        }
+      }
+      setCreateFieldErrors(nextErrors);
       setCreateError(parsed.error.issues[0]?.message ?? "Check vehicle details.");
       return;
     }
@@ -400,11 +418,12 @@ export default function VehiclesPage() {
       )}
 
       <Modal isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="Add vehicle">
-        <form className="space-y-4" onSubmit={handleCreateVehicle}>
+        <form className="space-y-4" noValidate onSubmit={handleCreateVehicle}>
           {createError ? (
             <ErrorBanner message={createError} onDismiss={() => setCreateError(null)} />
           ) : null}
           <Input
+            error={createFieldErrors.nickname}
             label="Nickname"
             onChange={(event) => setNickname(event.target.value)}
             placeholder="e.g. Car 13"
@@ -418,9 +437,11 @@ export default function VehiclesPage() {
             value={makeModel}
           />
           <Input
+            error={createFieldErrors.registration}
+            hint="Indian number plate, e.g. MH12FG0107"
             label="Registration"
-            onChange={(event) => setRegistration(event.target.value)}
-            placeholder="e.g. MH12FG0113"
+            onChange={(event) => setRegistration(normalizePlateInput(event.target.value))}
+            placeholder="e.g. MH12FG0107"
             required
             value={registration}
           />
@@ -433,6 +454,7 @@ export default function VehiclesPage() {
             <option value="SCOOTER">Scooter</option>
           </Select>
           <Input
+            error={createFieldErrors.insuranceDueOn}
             label="Insurance due date"
             onChange={(event) => setInsuranceDueOn(event.target.value)}
             required
@@ -440,6 +462,7 @@ export default function VehiclesPage() {
             value={insuranceDueOn}
           />
           <Input
+            error={createFieldErrors.serviceDueOn}
             label="Service due date"
             onChange={(event) => setServiceDueOn(event.target.value)}
             required

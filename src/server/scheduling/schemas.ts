@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lessonDurationSchema } from "@/lib/validation";
 
 const isoDateTime = z.string().datetime({ offset: true });
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
@@ -27,7 +28,7 @@ export const bookLessonSchema = z.object({
   instructorId: z.string().min(1),
   vehicleId: z.string().min(1),
   startsAt: isoDateTime,
-  durationMinutes: z.number().optional(),
+  durationMinutes: lessonDurationSchema.optional(),
   pickupAddress: z.string().trim().min(1).max(300).optional(),
   isTrial: z.boolean().optional(),
   allowAnyInstructorGender: z.boolean().optional(),
@@ -36,7 +37,7 @@ export const bookLessonSchema = z.object({
 export const moveLessonSchema = z
   .object({
     startsAt: isoDateTime.optional(),
-    durationMinutes: z.number().optional(),
+    durationMinutes: lessonDurationSchema.optional(),
     instructorId: z.string().min(1).optional(),
     vehicleId: z.string().min(1).optional(),
   })

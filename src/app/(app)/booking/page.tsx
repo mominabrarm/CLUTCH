@@ -67,6 +67,7 @@ import {
   getIstDayRange,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
+import { getBookingDateError, pickupAddressSchema } from "@/lib/validation";
 
 const DEFAULT_SCHEDULE: SchoolSchedule = {
   openTime: "06:00",
@@ -168,6 +169,7 @@ function BookingContent() {
   const [allowAnySelection, setAllowAnySelection] = useState(false);
   const [vehicleTypeFilter, setVehicleTypeFilter] = useState<"ALL" | Vehicle["type"]>("ALL");
   const [pickupAddress, setPickupAddress] = useState("");
+  const [pickupError, setPickupError] = useState<string | undefined>(undefined);
   const [isTrial, setIsTrial] = useState(initialTrial);
   const [isLoading, setIsLoading] = useState(true);
   const [isBooking, setIsBooking] = useState(false);
@@ -203,6 +205,10 @@ function BookingContent() {
   const isOverrideMode = allowAnySelection && isStaffOrOwner;
   const activeLearnerId = session?.role === "LEARNER" ? (session.learnerId ?? "") : learnerId;
 
+  const dateError = useMemo(
+    () => (date ? (getBookingDateError(date) ?? undefined) : "Choose a lesson date."),
+    [date]
+  );
   const durationCheck = useMemo(() => validateDurationInput(durationInput), [durationInput]);
   const startTimeError = useMemo(() => {
     if (!startTime) return undefined;
@@ -426,7 +432,15 @@ function BookingContent() {
           setLearners([selfLearnerResult.data]);
           setSelectedLearnerDetail(selfLearnerResult.data);
           setFemaleOnly(selfLearnerResult.data.prefersWomanInstructor);
-          setDurationInput(String(getDefaultDuration(selfLearnerResult.data, false)));
+          setPickupAddress(selfLearnerResult.data.pickupAddress ?? "");
+          setDurationInput(
+            String(
+              getDefaultDuration(
+                selfLearnerResult.data,
+                selfLearnerResult.data.status === "PROSPECT"
+              )
+            )
+          );
         }
       }
       setIsLoading(false);
@@ -470,6 +484,8 @@ function BookingContent() {
         setIsTrial(isProspect);
         setSelectedLearnerDetail(result.data);
         setFemaleOnly(result.data.prefersWomanInstructor);
+        setPickupAddress(result.data.pickupAddress ?? "");
+        setPickupError(undefined);
         setDurationInput(String(getDefaultDuration(result.data, isProspect)));
       }
     }
@@ -634,11 +650,22 @@ function BookingContent() {
       setError({ title: "Check your booking details", message: "Choose a learner." });
       return;
     }
+    if (!date || dateError) {
+      setError({ title: "Check your booking details", message: dateError ?? "Choose a date." });
+      return;
+    }
     if (durationCheck.error || durationCheck.minutes === undefined) {
       setError({
         title: "Check your booking details",
         message: durationCheck.error ?? "Enter a valid duration.",
       });
+      return;
+    }
+    const pickupCheck = pickupAddressSchema.safeParse(pickupAddress);
+    if (!pickupCheck.success) {
+      const msg = pickupCheck.error.issues[0]?.message ?? "Enter a valid pickup address.";
+      setPickupError(msg);
+      setError({ title: "Check your booking details", message: msg });
       return;
     }
 
@@ -652,8 +679,8 @@ function BookingContent() {
       vehicleId: suggestion.vehicleId,
       startsAt: suggestion.startsAt,
       durationMinutes: durationCheck.minutes,
-      pickupAddress: pickupAddress.trim() || undefined,
-      isTrial: session?.role === "LEARNER" || !isSelectedProspect ? false : isTrial,
+      pickupAddress: pickupCheck.data,
+      isTrial: isSelectedProspect ? (session?.role === "LEARNER" ? true : isTrial) : false,
       allowAnyInstructorGender:
         isStaffOrOwner && selectedLearnerDetail?.prefersWomanInstructor && !femaleOnly,
     });
@@ -733,8 +760,15 @@ function BookingContent() {
       setError({ title: "Check your booking details", message: "Choose a learner." });
       return;
     }
-    if (!date) {
-      setError({ title: "Check your booking details", message: "Choose a date." });
+    if (!date || dateError) {
+      setError({ title: "Check your booking details", message: dateError ?? "Choose a date." });
+      return;
+    }
+    const pickupCheck = pickupAddressSchema.safeParse(pickupAddress);
+    if (!pickupCheck.success) {
+      const msg = pickupCheck.error.issues[0]?.message ?? "Enter a valid pickup address.";
+      setPickupError(msg);
+      setError({ title: "Check your booking details", message: msg });
       return;
     }
     if (!startTime) {
@@ -778,8 +812,8 @@ function BookingContent() {
       vehicleId: selectedVehicleId,
       startsAt: startsAtIso,
       durationMinutes: durationCheck.minutes,
-      pickupAddress: pickupAddress.trim() || undefined,
-      isTrial: session?.role === "LEARNER" || !isSelectedProspect ? false : isTrial,
+      pickupAddress: pickupCheck.data,
+      isTrial: isSelectedProspect ? (session?.role === "LEARNER" ? true : isTrial) : false,
       allowAnyInstructorGender:
         isStaffOrOwner && selectedLearnerDetail?.prefersWomanInstructor && !femaleOnly,
     });
@@ -1063,6 +1097,7 @@ function BookingContent() {
             )}
 
             <Input
+              error={dateError}
               label="Lesson date (IST)"
               min={formatDateInputIST(new Date())}
               onChange={(event) => {
@@ -1168,9 +1203,14 @@ function BookingContent() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
-              label="Pickup address (optional)"
-              onChange={(event) => setPickupAddress(event.target.value)}
-              placeholder="Leave blank for school default"
+              error={pickupError}
+              label="Pickup address"
+              onChange={(event) => {
+                setPickupAddress(event.target.value);
+                setPickupError(undefined);
+              }}
+              placeholder="5–120 characters, e.g. Paud Road, Kothrud"
+              required
               value={pickupAddress}
             />
             {isStaffOrOwner ? (

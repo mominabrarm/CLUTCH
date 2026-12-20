@@ -3,6 +3,12 @@ import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { formatEventWhenIST, publish } from "@/lib/events";
+import {
+  getBookingDateError,
+  getTodayIstDateString,
+  lessonDurationSchema,
+  toIstDateString,
+} from "@/lib/validation";
 import { getSchoolScheduleSettings, type SchoolScheduleSettings } from "@/server/catalog/service";
 import { markTrialBooked } from "@/server/enquiries/service";
 import type {
@@ -18,7 +24,6 @@ const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 const MAX_OVERLAP_SUGGESTIONS = 3;
 const MIN_DURATION_MINUTES = 20;
-const MAX_DURATION_MINUTES = 120;
 const DURATION_STEP_MINUTES = 5;
 const SUGGESTION_SPACING_MINUTES = 15;
 
@@ -135,19 +140,15 @@ function firstName(fullName: string): string {
 }
 
 function validateDurationMinutes(durationMinutes: number): number {
-  if (!Number.isFinite(durationMinutes) || !Number.isInteger(durationMinutes)) {
-    throw new AppError("VALIDATION_FAILED", 400, "Duration must be a whole number of minutes.");
+  const parsed = lessonDurationSchema.safeParse(durationMinutes);
+  if (!parsed.success) {
+    throw new AppError(
+      "VALIDATION_FAILED",
+      400,
+      parsed.error.issues[0]?.message ?? "Invalid lesson duration."
+    );
   }
-  if (durationMinutes < MIN_DURATION_MINUTES) {
-    throw new AppError("VALIDATION_FAILED", 400, "A lesson must be at least 20 minutes.");
-  }
-  if (durationMinutes > MAX_DURATION_MINUTES) {
-    throw new AppError("VALIDATION_FAILED", 400, "A lesson can be at most 120 minutes.");
-  }
-  if (durationMinutes % DURATION_STEP_MINUTES !== 0) {
-    throw new AppError("VALIDATION_FAILED", 400, "Lesson duration must be in 5-minute steps.");
-  }
-  return durationMinutes;
+  return parsed.data;
 }
 
 function validateStartTimeStep(startsAt: Date): void {
@@ -225,14 +226,6 @@ function getScheduleBounds(schedule: SchoolScheduleSettings): {
   };
 }
 
-function toIstDateString(date: Date): string {
-  const ist = new Date(date.getTime() + IST_OFFSET_MS);
-  const year = ist.getUTCFullYear();
-  const month = String(ist.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(ist.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function istDateOnlyFromDate(date: Date): Date {
   return new Date(`${toIstDateString(date)}T00:00:00.000Z`);
 }
@@ -241,14 +234,10 @@ function istDateOnlyFromString(dateStr: string): Date {
   return new Date(`${dateStr}T00:00:00.000Z`);
 }
 
-function isDateOnLeave(
-  dateOnly: Date,
-  leave: { fromDate: Date; toDate: Date }
-): boolean {
+function isDateOnLeave(dateOnly: Date, leave: { fromDate: Date; toDate: Date }): boolean {
   const t = dateOnly.getTime();
   return leave.fromDate.getTime() <= t && leave.toDate.getTime() >= t;
 }
-
 function istDateBoundsUtc(dateStr: string): { dayMidnightUtcMs: number } {
   const [yStr, mStr, dStr] = dateStr.split("-");
   const year = Number(yStr);
@@ -884,6 +873,10 @@ export async function findFreeSlots(
   if (session.role === "LEARNER" && learnerId !== session.learnerId) {
     throw new AppError("FORBIDDEN", 403, "Cannot view slots for another learner");
   }
+  const dateError = getBookingDateError(input.date);
+  if (dateError) {
+    throw new AppError("VALIDATION_FAILED", 400, dateError);
+  }
 
   const items = await findFreeSlotsForLearnerDate({
     learnerId,
@@ -910,6 +903,9 @@ export async function getAvailability(
   }
 
   const startsAt = new Date(input.startsAt);
+  if (toIstDateString(startsAt) < getTodayIstDateString()) {
+    throw new AppError("VALIDATION_FAILED", 400, "Booking date cannot be in the past.");
+  }
   validateStartTimeStep(startsAt);
   const requestedDuration =
     input.durationMinutes !== undefined
@@ -1150,6 +1146,9 @@ export async function bookLesson(input: BookLessonInput, session: Session): Prom
   }
 
   const startsAt = new Date(input.startsAt);
+  if (toIstDateString(startsAt) < getTodayIstDateString()) {
+    throw new AppError("VALIDATION_FAILED", 400, "Booking date cannot be in the past.");
+  }
   validateStartTimeStep(startsAt);
   const requestedDuration =
     input.durationMinutes !== undefined
@@ -1271,7 +1270,11 @@ export async function moveLesson(
   session: Session
 ): Promise<LessonDto> {
   if (input.startsAt !== undefined) {
-    validateStartTimeStep(new Date(input.startsAt));
+    const requestedStart = new Date(input.startsAt);
+    if (toIstDateString(requestedStart) < getTodayIstDateString()) {
+      throw new AppError("VALIDATION_FAILED", 400, "Booking date cannot be in the past.");
+    }
+    validateStartTimeStep(requestedStart);
   }
   const requestedDuration =
     input.durationMinutes !== undefined

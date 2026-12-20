@@ -23,24 +23,25 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
 import { formatRupees } from "@/lib/format";
+import { lessonDurationSchema, positiveMoneySchema } from "@/lib/validation";
 
 const courseSchema = z.object({
   name: z.string().trim().min(1, "Enter a course name."),
   vehicleType: z.enum(["CAR", "SCOOTER"]),
-  price: z
-    .string()
-    .trim()
-    .min(1, "Enter a course price.")
-    .refine((v) => Number(v) > 0, "Price must be positive."),
+  price: positiveMoneySchema,
   lessonCount: z.coerce.number().int().min(1, "At least 1 lesson."),
-  lessonMinutes: z.coerce.number().int().min(15, "Minimum 15 minutes."),
-  extraLessonPrice: z
-    .string()
-    .trim()
-    .min(1, "Enter an extra lesson price.")
-    .refine((v) => Number(v) >= 0, "Extra price must be valid."),
+  lessonMinutes: lessonDurationSchema,
+  extraLessonPrice: positiveMoneySchema,
   includesLicenceService: z.boolean(),
 });
+
+type CourseFieldErrors = {
+  name?: string;
+  price?: string;
+  lessonCount?: string;
+  lessonMinutes?: string;
+  extraLessonPrice?: string;
+};
 
 export default function CoursesPage() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -51,6 +52,7 @@ export default function CoursesPage() {
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<CourseFieldErrors>({});
   const [success, setSuccess] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [vehicleType, setVehicleType] = useState<"CAR" | "SCOOTER">("CAR");
@@ -81,6 +83,7 @@ export default function CoursesPage() {
   function openCreateModal() {
     setEditingCourse(null);
     setFormError(null);
+    setFieldErrors({});
     setName("");
     setVehicleType("CAR");
     setPrice("");
@@ -94,6 +97,7 @@ export default function CoursesPage() {
   function openEditModal(course: Course) {
     setEditingCourse(course);
     setFormError(null);
+    setFieldErrors({});
     setName(course.name);
     setVehicleType(course.vehicleType);
     setPrice(course.price);
@@ -107,6 +111,7 @@ export default function CoursesPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
+    setFieldErrors({});
     const parsed = courseSchema.safeParse({
       name,
       vehicleType,
@@ -117,6 +122,14 @@ export default function CoursesPage() {
       includesLicenceService,
     });
     if (!parsed.success) {
+      const nextErrors: CourseFieldErrors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof CourseFieldErrors | undefined;
+        if (key && !nextErrors[key]) {
+          nextErrors[key] = issue.message;
+        }
+      }
+      setFieldErrors(nextErrors);
       setFormError(parsed.error.issues[0]?.message ?? "Check the course details.");
       return;
     }
@@ -259,11 +272,12 @@ export default function CoursesPage() {
         onClose={() => setIsModalOpen(false)}
         title={editingCourse ? "Edit course" : "Add course"}
       >
-        <form className="space-y-4" onSubmit={handleSubmit}>
+        <form className="space-y-4" noValidate onSubmit={handleSubmit}>
           {formError ? (
             <ErrorBanner message={formError} onDismiss={() => setFormError(null)} />
           ) : null}
           <Input
+            error={fieldErrors.name}
             label="Course name"
             onChange={(event) => setName(event.target.value)}
             required
@@ -279,6 +293,7 @@ export default function CoursesPage() {
           </Select>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
+              error={fieldErrors.price}
               inputMode="decimal"
               label="Course price (INR)"
               onChange={(event) => setPrice(event.target.value)}
@@ -287,6 +302,7 @@ export default function CoursesPage() {
               value={price}
             />
             <Input
+              error={fieldErrors.extraLessonPrice}
               inputMode="decimal"
               label="Extra lesson price (INR)"
               onChange={(event) => setExtraLessonPrice(event.target.value)}
@@ -297,6 +313,7 @@ export default function CoursesPage() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
+              error={fieldErrors.lessonCount}
               label="Lesson count"
               onChange={(event) => setLessonCount(event.target.value)}
               required
@@ -304,9 +321,14 @@ export default function CoursesPage() {
               value={lessonCount}
             />
             <Input
+              error={fieldErrors.lessonMinutes}
+              hint="20–120 minutes, step 5"
               label="Lesson length (minutes)"
+              max={120}
+              min={20}
               onChange={(event) => setLessonMinutes(event.target.value)}
               required
+              step={5}
               type="number"
               value={lessonMinutes}
             />

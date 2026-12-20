@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  getDateOfBirthError,
+  llrNumberSchema,
+  mobilePhoneSchema,
+  optionalDateOfBirthSchema,
+  optionalLlrIssueDateSchema,
+} from "@/lib/validation";
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const DOCUMENT_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
@@ -18,17 +25,12 @@ function isUploadedFile(value: unknown): value is File {
 }
 
 function buildFileSchema(allowedTypes: readonly string[], label: string) {
-  const allowedLabel = allowedTypes.includes("application/pdf")
-    ? "JPG, PNG, or PDF"
-    : "JPG or PNG";
+  const allowedLabel = allowedTypes.includes("application/pdf") ? "JPG, PNG, or PDF" : "JPG or PNG";
   return z
     .custom<File>(isUploadedFile, `${label} must be a valid file.`)
     .refine((file) => file.size > 0, `${label} cannot be empty.`)
     .refine((file) => file.size <= MAX_DOCUMENT_BYTES, `${label} must be 2 MB or smaller.`)
-    .refine(
-      (file) => allowedTypes.includes(file.type),
-      `${label} must be a ${allowedLabel} file.`
-    );
+    .refine((file) => allowedTypes.includes(file.type), `${label} must be a ${allowedLabel} file.`);
 }
 
 export const listLearnersQuerySchema = z.object({
@@ -41,12 +43,9 @@ export const updateLearnerSchema = z
     prefersWomanInstructor: z.boolean().optional(),
     pickupAddress: z.string().trim().max(300).nullable().optional(),
     address: z.string().trim().max(300).nullable().optional(),
-    llrIssueDate: z
-      .string()
-      .trim()
-      .refine((value) => !Number.isNaN(Date.parse(value)), "Enter a valid date")
-      .nullable()
-      .optional(),
+    dateOfBirth: optionalDateOfBirthSchema,
+    llrNumber: llrNumberSchema.nullable().optional(),
+    llrIssueDate: z.union([optionalLlrIssueDateSchema, z.null()]).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Provide at least one field to update.",
@@ -61,22 +60,30 @@ export const signEnrollmentSchema = z.object({
     .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, "Please sign using the signature pad."),
 });
 
-export const createLearnerSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(120),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid phone number"),
-  address: z.string().trim().max(300).optional(),
-  pickupAddress: z.string().trim().max(300).optional(),
-  vehicleType: z.enum(["CAR", "SCOOTER"]),
-  llrIssueDate: z
-    .string()
-    .trim()
-    .refine((value) => !Number.isNaN(Date.parse(value)), "Enter a valid date")
-    .optional(),
-  prefersWomanInstructor: z.boolean().default(false),
-});
+export const createLearnerSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(120),
+    phone: mobilePhoneSchema,
+    address: z.string().trim().max(300).optional(),
+    pickupAddress: z.string().trim().max(300).optional(),
+    vehicleType: z.enum(["CAR", "SCOOTER"]),
+    dateOfBirth: optionalDateOfBirthSchema,
+    llrNumber: llrNumberSchema,
+    llrIssueDate: optionalLlrIssueDateSchema,
+    prefersWomanInstructor: z.boolean().default(false),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dateOfBirth) {
+      const dobError = getDateOfBirthError(data.dateOfBirth, data.vehicleType);
+      if (dobError) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: dobError,
+          path: ["dateOfBirth"],
+        });
+      }
+    }
+  });
 
 export const convertLearnerSchema = z.object({
   courseId: z.string().trim().min(1, "Course is required"),

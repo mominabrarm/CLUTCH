@@ -29,7 +29,7 @@ export type LessonStatus =
   "SCHEDULED" | "COMPLETED" | "CANCELLED_FREE" | "CANCELLED_LATE" | "NO_SHOW";
 export type VehicleStatus = "AVAILABLE" | "IN_SERVICE" | "BREAKDOWN";
 export type InstructorStatus = "ACTIVE" | "ON_LEAVE";
-export type EnquirySource = "CALL" | "WALK_IN" | "WHATSAPP";
+export type EnquirySource = "CALL" | "WALK_IN" | "WHATSAPP" | "WEBSITE";
 export type EnquiryStatus = "NEW" | "TRIAL_BOOKED" | "CONVERTED" | "LOST";
 export type InvoiceStatus = "DRAFT" | "ISSUED" | "PART_PAID" | "PAID";
 export type InvoiceLineType =
@@ -393,6 +393,10 @@ export type LearnerDetail = LearnerSummary & {
   address: string | null;
   pickupAddress: string | null;
   vehicleType: "CAR" | "SCOOTER";
+  dateOfBirth: string | null;
+  llrNumber: string | null;
+  preferredCourseId: string | null;
+  preferredCourseName: string | null;
   prefersWomanInstructor: boolean;
   documents?: LearnerDocument[];
   documentChecklist?: DocumentChecklist;
@@ -598,6 +602,26 @@ export async function login(input: {
 
 export async function logout(): Promise<ApiResult<undefined>> {
   return request<undefined>("/api/auth/logout", { method: "POST" });
+}
+
+export async function signupLearner(input: {
+  name: string;
+  phone: string;
+  email?: string;
+  dateOfBirth: string;
+  vehicleType: "CAR" | "SCOOTER";
+  preferredCourseId: string;
+  pickupAddress: string;
+  password: string;
+}): Promise<ApiResult<{ user: AuthUser; learnerId: string; message: string }>> {
+  return request<{ user: AuthUser; learnerId: string; message: string }>("/api/signup", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getSignupCourses(): Promise<ApiResult<{ items: Course[] }>> {
+  return request<{ items: Course[] }>("/api/signup");
 }
 
 export async function getAuthMe(): Promise<ApiResult<AuthSession>> {
@@ -815,6 +839,8 @@ export async function createProspect(input: {
   address?: string;
   pickupAddress?: string;
   vehicleType: "CAR" | "SCOOTER";
+  dateOfBirth?: string;
+  llrNumber?: string;
   llrIssueDate?: string;
   prefersWomanInstructor: boolean;
 }): Promise<ApiResult<LearnerDetail>> {
@@ -842,6 +868,8 @@ export async function updateLearner(
     prefersWomanInstructor?: boolean;
     pickupAddress?: string | null;
     address?: string | null;
+    dateOfBirth?: string;
+    llrNumber?: string | null;
     llrIssueDate?: string | null;
   }
 ): Promise<ApiResult<LearnerDetail>> {
@@ -865,7 +893,7 @@ export async function convertLearner(
       lessonsRemaining: number;
       status: EnrollmentStatus;
     };
-    temporaryPassword: string;
+    temporaryPassword: string | null;
   }>
 > {
   return request(`/api/learners/${learnerId}/convert`, {
@@ -1231,7 +1259,9 @@ export async function createInstructorLeave(
   });
 }
 
-export async function deleteInstructorLeave(leaveId: string): Promise<ApiResult<{ deleted: boolean }>> {
+export async function deleteInstructorLeave(
+  leaveId: string
+): Promise<ApiResult<{ deleted: boolean }>> {
   return request(`/api/instructors/leave/${leaveId}`, { method: "DELETE" });
 }
 
@@ -1281,6 +1311,8 @@ export async function createEnquiry(input: {
   phone: string;
   source: EnquirySource;
   vehicleType: "CAR" | "SCOOTER";
+  dateOfBirth?: string;
+  llrNumber?: string;
   llrIssueDate?: string;
   pickupAddress?: string;
   prefersWomanInstructor: boolean;
@@ -1362,7 +1394,9 @@ export type SharedOwnerReport = {
 
 export async function createReportShareLink(
   range: "today" | "week" | "month"
-): Promise<ApiResult<{ token: string; url: string; range: "today" | "week" | "month"; expiresAt: string }>> {
+): Promise<
+  ApiResult<{ token: string; url: string; range: "today" | "week" | "month"; expiresAt: string }>
+> {
   return request("/api/reports/share-links", {
     method: "POST",
     body: JSON.stringify({ range }),

@@ -30,6 +30,14 @@ import {
   formatVehicleLabel,
   formatWorkHoursLabel,
 } from "@/lib/format";
+import {
+  mobilePhoneSchema,
+  optionalEmailSchema,
+  passwordSchema,
+  personNameSchema,
+  sanitizeMobileInput,
+} from "@/lib/validation";
+import { getWorkHoursValidationError } from "@/lib/work-hours";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -51,10 +59,10 @@ const hhmmSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM format.");
 
 const createInstructorSchema = z.object({
-  name: z.string().trim().min(1, "Enter instructor name."),
-  phone: z.string().trim().min(1, "Enter phone number."),
-  email: z.string().optional(),
-  password: z.string().min(8, "Temporary password must be at least 8 characters."),
+  name: personNameSchema,
+  phone: mobilePhoneSchema,
+  email: optionalEmailSchema,
+  password: passwordSchema,
   gender: z.enum(["FEMALE", "MALE", "OTHER"]),
   workStart: hhmmSchema,
   workEnd: hhmmSchema,
@@ -64,6 +72,15 @@ const editHoursSchema = z.object({
   workStart: hhmmSchema,
   workEnd: hhmmSchema,
 });
+
+type CreateInstructorFieldErrors = {
+  name?: string;
+  phone?: string;
+  email?: string;
+  password?: string;
+  workStart?: string;
+  workEnd?: string;
+};
 
 export default function InstructorsPage() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -95,6 +112,7 @@ export default function InstructorsPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [outsideNotice, setOutsideNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [createFieldErrors, setCreateFieldErrors] = useState<CreateInstructorFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -142,6 +160,7 @@ export default function InstructorsPage() {
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
+    setCreateFieldErrors({});
     const parsed = createInstructorSchema.safeParse({
       name,
       phone,
@@ -152,7 +171,25 @@ export default function InstructorsPage() {
       workEnd,
     });
     if (!parsed.success) {
+      const nextErrors: CreateInstructorFieldErrors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof CreateInstructorFieldErrors | undefined;
+        if (key && !nextErrors[key]) {
+          nextErrors[key] = issue.message;
+        }
+      }
+      setCreateFieldErrors(nextErrors);
       setFormError(parsed.error.issues[0]?.message ?? "Check instructor details.");
+      return;
+    }
+    const hoursError = getWorkHoursValidationError(
+      parsed.data.workStart,
+      parsed.data.workEnd,
+      schoolProfile ?? undefined
+    );
+    if (hoursError) {
+      setCreateFieldErrors({ [hoursError.field]: hoursError.message });
+      setFormError(hoursError.message);
       return;
     }
 
@@ -183,6 +220,15 @@ export default function InstructorsPage() {
     });
     if (!parsed.success) {
       setEditError(parsed.error.issues[0]?.message ?? "Check work hours.");
+      return;
+    }
+    const hoursError = getWorkHoursValidationError(
+      parsed.data.workStart,
+      parsed.data.workEnd,
+      schoolProfile ?? undefined
+    );
+    if (hoursError) {
+      setEditError(hoursError.message);
       return;
     }
 
@@ -313,7 +359,9 @@ export default function InstructorsPage() {
       header: "Work hours (IST)",
       render: (instructor) => (
         <div>
-          <span className="block">{formatWorkHoursLabel(instructor.workStart, instructor.workEnd)}</span>
+          <span className="block">
+            {formatWorkHoursLabel(instructor.workStart, instructor.workEnd)}
+          </span>
           {instructor.hourlyRate !== undefined ? (
             <span className="block text-xs text-slate-500 tabular-nums">
               {formatRupees(instructor.hourlyRate)}/hr
@@ -333,7 +381,10 @@ export default function InstructorsPage() {
             {instLeaves.map((leave) => (
               <div className="flex flex-wrap items-center gap-1.5 text-xs" key={leave.id}>
                 <Badge variant="warning">
-                  Leave {leave.fromDate === leave.toDate ? leave.fromDate : `${leave.fromDate} → ${leave.toDate}`}
+                  Leave{" "}
+                  {leave.fromDate === leave.toDate
+                    ? leave.fromDate
+                    : `${leave.fromDate} → ${leave.toDate}`}
                 </Badge>
                 {canManageLeave ? (
                   <button
@@ -458,9 +509,7 @@ export default function InstructorsPage() {
       {affectedLessons.length > 0 ? (
         <Card className="border-l-4 border-l-amber-500 bg-amber-50/60">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-amber-950">
-              Needs a new instructor
-            </h2>
+            <h2 className="text-base font-semibold text-amber-950">Needs a new instructor</h2>
             <Badge variant="warning">{affectedLessons.length} scheduled</Badge>
           </div>
           <p className="mt-1 text-sm text-amber-900">
@@ -606,24 +655,30 @@ export default function InstructorsPage() {
         onClose={() => setIsCreateOpen(false)}
         title="Add instructor (creates user account)"
       >
-        <form className="space-y-4" onSubmit={handleCreate}>
+        <form className="space-y-4" noValidate onSubmit={handleCreate}>
           {formError ? (
             <ErrorBanner message={formError} onDismiss={() => setFormError(null)} />
           ) : null}
           <Input
+            error={createFieldErrors.name}
             label="Name"
             onChange={(event) => setName(event.target.value)}
             required
             value={name}
           />
           <Input
+            error={createFieldErrors.phone}
+            inputMode="numeric"
             label="Phone"
-            onChange={(event) => setPhone(event.target.value)}
+            maxLength={10}
+            onChange={(event) => setPhone(sanitizeMobileInput(event.target.value))}
+            placeholder="10-digit mobile starting with 6–9"
             required
             type="tel"
             value={phone}
           />
           <Input
+            error={createFieldErrors.email}
             label="Email (optional)"
             onChange={(event) => setEmail(event.target.value)}
             type="email"
@@ -640,6 +695,7 @@ export default function InstructorsPage() {
           </Select>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
+              error={createFieldErrors.workStart}
               label="Starts work"
               onChange={(event) => setWorkStart(event.target.value)}
               required
@@ -648,6 +704,7 @@ export default function InstructorsPage() {
               value={workStart}
             />
             <Input
+              error={createFieldErrors.workEnd}
               label="Finishes work"
               onChange={(event) => setWorkEnd(event.target.value)}
               required
@@ -658,6 +715,8 @@ export default function InstructorsPage() {
           </div>
           <PasswordInput
             autoComplete="new-password"
+            error={createFieldErrors.password}
+            hint="At least 8 characters with a letter and a number."
             label="Temporary password"
             onChange={(event) => setPassword(event.target.value)}
             required
@@ -731,7 +790,11 @@ export default function InstructorsPage() {
       >
         <form className="space-y-4" onSubmit={handleSaveLeave}>
           {leaveError ? (
-            <ErrorBanner message={leaveError} onDismiss={() => setLeaveError(null)} tone="warning" />
+            <ErrorBanner
+              message={leaveError}
+              onDismiss={() => setLeaveError(null)}
+              tone="warning"
+            />
           ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <Input

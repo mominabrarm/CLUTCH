@@ -27,3 +27,14 @@ export class AppError extends Error {
 export function isUniqueConstraintError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
+
+export function getDuplicateContactMessage(error: unknown): string {
+  if (typeof error === "object" && error !== null && "meta" in error) {
+    const meta = error.meta as { target?: unknown } | undefined;
+    const targets = Array.isArray(meta?.target) ? meta.target : [meta?.target];
+    if (targets.some((field) => String(field).toLowerCase().includes("email"))) {
+      return "This email address is already registered";
+    }
+  }
+  return "This mobile number is already registered";
+}

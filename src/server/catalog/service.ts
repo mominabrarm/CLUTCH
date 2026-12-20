@@ -1,6 +1,7 @@
 import { Course, Prisma, SchoolProfile } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { getWorkHoursValidationError, parseHhmmMinutes } from "@/lib/work-hours";
 import type {
   CreateCourseInput,
   UpdateCourseInput,
@@ -75,43 +76,14 @@ function toInstructorDto(instructor: InstructorWithUser): InstructorDto {
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
-function parseHhmmToMinutes(value: string): number {
-  const [hoursStr, minutesStr] = value.split(":");
-  return Number(hoursStr) * 60 + Number(minutesStr);
-}
-
 export function validateInstructorWorkHours(
   workStart: string,
   workEnd: string,
   schedule: { openTime: string; closeTime: string; slotStepMinutes: number }
 ): void {
-  const startMinutes = parseHhmmToMinutes(workStart);
-  const endMinutes = parseHhmmToMinutes(workEnd);
-  const openMinutes = parseHhmmToMinutes(schedule.openTime);
-  const closeMinutes = parseHhmmToMinutes(schedule.closeTime);
-
-  if (endMinutes <= startMinutes) {
-    throw new AppError("VALIDATION_FAILED", 400, "Finishes work must be after starts work.");
-  }
-  if (endMinutes - startMinutes < 60) {
-    throw new AppError("VALIDATION_FAILED", 400, "Work hours must be at least 1 hour.");
-  }
-  if (startMinutes < openMinutes || endMinutes > closeMinutes) {
-    throw new AppError(
-      "VALIDATION_FAILED",
-      400,
-      `Work hours must be between ${schedule.openTime} and ${schedule.closeTime}.`
-    );
-  }
-  if (
-    startMinutes % schedule.slotStepMinutes !== 0 ||
-    endMinutes % schedule.slotStepMinutes !== 0
-  ) {
-    throw new AppError(
-      "VALIDATION_FAILED",
-      400,
-      `Work hours must match the school's ${schedule.slotStepMinutes}-minute step.`
-    );
+  const err = getWorkHoursValidationError(workStart, workEnd, schedule);
+  if (err) {
+    throw new AppError("VALIDATION_FAILED", 400, err.message);
   }
 }
 
@@ -120,8 +92,8 @@ function countLessonsOutsideHours(
   workStart: string,
   workEnd: string
 ): number {
-  const workStartMin = parseHhmmToMinutes(workStart);
-  const workEndMin = parseHhmmToMinutes(workEnd);
+  const workStartMin = parseHhmmMinutes(workStart);
+  const workEndMin = parseHhmmMinutes(workEnd);
   let count = 0;
 
   for (const lesson of lessons) {

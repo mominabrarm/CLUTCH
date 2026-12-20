@@ -50,6 +50,7 @@ import {
   formatVehicleLabel,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
+import { positiveMoneySchema } from "@/lib/validation";
 
 const VEHICLE_DETAIL_EVENT_TYPES: readonly LiveEventType[] = ["vehicle.status_changed"];
 
@@ -60,11 +61,7 @@ const editVehicleSchema = z.object({
 
 const costSchema = z.object({
   type: z.enum(["FUEL", "SERVICE", "INSURANCE", "REPAIR", "FINE"]),
-  amount: z
-    .string()
-    .trim()
-    .min(1, "Enter an amount.")
-    .refine((val) => Number(val) > 0, "Amount must be greater than zero."),
+  amount: positiveMoneySchema,
   occurredAt: z.string().min(1, "Choose date and time."),
   note: z.string().optional(),
 });
@@ -104,6 +101,7 @@ export default function VehicleDetailPage() {
   >(undefined);
   const [error, setError] = useState<string | null>(null);
   const [costError, setCostError] = useState<string | null>(null);
+  const [amountFieldError, setAmountFieldError] = useState<string | undefined>(undefined);
   const [success, setSuccess] = useState<string | null>(null);
 
   const loadVehicle = useCallback(
@@ -272,6 +270,7 @@ export default function VehicleDetailPage() {
     event.preventDefault();
     if (!vehicle) return;
     setCostError(null);
+    setAmountFieldError(undefined);
     setTracedDriver(undefined);
     const parsed = costSchema.safeParse({
       type: costType,
@@ -280,6 +279,8 @@ export default function VehicleDetailPage() {
       note: note.trim() || undefined,
     });
     if (!parsed.success) {
+      const amountIssue = parsed.error.issues.find((issue) => issue.path[0] === "amount");
+      if (amountIssue) setAmountFieldError(amountIssue.message);
       setCostError(parsed.error.issues[0]?.message ?? "Check cost details.");
       return;
     }
@@ -624,6 +625,7 @@ export default function VehicleDetailPage() {
                 <option value="FINE">Traffic fine</option>
               </Select>
               <Input
+                error={amountFieldError}
                 inputMode="decimal"
                 label="Amount (INR)"
                 onChange={(event) => setAmount(event.target.value)}

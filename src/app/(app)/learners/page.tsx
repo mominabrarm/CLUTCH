@@ -18,6 +18,17 @@ import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import { formatDateIST, toIstIsoFromDateInput } from "@/lib/format";
+import {
+  getDateOfBirthError,
+  llrNumberSchema,
+  mobilePhoneSchema,
+  optionalDateOfBirthSchema,
+  optionalLlrIssueDateSchema,
+  personNameSchema,
+  pickupAddressSchema,
+  sanitizeLlrNumberInput,
+  sanitizeMobileInput,
+} from "@/lib/validation";
 
 const LEARNERS_EVENT_TYPES: readonly LiveEventType[] = [
   "enquiry.created",
@@ -32,15 +43,39 @@ const LEARNERS_EVENT_TYPES: readonly LiveEventType[] = [
   "licence_test.result",
 ];
 
-const prospectSchema = z.object({
-  name: z.string().trim().min(1, "Enter the learner name."),
-  phone: z.string().trim().min(1, "Enter a phone number."),
-  address: z.string().optional(),
-  pickupAddress: z.string().optional(),
-  vehicleType: z.enum(["CAR", "SCOOTER"]),
-  llrIssueDate: z.string().optional(),
-  prefersWomanInstructor: z.boolean(),
-});
+const prospectSchema = z
+  .object({
+    name: personNameSchema,
+    phone: mobilePhoneSchema,
+    address: z.string().trim().optional(),
+    pickupAddress: pickupAddressSchema,
+    vehicleType: z.enum(["CAR", "SCOOTER"]),
+    dateOfBirth: optionalDateOfBirthSchema,
+    llrNumber: llrNumberSchema,
+    llrIssueDate: optionalLlrIssueDateSchema,
+    prefersWomanInstructor: z.boolean(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dateOfBirth) {
+      const dobError = getDateOfBirthError(data.dateOfBirth, data.vehicleType);
+      if (dobError) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: dobError,
+          path: ["dateOfBirth"],
+        });
+      }
+    }
+  });
+
+type ProspectFieldErrors = {
+  name?: string;
+  phone?: string;
+  pickupAddress?: string;
+  dateOfBirth?: string;
+  llrNumber?: string;
+  llrIssueDate?: string;
+};
 
 function formatCourseProgress(learner: LearnerSummary): string {
   const active = learner.activeEnrollment;
@@ -58,13 +93,15 @@ export default function LearnersPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ name?: string; phone?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<ProspectFieldErrors>({});
   const [success, setSuccess] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [pickupAddress, setPickupAddress] = useState("");
   const [vehicleType, setVehicleType] = useState<"CAR" | "SCOOTER">("CAR");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [llrNumber, setLlrNumber] = useState("");
   const [llrIssueDate, setLlrIssueDate] = useState("");
   const [prefersWomanInstructor, setPrefersWomanInstructor] = useState(false);
 
@@ -112,16 +149,20 @@ export default function LearnersPage() {
       name,
       phone,
       address: address || undefined,
-      pickupAddress: pickupAddress || undefined,
+      pickupAddress,
       vehicleType,
+      dateOfBirth,
+      llrNumber,
       llrIssueDate: llrIssueDate ? toIstIsoFromDateInput(llrIssueDate) : undefined,
       prefersWomanInstructor,
     });
     if (!parsed.success) {
-      const nextErrors: { name?: string; phone?: string } = {};
+      const nextErrors: ProspectFieldErrors = {};
       for (const issue of parsed.error.issues) {
-        if (issue.path[0] === "name") nextErrors.name = issue.message;
-        if (issue.path[0] === "phone") nextErrors.phone = issue.message;
+        const key = issue.path[0] as keyof ProspectFieldErrors | undefined;
+        if (key && !nextErrors[key]) {
+          nextErrors[key] = issue.message;
+        }
       }
       setFieldErrors(nextErrors);
       return;
@@ -140,6 +181,8 @@ export default function LearnersPage() {
     setPhone("");
     setAddress("");
     setPickupAddress("");
+    setDateOfBirth("");
+    setLlrNumber("");
     setLlrIssueDate("");
     setPrefersWomanInstructor(false);
     setSuccess("Prospect created.");
@@ -360,8 +403,11 @@ export default function LearnersPage() {
           <Input
             autoComplete="tel"
             error={fieldErrors.phone}
-            label="Phone"
-            onChange={(event) => setPhone(event.target.value)}
+            inputMode="numeric"
+            label="Mobile number"
+            maxLength={10}
+            onChange={(event) => setPhone(sanitizeMobileInput(event.target.value))}
+            placeholder="10-digit mobile starting with 6–9"
             required
             type="tel"
             value={phone}
@@ -372,8 +418,11 @@ export default function LearnersPage() {
             value={address}
           />
           <Input
-            label="Pickup address (optional)"
+            error={fieldErrors.pickupAddress}
+            label="Pickup address"
             onChange={(event) => setPickupAddress(event.target.value)}
+            placeholder="5–120 characters, e.g. Paud Road, Kothrud"
+            required
             value={pickupAddress}
           />
           <Select
@@ -385,11 +434,29 @@ export default function LearnersPage() {
             <option value="SCOOTER">Scooter</option>
           </Select>
           <Input
-            label="Learner's licence issue date (optional)"
-            onChange={(event) => setLlrIssueDate(event.target.value)}
+            error={fieldErrors.dateOfBirth}
+            label="Date of birth (optional)"
+            onChange={(event) => setDateOfBirth(event.target.value)}
             type="date"
-            value={llrIssueDate}
+            value={dateOfBirth}
           />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              error={fieldErrors.llrNumber}
+              label="LLR number (optional)"
+              maxLength={20}
+              onChange={(event) => setLlrNumber(sanitizeLlrNumberInput(event.target.value))}
+              placeholder="e.g. MH12/2026/001234"
+              value={llrNumber}
+            />
+            <Input
+              error={fieldErrors.llrIssueDate}
+              label="LLR issue date (optional)"
+              onChange={(event) => setLlrIssueDate(event.target.value)}
+              type="date"
+              value={llrIssueDate}
+            />
+          </div>
           <label className="flex min-h-11 items-center gap-3 text-sm text-slate-800">
             <input
               checked={prefersWomanInstructor}

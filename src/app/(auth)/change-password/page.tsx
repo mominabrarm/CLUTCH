@@ -4,13 +4,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { changePassword, getAuthMe, getPublicSchoolProfile, type Role } from "@/lib/api-client";
+import { passwordSchema } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { PasswordInput } from "@/components/ui/password-input";
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Enter your current password."),
-  newPassword: z.string().min(8, "New password must be at least 8 characters."),
+  newPassword: passwordSchema,
 });
 
 function getLandingRoute(role: Role): string {
@@ -107,7 +108,7 @@ export default function ChangePasswordPage() {
           <PasswordInput
             autoComplete="new-password"
             error={fieldErrors.newPassword}
-            hint="At least 8 characters."
+            hint="At least 8 characters with a letter and a number."
             label="New password"
             name="newPassword"
             onChange={(event) => setNewPassword(event.target.value)}

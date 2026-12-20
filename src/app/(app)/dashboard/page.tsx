@@ -10,6 +10,7 @@ import {
   getCourses,
   getInstructors,
   getKpis,
+  getLearners,
   getLessons,
   getPublicSchoolProfile,
   getUsers,
@@ -39,6 +40,7 @@ import {
   getIstDayRange,
 } from "@/lib/format";
 import { useLiveEvents, useLiveToast } from "@/lib/use-live-events";
+import { buildDebtorWhatsAppUrl } from "@/lib/whatsapp";
 
 type Range = "today" | "week" | "month";
 
@@ -63,6 +65,8 @@ export default function DashboardPage() {
   const showToast = useLiveToast();
   const schoolNameRef = useRef<string | undefined>(undefined);
   const [schoolName, setSchoolName] = useState<string | undefined>(undefined);
+  const [schoolPhone, setSchoolPhone] = useState<string | undefined>(undefined);
+  const [learnerPhoneById, setLearnerPhoneById] = useState<Record<string, string>>({});
   const [range, setRange] = useState<Range>("week");
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -96,6 +100,7 @@ export default function DashboardPage() {
         vehiclesResult,
         instructorsResult,
         usersResult,
+        learnersResult,
         schoolResult,
       ] = await Promise.all([
         getKpis(range),
@@ -105,12 +110,20 @@ export default function DashboardPage() {
         getVehicles(),
         getInstructors(),
         getUsers(),
+        getLearners(),
         getPublicSchoolProfile(),
       ]);
 
       if ("data" in schoolResult) {
         schoolNameRef.current = schoolResult.data.name;
         setSchoolName(schoolResult.data.name);
+        setSchoolPhone(schoolResult.data.phone);
+      }
+
+      if ("data" in learnersResult) {
+        setLearnerPhoneById(
+          Object.fromEntries(learnersResult.data.items.map((item) => [item.id, item.phone]))
+        );
       }
 
       if ("error" in kpisResult) {
@@ -223,6 +236,32 @@ export default function DashboardPage() {
       header: "Due",
       align: "right",
       render: (row) => <span className="font-semibold">{formatRupees(row.balance)}</span>,
+    },
+    {
+      key: "remind",
+      header: "Action",
+      align: "right",
+      render: (row) => {
+        const waUrl = buildDebtorWhatsAppUrl({
+          phone: learnerPhoneById[row.learnerId] ?? "",
+          learnerName: row.name,
+          balance: row.balance,
+          schoolName,
+          schoolPhone,
+        });
+        return waUrl ? (
+          <a
+            className="inline-flex items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
+            href={waUrl}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Remind
+          </a>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        );
+      },
     },
   ];
 
