@@ -15,6 +15,7 @@ import {
   Library,
   LogOut,
   Menu,
+  Settings,
   UserPlus,
   Users,
   X,
@@ -63,6 +64,7 @@ const menuByRole: Record<
     { href: "/courses", label: "Courses", icon: Library },
     { href: "/invoices", label: "Invoices", icon: FileText },
     { href: "/users", label: "Users", icon: UserPlus },
+    { href: "/settings", label: "Settings", icon: Settings },
   ],
   STAFF: [
     { href: "/learners", label: "Learners", icon: Users },

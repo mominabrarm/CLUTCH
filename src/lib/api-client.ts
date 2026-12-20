@@ -106,6 +106,15 @@ export type SchoolSchedule = {
   morningShiftEnd: string;
 };
 
+export type SchoolProfile = SchoolSchedule & {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string | null;
+  gstin: string | null;
+};
+
 export type OverlapSuggestion = {
   startsAt: string;
   instructorId: string;
@@ -467,6 +476,27 @@ export async function getInstructors(): Promise<ApiResult<{ items: Instructor[] 
 
 export async function getSchoolSchedule(): Promise<ApiResult<SchoolSchedule>> {
   return request<SchoolSchedule>("/api/school");
+}
+
+export async function getSchoolProfile(): Promise<ApiResult<SchoolProfile>> {
+  return request<SchoolProfile>("/api/school");
+}
+
+export async function updateSchoolProfile(input: {
+  name?: string;
+  address?: string;
+  phone?: string;
+  email?: string | null;
+  gstin?: string | null;
+  openTime?: string;
+  closeTime?: string;
+  slotStepMinutes?: 15 | 30;
+  morningShiftEnd?: string;
+}): Promise<ApiResult<SchoolProfile>> {
+  return request<SchoolProfile>("/api/school", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
 }
 
 export async function getSlots(input: {
