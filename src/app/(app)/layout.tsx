@@ -185,12 +185,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <aside className="fixed inset-y-0 left-0 hidden w-60 bg-slate-950 text-white md:flex md:flex-col">
           <div className="border-b border-slate-800 px-5 py-4">
             <Link
-              className="block text-base font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="block truncate text-base font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               href={getLandingRoute(session.role)}
             >
-              Clutch
+              {schoolName}
             </Link>
-            <p className="mt-0.5 truncate text-xs text-slate-400">{schoolName}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-400">Powered by Clutch</p>
           </div>
           <nav aria-label="Primary navigation" className="flex-1 space-y-0.5 overflow-y-auto py-3">
             {menuItems.map((item) => {

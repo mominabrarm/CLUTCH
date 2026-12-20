@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { getSharedProgress, type PublicLearnerProgress } from "@/lib/api-client";
+import {
+  getPublicSchoolProfile,
+  getSharedProgress,
+  type PublicLearnerProgress,
+} from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,6 +17,7 @@ import { formatDateTimeIST } from "@/lib/format";
 
 export default function SharedProgressPage() {
   const params = useParams<{ token: string }>();
+  const [schoolName, setSchoolName] = useState("Driving school");
   const [progress, setProgress] = useState<PublicLearnerProgress | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,8 +26,14 @@ export default function SharedProgressPage() {
     let isMounted = true;
 
     async function loadProgress() {
-      const result = await getSharedProgress(params.token);
+      const [result, schoolResult] = await Promise.all([
+        getSharedProgress(params.token),
+        getPublicSchoolProfile(),
+      ]);
       if (!isMounted) return;
+      if ("data" in schoolResult) {
+        setSchoolName(schoolResult.data.name);
+      }
       if ("error" in result) {
         setError(result.error.error.message);
       } else {
@@ -48,7 +59,7 @@ export default function SharedProgressPage() {
   if (error || !progress) {
     return (
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-6">
-        <PageHeader description="FirstGear Driving School" title="Learner progress" />
+        <PageHeader description={schoolName} title="Learner progress" />
         {error ? <ErrorBanner message={error} title="Progress link unavailable" /> : null}
         <EmptyState
           description="Ask the learner or school for a current share link."
@@ -61,7 +72,7 @@ export default function SharedProgressPage() {
   return (
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-6">
       <PageHeader
-        description="FirstGear Driving School · Read-only learner progress"
+        description={`${schoolName} · Read-only learner progress`}
         title={progress.learnerName}
       />
       <Card>

@@ -249,7 +249,7 @@ export default function CoursesPage() {
         </>
       ) : (
         <EmptyState
-          description="Add FirstGear's courses to make them available for enrollment."
+          description="Add your school's courses to make them available for enrollment."
           title="No courses"
         />
       )}
