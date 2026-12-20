@@ -33,6 +33,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
+import { formatErrorTitle } from "@/lib/format-error";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import {
   addDaysToDate,
@@ -415,7 +416,7 @@ export default function LearnerDetailPage() {
         <ErrorBanner
           message={testError.message}
           onDismiss={() => setTestError(null)}
-          title={testError.code.replaceAll("_", " ")}
+          title={formatErrorTitle(testError.code)}
         />
       ) : null}
       {success ? (
@@ -902,7 +903,7 @@ export default function LearnerDetailPage() {
             ))}
           </Select>
           {testError ? (
-            <ErrorBanner message={testError.message} title={testError.code.replaceAll("_", " ")} />
+            <ErrorBanner message={testError.message} title={formatErrorTitle(testError.code)} />
           ) : null}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button onClick={() => setIsTestOpen(false)} variant="secondary">

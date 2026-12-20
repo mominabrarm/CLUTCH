@@ -1,3 +1,5 @@
+import { formatErrorMessage } from "@/lib/format-error";
+
 export type ErrorCode =
   | "VALIDATION_FAILED"
   | "UNAUTHENTICATED"
@@ -394,7 +396,15 @@ async function request<T>(
     }
 
     if (isJson) {
-      return { error: (await response.json()) as ApiError };
+      const rawError = (await response.json()) as ApiError;
+      return {
+        error: {
+          error: {
+            ...rawError.error,
+            message: formatErrorMessage(rawError),
+          },
+        },
+      };
     }
 
     return {
