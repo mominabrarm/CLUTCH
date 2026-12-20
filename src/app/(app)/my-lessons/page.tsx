@@ -247,7 +247,9 @@ export default function MyLessonsPage() {
     }
     const prefix = formatSchoolToastPrefix(schoolProfile?.name);
     setMoveTarget(null);
-    setSuccess(`${prefix}: your lesson moved to ${formatDateTimeIST(result.data.startsAt)}.`);
+    setSuccess(
+      `${prefix}: your ${formatTimeIST(result.data.startsAt)} lesson moved to ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)}.`
+    );
     await loadWorkspace();
   }
 

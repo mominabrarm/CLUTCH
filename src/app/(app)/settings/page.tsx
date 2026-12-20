@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Toast } from "@/components/ui/toast";
+import { formatSchoolToastPrefix } from "@/lib/format";
 
 const hhmmSchema = z
   .string()
@@ -150,7 +151,7 @@ export default function SettingsPage() {
     setCloseTime(updated.closeTime);
     setSlotStepMinutes(updated.slotStepMinutes === 30 ? "30" : "15");
     setMorningShiftEnd(updated.morningShiftEnd);
-    setSuccess("School settings saved.");
+    setSuccess(`${formatSchoolToastPrefix(updated.name)}: school settings saved.`);
   }
 
   if (isLoading) {
@@ -164,7 +165,10 @@ export default function SettingsPage() {
   if (!isOwner) {
     return (
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        <PageHeader description="Manage school profile details and booking hours." title="Settings" />
+        <PageHeader
+          description="Manage school profile details and booking hours."
+          title="Settings"
+        />
         <EmptyState
           description="Only the school owner can view or update these settings."
           title="Owner access required"
@@ -251,9 +255,7 @@ export default function SettingsPage() {
                 error={fieldErrors.slotStepMinutes}
                 label="Slot step"
                 name="slotStepMinutes"
-                onChange={(event) =>
-                  setSlotStepMinutes(event.target.value === "30" ? "30" : "15")
-                }
+                onChange={(event) => setSlotStepMinutes(event.target.value === "30" ? "30" : "15")}
                 value={slotStepMinutes}
               >
                 <option value="15">15 minutes</option>

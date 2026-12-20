@@ -828,7 +828,7 @@ function BookingContent() {
     const prefix = formatSchoolToastPrefix(schoolName);
     setMoveTarget(null);
     setSuccessMessage(
-      `${prefix}: lesson moved to ${formatTimeIST(result.data.startsAt)} in ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)}.`
+      `${prefix}: your ${formatTimeIST(result.data.startsAt)} lesson moved to ${formatVehicleLabel(result.data.vehicleName, result.data.makeModel)}.`
     );
     await Promise.all([loadDayLessons(), fetchAvailability()]);
   }

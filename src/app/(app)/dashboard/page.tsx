@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import {
@@ -10,6 +10,7 @@ import {
   getInstructors,
   getKpis,
   getLessons,
+  getPublicSchoolProfile,
   getUsers,
   getVehicles,
   type Alert,
@@ -29,6 +30,7 @@ import { Table, type TableColumn } from "@/components/ui/table";
 import {
   formatDateInputIST,
   formatRupees,
+  formatSchoolToastPrefix,
   formatTimeIST,
   formatVehicleLabel,
   getIstDayRange,
@@ -56,6 +58,8 @@ function getAlertHref(alert: Alert): string {
 
 export default function DashboardPage() {
   const showToast = useLiveToast();
+  const schoolNameRef = useRef<string | undefined>(undefined);
+  const [schoolName, setSchoolName] = useState<string | undefined>(undefined);
   const [range, setRange] = useState<Range>("week");
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -86,6 +90,7 @@ export default function DashboardPage() {
         vehiclesResult,
         instructorsResult,
         usersResult,
+        schoolResult,
       ] = await Promise.all([
         getKpis(range),
         getAlerts(),
@@ -94,7 +99,13 @@ export default function DashboardPage() {
         getVehicles(),
         getInstructors(),
         getUsers(),
+        getPublicSchoolProfile(),
       ]);
+
+      if ("data" in schoolResult) {
+        schoolNameRef.current = schoolResult.data.name;
+        setSchoolName(schoolResult.data.name);
+      }
 
       if ("error" in kpisResult) {
         if (!silent) setError(kpisResult.error.error.message);
@@ -145,7 +156,7 @@ export default function DashboardPage() {
         event.type === "vehicle.status_changed" &&
         event.message.toLowerCase().includes("broke down")
       ) {
-        showToast(event.message, "error");
+        showToast(`${formatSchoolToastPrefix(schoolNameRef.current)}: ${event.message}`, "error");
       }
     },
     () => {
@@ -231,7 +242,7 @@ export default function DashboardPage() {
             </Button>
           </div>
         }
-        description="FirstGear live operational KPIs, vehicle costs, dues, and alerts."
+        description={`${formatSchoolToastPrefix(schoolName)} live operational KPIs, vehicle costs, dues, and alerts.`}
         title="Owner dashboard"
       />
 

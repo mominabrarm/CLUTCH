@@ -499,7 +499,7 @@ export default function InvoicesPage() {
                   {[
                     detailTarget.schoolAddress,
                     detailTarget.schoolPhone,
-                    detailTarget.schoolGstin ? `GSTIN ${detailTarget.schoolGstin}` : null,
+                    detailTarget.schoolGstin ? `GSTIN ${detailTarget.schoolGstin}` : "GSTIN —",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
