@@ -32,7 +32,7 @@ export function withErrors<TArgs extends unknown[]>(
           {
             error: {
               code: "VALIDATION_FAILED",
-              message: "Validation failed",
+              message: error.issues[0]?.message || "Validation failed",
               details: { issues: error.issues },
             },
           },
