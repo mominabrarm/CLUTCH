@@ -50,8 +50,7 @@ const rangeLabels: Record<Range, string> = {
   month: "This month",
 };
 
-function formatPercent(value: number | null): string {
-  if (value === null) return "—";
+function formatPercentRate(value: number): string {
   const normalized = value <= 1 ? value * 100 : value;
   return `${Math.round(normalized)}%`;
 }
@@ -259,7 +258,7 @@ export default function DashboardPage() {
             Remind
           </a>
         ) : (
-          <span className="text-xs text-[#4B5563]">—</span>
+          <span className="text-xs text-[#4B5563]">No phone</span>
         );
       },
     },
@@ -411,13 +410,25 @@ export default function DashboardPage() {
               />
               <KpiCard
                 detail="Attempt 1 pass rate"
+                emptyText={kpis.firstTryPassRate === null ? "No tests in this period" : undefined}
                 title="First-try pass"
-                value={formatPercent(kpis.firstTryPassRate)}
+                value={
+                  kpis.firstTryPassRate === null
+                    ? null
+                    : formatPercentRate(kpis.firstTryPassRate)
+                }
               />
               <KpiCard
                 detail="Converted enquiries"
+                emptyText={
+                  kpis.enquiryConversion === null ? "No enquiries in this period" : undefined
+                }
                 title="Conversion rate"
-                value={formatPercent(kpis.enquiryConversion)}
+                value={
+                  kpis.enquiryConversion === null
+                    ? null
+                    : formatPercentRate(kpis.enquiryConversion)
+                }
               />
             </div>
           ) : (
@@ -654,7 +665,8 @@ export default function DashboardPage() {
                             </span>
                           </div>
                           <span className="font-semibold text-[#111111] tabular-nums">
-                            {formatRupees(item.cost)} · {item.breakdowns} brk
+                            {formatRupees(item.cost)} · {item.breakdowns}{" "}
+                            {item.breakdowns === 1 ? "breakdown" : "breakdowns"}
                           </span>
                         </div>
                         <div className="mt-1.5 h-2 w-full rounded bg-[#F8F9FB]">

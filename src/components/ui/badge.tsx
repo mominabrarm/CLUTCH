@@ -29,7 +29,7 @@ export function Badge({ children, className = "", variant = "neutral", ...props 
   return (
     <span
       {...props}
-      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold uppercase leading-4 tracking-wide tabular-nums ${variantClasses[variant]} ${className}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold leading-4 tabular-nums ${variantClasses[variant]} ${className}`}
     >
       {children}
     </span>

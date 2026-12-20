@@ -539,7 +539,7 @@ export default function InvoicesPage() {
                   {[
                     detailTarget.schoolAddress,
                     detailTarget.schoolPhone,
-                    detailTarget.schoolGstin ? `GSTIN ${detailTarget.schoolGstin}` : "GSTIN —",
+                    detailTarget.schoolGstin ? `GSTIN ${detailTarget.schoolGstin}` : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -667,7 +667,7 @@ export default function InvoicesPage() {
                       key={`${payment.paidAt}-${index}`}
                     >
                       <span>
-                        {payment.method} · {formatDateTimeIST(payment.paidAt)}
+                        {formatEnumLabel(payment.method)} · {formatDateTimeIST(payment.paidAt)}
                       </span>
                       <span className="font-medium text-[#111111]">
                         {formatRupees(payment.amount)}

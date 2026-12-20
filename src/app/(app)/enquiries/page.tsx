@@ -259,7 +259,7 @@ export default function EnquiriesPage() {
     {
       key: "lostReason",
       header: "Lost reason",
-      render: (enquiry) => enquiry.lostReason ?? "—",
+      render: (enquiry) => enquiry.lostReason ?? "None",
     },
     {
       key: "actions",

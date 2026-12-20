@@ -369,7 +369,7 @@ export default function VehicleDetailPage() {
             ) : null}
           </div>
         }
-        description={`${vehicle.registration} · ${vehicle.type} · ${vehicle.isDualControl ? "Dual control" : "Standard"}`}
+        description={`${vehicle.registration} · ${formatEnumLabel(vehicle.type)} · ${vehicle.isDualControl ? "Dual control" : "Standard"}`}
         title={formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}
       />
 
@@ -426,7 +426,7 @@ export default function VehicleDetailPage() {
           </div>
           <p className="mt-2 text-xs text-[#4B5563]">
             {vehicle.status === "BREAKDOWN"
-              ? "Must pass through IN SERVICE before becoming AVAILABLE"
+              ? "Must pass through In service before becoming Available"
               : "Allowed transitions shown above"}
           </p>
         </Card>
@@ -505,7 +505,7 @@ export default function VehicleDetailPage() {
 
       <ConfirmDialog
         confirmLabel="Report breakdown"
-        description="Marks this vehicle as BREAKDOWN and lists any future scheduled lessons that must be moved."
+        description="Marks this vehicle as Breakdown and lists any future scheduled lessons that must be moved."
         isDestructive
         isLoading={isSaving}
         isOpen={isBreakdownOpen}

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
 import { createUser, getSchoolProfile, type SchoolProfile } from "@/lib/api-client";
+import { formatEnumLabel } from "@/lib/format";
 import {
   mobilePhoneSchema,
   optionalEmailSchema,
@@ -134,7 +135,7 @@ function UsersContent() {
       return;
     }
     setSuccess(
-      `${result.data.name} added as ${result.data.role}. They must change the temporary password at first login.`
+      `${result.data.name} added as ${formatEnumLabel(result.data.role)}. They must change the temporary password at first login.`
     );
     setName("");
     setPhone("");
@@ -189,7 +190,7 @@ function UsersContent() {
             onChange={(event) => setRole(event.target.value as "STAFF" | "INSTRUCTOR")}
             value={role}
           >
-            <option value="STAFF">Office staff</option>
+            <option value="STAFF">Staff</option>
             <option value="INSTRUCTOR">Instructor</option>
           </Select>
           {role === "INSTRUCTOR" ? (

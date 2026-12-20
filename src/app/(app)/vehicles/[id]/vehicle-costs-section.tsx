@@ -79,7 +79,7 @@ export function VehicleCostsSection({
       header: "When (IST)",
       render: (cost) => <span className="tabular-nums">{formatDateTimeIST(cost.occurredAt)}</span>,
     },
-    { key: "note", header: "Note", render: (cost) => cost.note ?? "—" },
+    { key: "note", header: "Note", render: (cost) => cost.note ?? "None" },
     {
       key: "traced",
       header: "Fine trace",
@@ -87,7 +87,7 @@ export function VehicleCostsSection({
         cost.tracedLessonId ? (
           <Badge variant="warning">Lesson {cost.tracedLessonId}</Badge>
         ) : (
-          <span className="text-[#4B5563]">—</span>
+          <span className="text-[#4B5563]">None</span>
         ),
     },
     {

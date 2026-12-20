@@ -213,7 +213,7 @@ export default function VehiclesPage() {
             {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}
           </Link>
           <p className="text-xs text-[#4B5563] tabular-nums">
-            {vehicle.registration} · {vehicle.type} ·{" "}
+            {vehicle.registration} · {formatEnumLabel(vehicle.type)} ·{" "}
             {vehicle.isDualControl ? "Dual control" : "Standard"}
           </p>
         </div>
@@ -367,7 +367,7 @@ export default function VehiclesPage() {
                         {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)}
                       </Link>
                       <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-                        {vehicle.registration} · {vehicle.type} ·{" "}
+                        {vehicle.registration} · {formatEnumLabel(vehicle.type)} ·{" "}
                         {vehicle.isDualControl ? "Dual control" : "Standard"}
                       </p>
                     </div>
@@ -491,7 +491,7 @@ export default function VehiclesPage() {
 
       <ConfirmDialog
         confirmLabel="Report breakdown"
-        description="This marks the vehicle as BREAKDOWN, increments its breakdown count, creates an alert, and returns affected future scheduled lessons."
+        description="This marks the vehicle as Breakdown, increments its breakdown count, creates an alert, and returns affected future scheduled lessons."
         isDestructive
         isLoading={isReporting}
         isOpen={Boolean(target)}

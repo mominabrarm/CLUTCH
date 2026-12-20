@@ -80,7 +80,7 @@ type ProspectFieldErrors = {
 
 function formatCourseProgress(learner: LearnerSummary): string {
   const active = learner.activeEnrollment;
-  if (!active) return "—";
+  if (!active) return "No active course";
   const used = Math.max(0, active.lessonCount - active.lessonsRemaining);
   return `Lesson ${used} of ${active.lessonCount}`;
 }
@@ -256,7 +256,7 @@ export default function LearnersPage() {
             </span>
           </div>
         ) : (
-          <span className="text-[#4B5563]">—</span>
+          <span className="text-[#4B5563]">No active course</span>
         ),
     },
     {

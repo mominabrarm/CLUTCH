@@ -123,7 +123,9 @@ export function formatSchoolToastPrefix(schoolName?: string): string {
 }
 
 const ENUM_LABEL_OVERRIDES: Record<string, string> = {
+  ID_PROOF: "ID proof",
   LLR_EXPIRING: "LLR expiring",
+  UPI: "UPI",
   WEBSITE: "Website",
   WHATSAPP: "WhatsApp",
 };

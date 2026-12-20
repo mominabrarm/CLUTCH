@@ -22,7 +22,7 @@ import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
-import { formatRupees } from "@/lib/format";
+import { formatEnumLabel, formatRupees } from "@/lib/format";
 import { lessonDurationSchema, positiveMoneySchema } from "@/lib/validation";
 
 const courseSchema = z.object({
@@ -153,7 +153,7 @@ export default function CoursesPage() {
 
   const columns: TableColumn<Course>[] = [
     { key: "name", header: "Course", render: (course) => course.name },
-    { key: "vehicleType", header: "Vehicle", render: (course) => course.vehicleType },
+    { key: "vehicleType", header: "Vehicle", render: (course) => formatEnumLabel(course.vehicleType) },
     {
       key: "lessons",
       header: "Lessons",
@@ -228,8 +228,8 @@ export default function CoursesPage() {
                     <div>
                       <p className="font-semibold text-[#111111]">{course.name}</p>
                       <p className="text-xs text-[#4B5563] tabular-nums">
-                        {course.vehicleType} · {course.lessonCount} lessons × {course.lessonMinutes}{" "}
-                        min
+                        {formatEnumLabel(course.vehicleType)} · {course.lessonCount} lessons ×{" "}
+                        {course.lessonMinutes} min
                       </p>
                     </div>
                     <Badge variant={course.includesLicenceService ? "success" : "neutral"}>

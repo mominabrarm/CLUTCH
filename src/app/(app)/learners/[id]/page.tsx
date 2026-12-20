@@ -51,6 +51,7 @@ import {
   formatDateIST,
   formatDateInputIST,
   formatDateTimeIST,
+  formatEnumLabel,
   formatLessonProgressLabel,
   formatRupees,
   formatVehicleLabel,
@@ -770,7 +771,7 @@ export default function LearnerDetailPage() {
           </div>
           <div>
             <dt className="text-xs font-medium text-[#4B5563]">Vehicle wanted</dt>
-            <dd className="mt-1 text-sm text-[#111111]">{learner.vehicleType}</dd>
+            <dd className="mt-1 text-sm text-[#111111]">{formatEnumLabel(learner.vehicleType)}</dd>
           </div>
           {learner.preferredCourseName ? (
             <div>

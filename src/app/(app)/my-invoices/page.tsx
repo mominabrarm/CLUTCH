@@ -99,7 +99,7 @@ export default function MyInvoicesPage() {
                         {invoice.schoolName}
                         {invoice.schoolAddress ? ` · ${invoice.schoolAddress}` : ""}
                         {invoice.schoolPhone ? ` · ${invoice.schoolPhone}` : ""}
-                        {invoice.schoolGstin ? ` · GSTIN ${invoice.schoolGstin}` : " · GSTIN —"}
+                        {invoice.schoolGstin ? ` · GSTIN ${invoice.schoolGstin}` : ""}
                       </p>
                       <p className="mt-1 font-semibold text-[#111111] tabular-nums">
                         {invoice.number}

@@ -3,18 +3,20 @@ import type { ReactNode } from "react";
 type KpiCardProps = {
   code?: string;
   detail: string;
+  emptyText?: string;
   footerSlot?: ReactNode;
   icon?: ReactNode;
   index?: number;
   rightSlot?: ReactNode;
   tag?: string;
   title: string;
-  value: string | number;
+  value?: string | number | null;
 };
 
 export function KpiCard({
   code,
   detail,
+  emptyText,
   footerSlot,
   icon,
   rightSlot,
@@ -22,6 +24,8 @@ export function KpiCard({
   title,
   value,
 }: KpiCardProps) {
+  const showEmpty = Boolean(emptyText) || value === null || value === undefined;
+
   return (
     <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 transition-colors duration-150 hover:border-[#D1D5DB]">
       <div className="flex items-center justify-between gap-2">
@@ -37,9 +41,15 @@ export function KpiCard({
         ) : null}
       </div>
       <div className="my-3.5 flex items-center justify-between gap-3">
-        <p className="text-3xl font-bold leading-9 tracking-tight text-[#111111] tabular-nums md:text-[32px]">
-          {value}
-        </p>
+        {showEmpty ? (
+          <p className="text-sm font-medium leading-5 text-[#4B5563]">
+            {emptyText ?? "No data in this period"}
+          </p>
+        ) : (
+          <p className="text-3xl font-bold leading-9 tracking-tight text-[#111111] tabular-nums md:text-[32px]">
+            {value}
+          </p>
+        )}
         {rightSlot ? <div className="shrink-0">{rightSlot}</div> : null}
       </div>
       {footerSlot ? <div className="mb-3">{footerSlot}</div> : null}

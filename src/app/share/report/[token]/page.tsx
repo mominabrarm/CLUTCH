@@ -17,8 +17,7 @@ const RANGE_LABELS = {
   month: "This month",
 } as const;
 
-function formatPercent(value: number | null): string {
-  if (value === null) return "—";
+function formatPercentRate(value: number): string {
   return `${Math.round((value <= 1 ? value * 100 : value))}%`;
 }
 
@@ -82,44 +81,74 @@ export default function SharedReportPage() {
         <KpiCard detail="Pending balances" title="Dues" value={formatRupees(summary.duesTotal)} />
         <KpiCard
           detail="Attempt 1"
+          emptyText={summary.firstTryPassRate === null ? "No tests in this period" : undefined}
           title="First-try pass"
-          value={formatPercent(summary.firstTryPassRate)}
+          value={
+            summary.firstTryPassRate === null
+              ? null
+              : formatPercentRate(summary.firstTryPassRate)
+          }
         />
         <KpiCard
           detail="Enquiry → learner"
+          emptyText={
+            summary.enquiryConversion === null ? "No enquiries in this period" : undefined
+          }
           title="Conversion"
-          value={formatPercent(summary.enquiryConversion)}
+          value={
+            summary.enquiryConversion === null
+              ? null
+              : formatPercentRate(summary.enquiryConversion)
+          }
         />
       </div>
 
       <div className="clutch-stagger grid gap-6 md:grid-cols-2">
         <Card>
           <h2 className="text-base font-semibold text-[#111111]">Income by course</h2>
-          <ul className="mt-3 divide-y divide-[#E5E7EB]">
-            {summary.incomeByCourse.map((row) => (
-              <li className="flex items-center justify-between py-2 text-sm" key={row.courseName}>
-                <span className="text-[#374151]">{row.courseName}</span>
-                <span className="font-semibold text-[#111111] tabular-nums">
-                  {formatRupees(row.amount)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {summary.incomeByCourse.length ? (
+            <ul className="mt-3 divide-y divide-[#E5E7EB]">
+              {summary.incomeByCourse.map((row) => (
+                <li className="flex items-center justify-between py-2 text-sm" key={row.courseName}>
+                  <span className="text-[#374151]">{row.courseName}</span>
+                  <span className="font-semibold text-[#111111] tabular-nums">
+                    {formatRupees(row.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-3">
+              <EmptyState
+                description="No course payments recorded in this period."
+                title="No course income"
+              />
+            </div>
+          )}
         </Card>
         <Card>
           <h2 className="text-base font-semibold text-[#111111]">Cost per vehicle</h2>
-          <ul className="mt-3 divide-y divide-[#E5E7EB]">
-            {summary.costPerVehicle.map((row) => (
-              <li className="flex items-center justify-between py-2 text-sm" key={row.vehicleId}>
-                <span className="text-[#374151]">
-                  {formatVehicleLabel(row.vehicleName, row.makeModel)}
-                </span>
-                <span className="font-semibold text-[#111111] tabular-nums">
-                  {formatRupees(row.cost)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {summary.costPerVehicle.length ? (
+            <ul className="mt-3 divide-y divide-[#E5E7EB]">
+              {summary.costPerVehicle.map((row) => (
+                <li className="flex items-center justify-between py-2 text-sm" key={row.vehicleId}>
+                  <span className="text-[#374151]">
+                    {formatVehicleLabel(row.vehicleName, row.makeModel)}
+                  </span>
+                  <span className="font-semibold text-[#111111] tabular-nums">
+                    {formatRupees(row.cost)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-3">
+              <EmptyState
+                description="No vehicle costs recorded in this period."
+                title="No vehicle costs"
+              />
+            </div>
+          )}
         </Card>
       </div>
     </main>

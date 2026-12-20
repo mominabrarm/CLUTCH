@@ -145,11 +145,13 @@ export default function PracticeTestPage() {
         </Card>
         <Card>
           <p className="text-[13px] font-medium text-[#4B5563]">Best score</p>
-          <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
-            {attempts.length
-              ? `${Math.max(...attempts.map((item) => item.score))}/${attempts[0]?.total ?? 15}`
-              : "—"}
-          </p>
+          {attempts.length ? (
+            <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
+              {`${Math.max(...attempts.map((item) => item.score))}/${attempts[0]?.total ?? 15}`}
+            </p>
+          ) : (
+            <p className="mt-2 text-sm font-medium text-[#4B5563]">No attempts yet</p>
+          )}
         </Card>
       </div>
 
