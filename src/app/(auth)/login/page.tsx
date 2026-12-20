@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, X } from "lucide-react";
+import { X } from "lucide-react";
 import { z } from "zod";
 import { getPublicSchoolProfile, getSetupStatus, login, type Role } from "@/lib/api-client";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 const PROFILES_STORAGE_KEY = "clutch_remembered_profiles_v2";
 const MAX_REMEMBERED_PROFILES = 6;
@@ -77,7 +78,6 @@ export default function LoginPage() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [shouldRemember, setShouldRemember] = useState(true);
   const [rememberedProfiles, setRememberedProfiles] = useState<RememberedProfile[]>([]);
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
@@ -262,56 +262,17 @@ export default function LoginPage() {
             required
             value={identifier}
           />
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-slate-800" htmlFor="login-password">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                aria-describedby={
-                  fieldErrors.password
-                    ? "login-password-hint login-password-error"
-                    : "login-password-hint"
-                }
-                aria-invalid={Boolean(fieldErrors.password)}
-                autoComplete="current-password"
-                className={`h-11 w-full rounded-lg border bg-white pl-3 pr-11 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
-                  fieldErrors.password ? "border-red-600" : "border-slate-300"
-                }`}
-                id="login-password"
-                name="password"
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                type={isPasswordVisible ? "text" : "password"}
-                value={password}
-              />
-              <button
-                aria-label={isPasswordVisible ? "Hide password" : "Show password"}
-                aria-pressed={isPasswordVisible}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                onClick={() => setIsPasswordVisible((current) => !current)}
-                type="button"
-              >
-                {isPasswordVisible ? (
-                  <EyeOff aria-hidden="true" className="size-4" />
-                ) : (
-                  <Eye aria-hidden="true" className="size-4" />
-                )}
-              </button>
-            </div>
-            <p className="text-xs text-slate-600" id="login-password-hint">
-              Seeded demo accounts from README use password Clutch@123
-            </p>
-            {fieldErrors.password ? (
-              <p
-                className="text-xs font-medium text-red-700"
-                id="login-password-error"
-                role="alert"
-              >
-                {fieldErrors.password}
-              </p>
-            ) : null}
-          </div>
+          <PasswordInput
+            autoComplete="current-password"
+            error={fieldErrors.password}
+            hint="Seeded demo accounts from README use password Clutch@123"
+            id="login-password"
+            label="Password"
+            name="password"
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            value={password}
+          />
           <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs text-slate-600">
             <input
               checked={shouldRemember}

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { changePassword, getAuthMe, getPublicSchoolProfile, type Role } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Enter your current password."),
@@ -95,17 +95,16 @@ export default function ChangePasswordPage() {
         ) : null}
 
         <form className="mt-6 space-y-4" noValidate onSubmit={handleSubmit}>
-          <Input
+          <PasswordInput
             autoComplete="current-password"
             error={fieldErrors.currentPassword}
             label="Current password"
             name="currentPassword"
             onChange={(event) => setCurrentPassword(event.target.value)}
             required
-            type="password"
             value={currentPassword}
           />
-          <Input
+          <PasswordInput
             autoComplete="new-password"
             error={fieldErrors.newPassword}
             hint="At least 8 characters."
@@ -113,7 +112,6 @@ export default function ChangePasswordPage() {
             name="newPassword"
             onChange={(event) => setNewPassword(event.target.value)}
             required
-            type="password"
             value={newPassword}
           />
           <div className="flex justify-end pt-2">

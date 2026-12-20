@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Toast } from "@/components/ui/toast";
@@ -164,13 +165,12 @@ function UsersContent() {
               </Select>
             </div>
           ) : null}
-          <Input
+          <PasswordInput
             autoComplete="new-password"
             error={fieldErrors.password}
             label="Temporary password"
             onChange={(event) => setPassword(event.target.value)}
             required
-            type="password"
             value={password}
           />
           <div className="flex justify-end pt-2">

@@ -2,12 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
 import { z } from "zod";
 import { getSetupStatus, setupSchool } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Spinner } from "@/components/ui/spinner";
 
 const setupFormSchema = z.object({
@@ -48,7 +48,6 @@ export default function SetupPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -222,56 +221,17 @@ export default function SetupPage() {
                 value={email}
               />
             </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-slate-800" htmlFor="setup-password">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  aria-describedby={
-                    fieldErrors.password
-                      ? "setup-password-hint setup-password-error"
-                      : "setup-password-hint"
-                  }
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  autoComplete="new-password"
-                  className={`h-11 w-full rounded-lg border bg-white pl-3 pr-11 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
-                    fieldErrors.password ? "border-red-600" : "border-slate-300"
-                  }`}
-                  id="setup-password"
-                  name="password"
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                  type={isPasswordVisible ? "text" : "password"}
-                  value={password}
-                />
-                <button
-                  aria-label={isPasswordVisible ? "Hide password" : "Show password"}
-                  aria-pressed={isPasswordVisible}
-                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  onClick={() => setIsPasswordVisible((current) => !current)}
-                  type="button"
-                >
-                  {isPasswordVisible ? (
-                    <EyeOff aria-hidden="true" className="size-4" />
-                  ) : (
-                    <Eye aria-hidden="true" className="size-4" />
-                  )}
-                </button>
-              </div>
-              <p className="text-xs text-slate-600" id="setup-password-hint">
-                At least 8 characters.
-              </p>
-              {fieldErrors.password ? (
-                <p
-                  className="text-xs font-medium text-red-700"
-                  id="setup-password-error"
-                  role="alert"
-                >
-                  {fieldErrors.password}
-                </p>
-              ) : null}
-            </div>
+            <PasswordInput
+              autoComplete="new-password"
+              error={fieldErrors.password}
+              hint="At least 8 characters."
+              id="setup-password"
+              label="Password"
+              name="password"
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              value={password}
+            />
           </fieldset>
 
           <div className="flex justify-end pt-2">

@@ -22,6 +22,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -298,12 +299,11 @@ export default function InstructorsPage() {
               </option>
             </Select>
           </div>
-          <Input
+          <PasswordInput
             autoComplete="new-password"
             label="Temporary password"
             onChange={(event) => setPassword(event.target.value)}
             required
-            type="password"
             value={password}
           />
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

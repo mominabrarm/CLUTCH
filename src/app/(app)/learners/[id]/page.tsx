@@ -28,6 +28,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -824,9 +825,12 @@ export default function LearnerDetailPage() {
             <p className="text-sm text-slate-600">
               Share this temporary password with {learner.name}. It is shown only once.
             </p>
-            <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-sm font-semibold text-slate-900">
-              {convertedPassword}
-            </p>
+            <PasswordInput
+              className="bg-slate-50 font-mono font-semibold"
+              label="Temporary password"
+              readOnly
+              value={convertedPassword}
+            />
             <div className="flex justify-end">
               <Button onClick={() => setConvertedPassword(null)}>Done</Button>
             </div>
