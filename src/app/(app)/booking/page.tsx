@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "next/navigation";
+import { X } from "lucide-react";
 import {
   bookLesson,
   cancelLesson,
@@ -118,6 +119,13 @@ function isFiveMinuteTime(hhmm: string): boolean {
   return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && minute % 5 === 0;
 }
 
+function isLearnerPassed(learner: LearnerSummary): boolean {
+  return (
+    learner.activeEnrollment?.status === "PASSED" ||
+    (learner.status === "ACTIVE" && !learner.activeEnrollment)
+  );
+}
+
 function getDefaultDuration(detail: LearnerDetail | null, trialMode: boolean): number {
   if (!detail) return 45;
   const eligible = detail.enrollments.find(
@@ -145,6 +153,8 @@ function BookingContent() {
   const [instructorsById, setInstructorsById] = useState<Record<string, Instructor>>({});
   const [vehiclesById, setVehiclesById] = useState<Record<string, Vehicle>>({});
   const [learnerId, setLearnerId] = useState(initialLearnerId);
+  const [learnerSearch, setLearnerSearch] = useState("");
+  const [isLearnerMenuOpen, setIsLearnerMenuOpen] = useState(false);
   const [date, setDate] = useState(formatDateInputIST(new Date()));
   const [startTime, setStartTime] = useState("");
   const [durationInput, setDurationInput] = useState("45");
@@ -185,6 +195,8 @@ function BookingContent() {
   const learnerReqIdRef = useRef(0);
   const availabilityReqIdRef = useRef(0);
   const pendingSelectionRef = useRef<{ instructorId: string; vehicleId: string } | null>(null);
+  const learnerPickerRef = useRef<HTMLDivElement | null>(null);
+  const learnerInputRef = useRef<HTMLInputElement | null>(null);
 
   const isStaffOrOwner = session?.role === "OWNER" || session?.role === "STAFF";
   const isOverrideMode = allowAnySelection && isStaffOrOwner;
@@ -211,10 +223,33 @@ function BookingContent() {
     return formatEndClockHHMM(startTime, parsed);
   }, [durationInput, startTime]);
 
-  const selectedLearnerSummary = useMemo(
-    () => learners.find((learner) => learner.id === activeLearnerId),
-    [activeLearnerId, learners]
+  const eligibleLearners = useMemo(
+    () => learners.filter((learner) => !isLearnerPassed(learner)),
+    [learners]
   );
+
+  const selectedLearnerSummary = useMemo(
+    () => eligibleLearners.find((learner) => learner.id === activeLearnerId),
+    [activeLearnerId, eligibleLearners]
+  );
+
+  const isSelectedProspect =
+    (selectedLearnerDetail?.status ?? selectedLearnerSummary?.status) === "PROSPECT";
+
+  const selectedLearnerDisplay = selectedLearnerSummary
+    ? `${selectedLearnerSummary.name} · ${selectedLearnerSummary.phone}`
+    : "";
+
+  const filteredLearners = useMemo(() => {
+    const query =
+      learnerSearch === selectedLearnerDisplay ? "" : learnerSearch.trim().toLowerCase();
+    if (!query) return eligibleLearners;
+    return eligibleLearners.filter(
+      (learner) => learner.name.toLowerCase().includes(query) || learner.phone.includes(query)
+    );
+  }, [eligibleLearners, learnerSearch, selectedLearnerDisplay]);
+
+  const topMatchingLearners = useMemo(() => filteredLearners.slice(0, 8), [filteredLearners]);
 
   const freeInstructorIds = useMemo(
     () => new Set((availability?.instructors ?? []).map((instructor) => instructor.id)),
@@ -382,7 +417,16 @@ function BookingContent() {
             message: learnersResult.error.error.message,
           });
         } else {
-          setLearners(learnersResult.data.items);
+          const items = learnersResult.data.items;
+          setLearners(items);
+          if (initialLearnerId) {
+            const matched = items.find((item) => item.id === initialLearnerId);
+            if (matched && !isLearnerPassed(matched)) {
+              setLearnerSearch(`${matched.name} · ${matched.phone}`);
+            } else {
+              setLearnerId("");
+            }
+          }
         }
       } else {
         setLearnerId(selfLearnerId ?? "");
@@ -399,12 +443,28 @@ function BookingContent() {
     return () => {
       isMounted = false;
     };
+  }, [initialLearnerId]);
+
+  useEffect(() => {
+    function handleOutsideClick(event: MouseEvent) {
+      if (
+        learnerPickerRef.current &&
+        event.target instanceof Node &&
+        !learnerPickerRef.current.contains(event.target)
+      ) {
+        setIsLearnerMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
   useEffect(() => {
     if (!session || session.role === "LEARNER") return;
     if (!learnerId) {
       setSelectedLearnerDetail(null);
+      setIsTrial(false);
       return;
     }
 
@@ -413,17 +473,15 @@ function BookingContent() {
       const result = await getLearner(learnerId);
       if (requestId !== learnerReqIdRef.current) return;
       if ("data" in result) {
-        const trialDefault = result.data.status === "PROSPECT" ? true : isTrial;
-        if (result.data.status === "PROSPECT") {
-          setIsTrial(true);
-        }
+        const isProspect = result.data.status === "PROSPECT";
+        setIsTrial(isProspect);
         setSelectedLearnerDetail(result.data);
-        setDurationInput(String(getDefaultDuration(result.data, trialDefault)));
+        setDurationInput(String(getDefaultDuration(result.data, isProspect)));
       }
     }
 
     loadSelectedLearner();
-    // Prefill duration when switching learners; toggling trial updates it explicitly below.
+    // Prefill duration and trial mode when switching learners.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [learnerId, session]);
 
@@ -598,7 +656,7 @@ function BookingContent() {
       startsAt: suggestion.startsAt,
       durationMinutes: durationCheck.minutes,
       pickupAddress: pickupAddress.trim() || undefined,
-      isTrial: session?.role === "LEARNER" ? false : isTrial,
+      isTrial: session?.role === "LEARNER" || !isSelectedProspect ? false : isTrial,
     });
     setIsBooking(false);
 
@@ -722,7 +780,7 @@ function BookingContent() {
       startsAt: startsAtIso,
       durationMinutes: durationCheck.minutes,
       pickupAddress: pickupAddress.trim() || undefined,
-      isTrial: session?.role === "LEARNER" ? false : isTrial,
+      isTrial: session?.role === "LEARNER" || !isSelectedProspect ? false : isTrial,
     });
     setIsBooking(false);
 
@@ -871,25 +929,131 @@ function BookingContent() {
         <form className="space-y-5" noValidate onSubmit={handleSubmit}>
           <div className="grid gap-4 sm:grid-cols-2">
             {session?.role !== "LEARNER" ? (
-              <Select
-                label="Learner"
-                onChange={(event) => {
-                  setLearnerId(event.target.value);
-                  setSelectedInstructorId("");
-                  setSelectedVehicleId("");
-                  setAvailability(null);
-                  setError(null);
-                  setOverlapBanner(null);
-                }}
-                placeholder="Choose a learner"
-                value={learnerId}
-              >
-                {learners.map((learner) => (
-                  <option key={learner.id} value={learner.id}>
-                    {learner.name} · {learner.phone} ({learner.status})
-                  </option>
-                ))}
-              </Select>
+              <div className="relative" ref={learnerPickerRef}>
+                <label
+                  className="block text-sm font-medium text-slate-800"
+                  htmlFor="booking-learner-search"
+                >
+                  Learner
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    aria-autocomplete="list"
+                    aria-controls="booking-learner-listbox"
+                    aria-expanded={isLearnerMenuOpen}
+                    autoComplete="off"
+                    className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-10 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+                    id="booking-learner-search"
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setLearnerSearch(value);
+                      setIsLearnerMenuOpen(true);
+                      if (learnerId) {
+                        setLearnerId("");
+                        setSelectedLearnerDetail(null);
+                        setIsTrial(false);
+                        setSelectedInstructorId("");
+                        setSelectedVehicleId("");
+                        setAvailability(null);
+                        setError(null);
+                        setOverlapBanner(null);
+                      }
+                    }}
+                    onFocus={() => setIsLearnerMenuOpen(true)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setIsLearnerMenuOpen(false);
+                      }
+                    }}
+                    placeholder="Search learner by name or phone"
+                    ref={learnerInputRef}
+                    role="combobox"
+                    type="text"
+                    value={learnerSearch}
+                  />
+                  {learnerSearch ? (
+                    <button
+                      aria-label="Clear learner selection"
+                      className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      onClick={() => {
+                        setLearnerId("");
+                        setLearnerSearch("");
+                        setSelectedLearnerDetail(null);
+                        setIsTrial(false);
+                        setSelectedInstructorId("");
+                        setSelectedVehicleId("");
+                        setAvailability(null);
+                        setError(null);
+                        setOverlapBanner(null);
+                        setIsLearnerMenuOpen(true);
+                        learnerInputRef.current?.focus();
+                      }}
+                      type="button"
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  ) : null}
+                </div>
+
+                {isLearnerMenuOpen ? (
+                  <div
+                    className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                    id="booking-learner-listbox"
+                  >
+                    {topMatchingLearners.length ? (
+                      <ul role="listbox">
+                        {topMatchingLearners.map((learner) => {
+                          const isSelected = learner.id === learnerId;
+                          return (
+                            <li key={learner.id}>
+                              <button
+                                aria-selected={isSelected}
+                                className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${
+                                  isSelected ? "bg-indigo-50" : ""
+                                }`}
+                                onClick={() => {
+                                  setLearnerId(learner.id);
+                                  setLearnerSearch(`${learner.name} · ${learner.phone}`);
+                                  setIsLearnerMenuOpen(false);
+                                  setIsTrial(learner.status === "PROSPECT");
+                                  setSelectedInstructorId("");
+                                  setSelectedVehicleId("");
+                                  setAvailability(null);
+                                  setError(null);
+                                  setOverlapBanner(null);
+                                }}
+                                onMouseDown={(event) => event.preventDefault()}
+                                role="option"
+                                type="button"
+                              >
+                                <span className="min-w-0">
+                                  <span className="block truncate font-medium text-slate-900">
+                                    {learner.name}
+                                  </span>
+                                  <span className="block truncate text-xs text-slate-600 tabular-nums">
+                                    {learner.phone}
+                                    {learner.activeEnrollment
+                                      ? ` · ${learner.activeEnrollment.courseName}`
+                                      : " · Trial prospect"}
+                                  </span>
+                                </span>
+                                <StatusBadge status={learner.status} />
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="px-3 py-2.5 text-sm text-slate-600">No matching learners.</p>
+                    )}
+                    {filteredLearners.length > 8 ? (
+                      <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">
+                        Showing top 8 of {filteredLearners.length} matches. Keep typing to narrow.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <div>
                 <p className="text-sm font-medium text-slate-800">Learner</p>
@@ -1010,21 +1174,23 @@ function BookingContent() {
             />
             {isStaffOrOwner ? (
               <div className="flex flex-col justify-end gap-2 pb-1">
-                <label className="flex min-h-9 items-center gap-2.5 text-sm text-slate-800">
-                  <input
-                    checked={isTrial}
-                    className="size-4 accent-primary"
-                    onChange={(event) => {
-                      const nextTrial = event.target.checked;
-                      setIsTrial(nextTrial);
-                      setDurationInput(
-                        String(getDefaultDuration(selectedLearnerDetail, nextTrial))
-                      );
-                    }}
-                    type="checkbox"
-                  />
-                  Book as trial lesson (prospect, no enrollment)
-                </label>
+                {isSelectedProspect ? (
+                  <label className="flex min-h-9 items-center gap-2.5 text-sm text-slate-800">
+                    <input
+                      checked={isTrial}
+                      className="size-4 accent-primary"
+                      onChange={(event) => {
+                        const nextTrial = event.target.checked;
+                        setIsTrial(nextTrial);
+                        setDurationInput(
+                          String(getDefaultDuration(selectedLearnerDetail, nextTrial))
+                        );
+                      }}
+                      type="checkbox"
+                    />
+                    Book as trial lesson
+                  </label>
+                ) : null}
                 <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
                   <input
                     checked={allowAnySelection}
@@ -1036,7 +1202,7 @@ function BookingContent() {
                     }}
                     type="checkbox"
                   />
-                  Override availability (choose any time, instructor, or vehicle)
+                  Choose instructor, car and time myself
                 </label>
               </div>
             ) : null}
@@ -1268,7 +1434,9 @@ function BookingContent() {
 
           <div className="flex justify-end pt-2">
             <Button disabled={!canBookWindow} isLoading={isBooking} type="submit">
-              {isTrial && isStaffOrOwner ? "Book trial lesson" : "Book lesson"}
+              {isTrial && isStaffOrOwner && isSelectedProspect
+                ? "Book trial lesson"
+                : "Book lesson"}
             </Button>
           </div>
         </form>
