@@ -129,23 +129,23 @@ export default function PracticeTestPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">LL test readiness</p>
+          <p className="text-[13px] font-medium text-[#4B5563]">LL test readiness</p>
           <div className="mt-2">
             <Badge variant={readyForLlTest ? "success" : "neutral"}>
               {readyForLlTest ? "Ready for LL test" : "Keep practising"}
             </Badge>
           </div>
-          <p className="mt-1.5 text-xs text-slate-600">Last 2 attempts ≥ {readyMark}/15</p>
+          <p className="mt-1.5 text-xs text-[#4B5563]">Last 2 attempts ≥ {readyMark}/15</p>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Attempts taken</p>
-          <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+          <p className="text-[13px] font-medium text-[#4B5563]">Attempts taken</p>
+          <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
             {attempts.length}
           </p>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Best score</p>
-          <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+          <p className="text-[13px] font-medium text-[#4B5563]">Best score</p>
+          <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
             {attempts.length
               ? `${Math.max(...attempts.map((item) => item.score))}/${attempts[0]?.total ?? 15}`
               : "—"}
@@ -159,8 +159,8 @@ export default function PracticeTestPage() {
         </div>
       ) : isQuizActive ? (
         <div className="space-y-4">
-          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">
-            <span className="font-medium text-slate-900 tabular-nums">
+          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-4 py-3 text-sm">
+            <span className="font-medium text-[#111111] tabular-nums">
               Answered {answeredCount} of {questions.length}
             </span>
             <Button onClick={() => setIsQuizActive(false)} size="small" variant="ghost">
@@ -170,7 +170,7 @@ export default function PracticeTestPage() {
 
           {questions.map((question, idx) => (
             <Card className="space-y-3" key={question.id}>
-              <p className="text-sm font-semibold text-slate-900">
+              <p className="text-sm font-semibold text-[#111111]">
                 {idx + 1}. {question.question}
               </p>
               <div className="space-y-2">
@@ -180,8 +180,8 @@ export default function PracticeTestPage() {
                     <label
                       className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors ${
                         isChecked
-                          ? "border-primary bg-indigo-50 text-slate-900"
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          ? "border-[#E45732] bg-[#FDF2EE] text-[#111111]"
+                          : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
                       }`}
                       key={optionIdx}
                     >
@@ -215,10 +215,10 @@ export default function PracticeTestPage() {
         <Card className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-[#111111]">
                 Result: {latestResult.attempt.score}/{latestResult.attempt.total}
               </h2>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-[#4B5563]">
                 Pass mark is {passMark}/{latestResult.attempt.total}.
               </p>
             </div>
@@ -227,7 +227,7 @@ export default function PracticeTestPage() {
             </Badge>
           </div>
 
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[#E5E7EB]">
             {latestResult.results.map((item, idx) => (
               <li className="space-y-1.5 py-3" key={item.questionId}>
                 <div className="flex items-start gap-2">
@@ -237,10 +237,10 @@ export default function PracticeTestPage() {
                     <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600" />
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900">
+                    <p className="text-sm font-medium text-[#111111]">
                       {idx + 1}. {item.question}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-700">
+                    <p className="mt-0.5 text-xs text-[#374151]">
                       Your answer: {item.options[item.selectedIndex]}
                       {!item.isCorrect ? (
                         <span className="ml-2 font-semibold text-green-800">
@@ -248,7 +248,7 @@ export default function PracticeTestPage() {
                         </span>
                       ) : null}
                     </p>
-                    <p className="mt-1 text-xs text-slate-600">{item.explanation}</p>
+                    <p className="mt-1 text-xs text-[#4B5563]">{item.explanation}</p>
                   </div>
                 </div>
               </li>
@@ -258,16 +258,16 @@ export default function PracticeTestPage() {
       ) : null}
 
       <Card>
-        <h2 className="text-base font-semibold text-slate-900">Score history</h2>
+        <h2 className="text-base font-semibold text-[#111111]">Score history</h2>
         {attempts.length ? (
-          <ul className="mt-3 divide-y divide-slate-100">
+          <ul className="mt-3 divide-y divide-[#E5E7EB]">
             {attempts.map((attempt) => (
               <li className="flex flex-wrap items-center justify-between gap-2 py-3" key={attempt.id}>
-                <time className="text-sm text-slate-700 tabular-nums">
+                <time className="text-sm text-[#374151] tabular-nums">
                   {formatDateTimeIST(attempt.createdAt)}
                 </time>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                  <span className="text-sm font-semibold text-[#111111] tabular-nums">
                     {attempt.score}/{attempt.total}
                   </span>
                   <Badge variant={attempt.passed ? "success" : "warning"}>

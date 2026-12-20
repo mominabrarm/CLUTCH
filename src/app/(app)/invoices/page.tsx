@@ -230,7 +230,7 @@ export default function InvoicesPage() {
     const sizeClasses = compact ? "px-3 py-1.5 text-xs" : "min-h-11 px-4 text-sm";
     return (
       <a
-        className={`inline-flex items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 font-medium text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap ${sizeClasses}`}
+        className={`inline-flex items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 font-medium text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] whitespace-nowrap ${sizeClasses}`}
         href={waUrl}
         rel="noopener noreferrer"
         target="_blank"
@@ -246,7 +246,7 @@ export default function InvoicesPage() {
       header: "Invoice",
       render: (invoice) => (
         <button
-          className="font-medium text-primary hover:underline tabular-nums"
+          className="font-medium text-[#E45732] hover:underline tabular-nums"
           onClick={() => handleViewInvoice(invoice)}
           type="button"
         >
@@ -272,7 +272,7 @@ export default function InvoicesPage() {
       header: "Balance",
       align: "right",
       render: (invoice) => (
-        <span className="font-semibold text-slate-900">{formatRupees(invoice.balance)}</span>
+        <span className="font-semibold text-[#111111]">{formatRupees(invoice.balance)}</span>
       ),
     },
     {
@@ -364,15 +364,15 @@ export default function InvoicesPage() {
                 <Card className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-slate-900 tabular-nums">{invoice.number}</p>
-                      <p className="text-sm text-slate-700">{invoice.learnerName}</p>
-                      <p className="text-xs text-slate-600">{invoice.courseName}</p>
+                      <p className="font-semibold text-[#111111] tabular-nums">{invoice.number}</p>
+                      <p className="text-sm text-[#374151]">{invoice.learnerName}</p>
+                      <p className="text-xs text-[#4B5563]">{invoice.courseName}</p>
                     </div>
                     <StatusBadge status={invoice.status} />
                   </div>
                   <div className="flex justify-between text-sm tabular-nums">
-                    <span className="text-slate-600">Total {formatRupees(invoice.grandTotal)}</span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="text-[#4B5563]">Total {formatRupees(invoice.grandTotal)}</span>
+                    <span className="font-semibold text-[#111111]">
                       Due {formatRupees(invoice.balance)}
                     </span>
                   </div>
@@ -458,7 +458,7 @@ export default function InvoicesPage() {
             type="text"
             value={govtFeeAmount}
           />
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-[#4B5563]">
             School course, extra lesson, refresher, and licence-service lines are taxed at 18% GST.
             Government licence fees are untaxed and listed separately.
           </p>
@@ -480,9 +480,9 @@ export default function InvoicesPage() {
       >
         {paymentTarget ? (
           <form className="space-y-4" onSubmit={handlePayment}>
-            <p className="text-sm text-slate-600 tabular-nums">
+            <p className="text-sm text-[#4B5563] tabular-nums">
               Invoice {paymentTarget.number} · Balance due:{" "}
-              <span className="font-semibold text-slate-900">
+              <span className="font-semibold text-[#111111]">
                 {formatRupees(paymentTarget.balance)}
               </span>
             </p>
@@ -530,12 +530,12 @@ export default function InvoicesPage() {
       >
         {detailTarget ? (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
                   {detailTarget.schoolName}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-600">
+                <p className="mt-0.5 text-xs text-[#4B5563]">
                   {[
                     detailTarget.schoolAddress,
                     detailTarget.schoolPhone,
@@ -544,29 +544,29 @@ export default function InvoicesPage() {
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                <p className="mt-1.5 text-base font-semibold text-slate-900">
+                <p className="mt-1.5 text-base font-semibold text-[#111111]">
                   {detailTarget.learnerName}
                 </p>
-                <p className="text-xs text-slate-600">{detailTarget.courseName}</p>
+                <p className="text-xs text-[#4B5563]">{detailTarget.courseName}</p>
                 {detailTarget.issuedAt ? (
-                  <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                  <p className="mt-1 text-xs text-[#4B5563] tabular-nums">
                     Issued {formatDateTimeIST(detailTarget.issuedAt)}
                   </p>
                 ) : (
-                  <p className="mt-1 text-xs text-slate-600">Draft — not yet issued</p>
+                  <p className="mt-1 text-xs text-[#4B5563]">Draft — not yet issued</p>
                 )}
               </div>
               <StatusBadge status={detailTarget.status} />
             </div>
 
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
                 School fee lines (Taxable · 18% GST)
               </h3>
               {schoolLines.length ? (
-                <div className="mt-2 overflow-x-auto rounded-md border border-slate-200">
-                  <table className="min-w-full divide-y divide-slate-200 text-xs">
-                    <thead className="bg-slate-50 text-slate-600">
+                <div className="mt-2 overflow-x-auto rounded-md border border-[#E5E7EB]">
+                  <table className="min-w-full divide-y divide-[#E5E7EB] text-xs">
+                    <thead className="bg-[#F8F9FB] text-[#4B5563]">
                       <tr>
                         <th className="px-3 py-2 text-left font-semibold">Item</th>
                         <th className="px-3 py-2 text-right font-semibold">Qty</th>
@@ -575,18 +575,18 @@ export default function InvoicesPage() {
                         <th className="px-3 py-2 text-right font-semibold">Total</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                    <tbody className="divide-y divide-[#E5E7EB] tabular-nums">
                       {schoolLines.map((line, index) => (
                         <tr key={`${line.lineType}-${index}`}>
-                          <td className="px-3 py-2 text-slate-900">{line.description}</td>
-                          <td className="px-3 py-2 text-right text-slate-700">{line.quantity}</td>
-                          <td className="px-3 py-2 text-right text-slate-700">
+                          <td className="px-3 py-2 text-[#111111]">{line.description}</td>
+                          <td className="px-3 py-2 text-right text-[#374151]">{line.quantity}</td>
+                          <td className="px-3 py-2 text-right text-[#374151]">
                             {formatRupees(line.unitPrice)}
                           </td>
-                          <td className="px-3 py-2 text-right text-slate-700">
+                          <td className="px-3 py-2 text-right text-[#374151]">
                             {formatRupees(line.gstAmount)}
                           </td>
-                          <td className="px-3 py-2 text-right font-medium text-slate-900">
+                          <td className="px-3 py-2 text-right font-medium text-[#111111]">
                             {formatRupees(line.lineTotal)}
                           </td>
                         </tr>
@@ -595,92 +595,92 @@ export default function InvoicesPage() {
                   </table>
                 </div>
               ) : (
-                <p className="mt-2 text-xs text-slate-600">No school fee lines.</p>
+                <p className="mt-2 text-xs text-[#4B5563]">No school fee lines.</p>
               )}
               <dl className="mt-2 grid grid-cols-2 gap-1 text-xs tabular-nums">
-                <dt className="text-slate-600">Taxable subtotal</dt>
-                <dd className="text-right font-medium text-slate-900">
+                <dt className="text-[#4B5563]">Taxable subtotal</dt>
+                <dd className="text-right font-medium text-[#111111]">
                   {formatRupees(detailTarget.taxableSubtotal)}
                 </dd>
-                <dt className="text-slate-600">GST total (18%)</dt>
-                <dd className="text-right font-medium text-slate-900">
+                <dt className="text-[#4B5563]">GST total (18%)</dt>
+                <dd className="text-right font-medium text-[#111111]">
                   {formatRupees(detailTarget.gstTotal)}
                 </dd>
               </dl>
             </div>
 
-            <div className="border-t border-slate-200 pt-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <div className="border-t border-[#E5E7EB] pt-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
                 Government licence fees (Untaxed)
               </h3>
               {govtLines.length ? (
-                <ul className="mt-2 divide-y divide-slate-100">
+                <ul className="mt-2 divide-y divide-[#E5E7EB]">
                   {govtLines.map((line, index) => (
                     <li
                       className="flex justify-between gap-4 py-1.5 text-xs tabular-nums"
                       key={`${line.lineType}-${index}`}
                     >
-                      <span className="text-slate-800">{line.description}</span>
-                      <span className="font-medium text-slate-900">
+                      <span className="text-[#111827]">{line.description}</span>
+                      <span className="font-medium text-[#111111]">
                         {formatRupees(line.lineTotal)}
                       </span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-1 text-xs text-slate-600">No government licence fees.</p>
+                <p className="mt-1 text-xs text-[#4B5563]">No government licence fees.</p>
               )}
               <dl className="mt-2 grid grid-cols-2 gap-1 text-xs tabular-nums">
-                <dt className="text-slate-600">Government fee total</dt>
-                <dd className="text-right font-medium text-slate-900">
+                <dt className="text-[#4B5563]">Government fee total</dt>
+                <dd className="text-right font-medium text-[#111111]">
                   {formatRupees(detailTarget.govtFeeTotal)}
                 </dd>
               </dl>
             </div>
 
-            <dl className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm tabular-nums">
-              <dt className="font-semibold text-slate-900">Grand total</dt>
-              <dd className="text-right font-semibold text-slate-900">
+            <dl className="grid grid-cols-2 gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] p-3 text-sm tabular-nums">
+              <dt className="font-semibold text-[#111111]">Grand total</dt>
+              <dd className="text-right font-semibold text-[#111111]">
                 {formatRupees(detailTarget.grandTotal)}
               </dd>
-              <dt className="text-slate-600">Payments received</dt>
-              <dd className="text-right font-medium text-slate-900">
+              <dt className="text-[#4B5563]">Payments received</dt>
+              <dd className="text-right font-medium text-[#111111]">
                 {formatRupees(detailTarget.paidTotal)}
               </dd>
-              <dt className="border-t border-slate-200 pt-2 font-semibold text-slate-900">
+              <dt className="border-t border-[#E5E7EB] pt-2 font-semibold text-[#111111]">
                 Balance due
               </dt>
-              <dd className="border-t border-slate-200 pt-2 text-right font-semibold text-slate-900">
+              <dd className="border-t border-[#E5E7EB] pt-2 text-right font-semibold text-[#111111]">
                 {formatRupees(detailTarget.balance)}
               </dd>
             </dl>
 
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
                 Payments
               </p>
               {detailTarget.payments.length ? (
-                <ul className="mt-2 divide-y divide-slate-100">
+                <ul className="mt-2 divide-y divide-[#E5E7EB]">
                   {detailTarget.payments.map((payment, index) => (
                     <li
-                      className="flex justify-between gap-4 py-1.5 text-xs text-slate-700 tabular-nums"
+                      className="flex justify-between gap-4 py-1.5 text-xs text-[#374151] tabular-nums"
                       key={`${payment.paidAt}-${index}`}
                     >
                       <span>
                         {payment.method} · {formatDateTimeIST(payment.paidAt)}
                       </span>
-                      <span className="font-medium text-slate-900">
+                      <span className="font-medium text-[#111111]">
                         {formatRupees(payment.amount)}
                       </span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-1 text-xs text-slate-600">No payments recorded yet.</p>
+                <p className="mt-1 text-xs text-[#4B5563]">No payments recorded yet.</p>
               )}
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-[#E5E7EB] pt-3">
               {renderWhatsAppAction(detailTarget, false)}
               {detailTarget.status === "DRAFT" ? (
                 <Button isLoading={isSaving} onClick={() => handleIssue(detailTarget)}>

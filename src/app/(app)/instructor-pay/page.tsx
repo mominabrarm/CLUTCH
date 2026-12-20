@@ -72,7 +72,7 @@ export default function InstructorPayPage() {
       header: "Total pay",
       align: "right",
       render: (row) => (
-        <span className="font-semibold text-slate-900 tabular-nums">{formatRupees(row.pay)}</span>
+        <span className="font-semibold text-[#111111] tabular-nums">{formatRupees(row.pay)}</span>
       ),
     },
   ];
@@ -82,7 +82,7 @@ export default function InstructorPayPage() {
       <PageHeader
         action={
           <Link
-            className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#374151] hover:bg-[#F8F9FB]"
             href="/instructors"
           >
             Edit hourly rates
@@ -99,8 +99,8 @@ export default function InstructorPayPage() {
           aria-pressed={activeTab === "thisMonth"}
           className={`min-h-10 rounded-lg border px-4 text-sm font-medium transition-colors ${
             activeTab === "thisMonth"
-              ? "border-primary bg-primary text-white"
-              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              ? "border-[#E45732] bg-[#E45732] text-white"
+              : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
           }`}
           onClick={() => setActiveTab("thisMonth")}
           type="button"
@@ -111,8 +111,8 @@ export default function InstructorPayPage() {
           aria-pressed={activeTab === "lastMonth"}
           className={`min-h-10 rounded-lg border px-4 text-sm font-medium transition-colors ${
             activeTab === "lastMonth"
-              ? "border-primary bg-primary text-white"
-              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              ? "border-[#E45732] bg-[#E45732] text-white"
+              : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
           }`}
           onClick={() => setActiveTab("lastMonth")}
           type="button"
@@ -129,18 +129,18 @@ export default function InstructorPayPage() {
         <>
           <div className="grid gap-4 sm:grid-cols-2">
             <Card>
-              <p className="text-[13px] font-medium text-slate-600">
+              <p className="text-[13px] font-medium text-[#4B5563]">
                 Total taught hours ({currentPeriod.label})
               </p>
-              <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+              <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
                 {currentPeriod.totalHours.toFixed(2)} hrs
               </p>
             </Card>
             <Card>
-              <p className="text-[13px] font-medium text-slate-600">
+              <p className="text-[13px] font-medium text-[#4B5563]">
                 Total payroll ({currentPeriod.label})
               </p>
-              <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+              <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
                 {formatRupees(currentPeriod.totalPay)}
               </p>
             </Card>
@@ -159,16 +159,16 @@ export default function InstructorPayPage() {
                 <Card className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-slate-900">{row.name}</p>
-                      <p className="text-xs text-slate-600 tabular-nums">
+                      <p className="font-semibold text-[#111111]">{row.name}</p>
+                      <p className="text-xs text-[#4B5563] tabular-nums">
                         {row.hours.toFixed(2)} hrs × {formatRupees(row.hourlyRate)}/hr
                       </p>
                     </div>
-                    <p className="font-semibold text-slate-900 tabular-nums">
+                    <p className="font-semibold text-[#111111] tabular-nums">
                       {formatRupees(row.pay)}
                     </p>
                   </div>
-                  <p className="text-xs text-slate-600 tabular-nums">
+                  <p className="text-xs text-[#4B5563] tabular-nums">
                     Completed: {row.completedCount} · No-shows: {row.noShowCount}
                   </p>
                 </Card>

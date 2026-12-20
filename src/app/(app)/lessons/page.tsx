@@ -16,7 +16,7 @@ export default function LessonsPage() {
       <PageHeader
         action={
           <Link
-            className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
+            className="inline-flex min-h-11 items-center rounded-lg bg-[#E45732] px-4 text-sm font-medium text-white hover:bg-[#E45732]-dark"
             href="/booking"
           >
             Book lesson

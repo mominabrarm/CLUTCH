@@ -489,10 +489,10 @@ export default function LearnerDetailPage() {
       header: "Vehicle",
       render: (lesson) => (
         <div>
-          <span className="block text-slate-900">
+          <span className="block text-[#111111]">
             {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
           </span>
-          <span className="block text-xs text-slate-500 tabular-nums">
+          <span className="block text-xs text-[#4B5563] tabular-nums">
             {lesson.vehicleRegistration}
           </span>
         </div>
@@ -531,7 +531,7 @@ export default function LearnerDetailPage() {
       header: "Actions",
       align: "right",
       render: (invoice) => (
-        <Link className="text-xs font-medium text-primary hover:underline" href="/invoices">
+        <Link className="text-xs font-medium text-[#E45732] hover:underline" href="/invoices">
           Manage in Invoices
         </Link>
       ),
@@ -576,7 +576,7 @@ export default function LearnerDetailPage() {
         action={
           <div className="flex flex-wrap gap-2">
             <Link
-              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#374151] hover:bg-[#F8F9FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
               href={`/booking?learnerId=${learner.id}${learner.status === "PROSPECT" ? "&trial=1" : ""}`}
             >
               {learner.status === "PROSPECT" ? "Book trial lesson" : "Book lesson"}
@@ -634,10 +634,10 @@ export default function LearnerDetailPage() {
         <Card className="border-l-4 border-l-emerald-600 bg-emerald-50/40">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm font-semibold text-slate-900">
+              <p className="text-sm font-semibold text-[#111111]">
                 Licence test passed — follow up with {learner.name}
               </p>
-              <p className="mt-1 text-sm text-slate-600">
+              <p className="mt-1 text-sm text-[#4B5563]">
                 Ask for a quick review on WhatsApp or create an enquiry for {nextCourseLabel}.
               </p>
             </div>
@@ -698,13 +698,13 @@ export default function LearnerDetailPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Learner status</p>
+          <p className="text-[13px] font-medium text-[#4B5563]">Learner status</p>
           <div className="mt-2">
             <StatusBadge status={learner.status} />
           </div>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Documents</p>
+          <p className="text-[13px] font-medium text-[#4B5563]">Documents</p>
           <div className="mt-2">
             <Badge
               variant={
@@ -720,7 +720,7 @@ export default function LearnerDetailPage() {
           </div>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Test readiness</p>
+          <p className="text-[13px] font-medium text-[#4B5563]">Test readiness</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge variant={learner.isReady ? "success" : "neutral"}>
               {learner.isReady ? "Ready for test" : "Not ready"}
@@ -729,8 +729,8 @@ export default function LearnerDetailPage() {
           </div>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Outstanding dues</p>
-          <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+          <p className="text-[13px] font-medium text-[#4B5563]">Outstanding dues</p>
+          <p className="mt-1.5 text-2xl font-semibold text-[#111111] tabular-nums">
             {formatRupees(learner.dues)}
           </p>
         </Card>
@@ -751,7 +751,7 @@ export default function LearnerDetailPage() {
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-[#111111]">
             Learner profile and licence clock
           </h2>
           {session?.role === "OWNER" || session?.role === "STAFF" ? (
@@ -762,36 +762,36 @@ export default function LearnerDetailPage() {
         </div>
         <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <dt className="text-xs font-medium text-slate-600">Address</dt>
-            <dd className="mt-1 text-sm text-slate-900">{learner.address ?? "Not provided"}</dd>
+            <dt className="text-xs font-medium text-[#4B5563]">Address</dt>
+            <dd className="mt-1 text-sm text-[#111111]">{learner.address ?? "Not provided"}</dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-600">Pickup address</dt>
-            <dd className="mt-1 text-sm text-slate-900">
+            <dt className="text-xs font-medium text-[#4B5563]">Pickup address</dt>
+            <dd className="mt-1 text-sm text-[#111111]">
               {learner.pickupAddress ?? "Not provided"}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-600">Vehicle wanted</dt>
-            <dd className="mt-1 text-sm text-slate-900">{learner.vehicleType}</dd>
+            <dt className="text-xs font-medium text-[#4B5563]">Vehicle wanted</dt>
+            <dd className="mt-1 text-sm text-[#111111]">{learner.vehicleType}</dd>
           </div>
           {learner.preferredCourseName ? (
             <div>
-              <dt className="text-xs font-medium text-slate-600">Preferred course</dt>
-              <dd className="mt-1 text-sm text-slate-900">{learner.preferredCourseName}</dd>
+              <dt className="text-xs font-medium text-[#4B5563]">Preferred course</dt>
+              <dd className="mt-1 text-sm text-[#111111]">{learner.preferredCourseName}</dd>
             </div>
           ) : null}
           <div>
-            <dt className="text-xs font-medium text-slate-600">Date of birth</dt>
-            <dd className="mt-1 text-sm text-slate-900 tabular-nums">
+            <dt className="text-xs font-medium text-[#4B5563]">Date of birth</dt>
+            <dd className="mt-1 text-sm text-[#111111] tabular-nums">
               {learner.dateOfBirth ? formatDateIST(learner.dateOfBirth) : "Not on file"}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-600">Instructor preference</dt>
-            <dd className="mt-1 text-sm text-slate-900">
+            <dt className="text-xs font-medium text-[#4B5563]">Instructor preference</dt>
+            <dd className="mt-1 text-sm text-[#111111]">
               {session?.role === "OWNER" || session?.role === "STAFF" ? (
-                <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-slate-900">
+                <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-[#111111]">
                   <input
                     checked={learner.prefersWomanInstructor}
                     className="size-4 accent-primary"
@@ -809,22 +809,22 @@ export default function LearnerDetailPage() {
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-600">LLR number</dt>
-            <dd className="mt-1 text-sm text-slate-900 tabular-nums">
+            <dt className="text-xs font-medium text-[#4B5563]">LLR number</dt>
+            <dd className="mt-1 text-sm text-[#111111] tabular-nums">
               {learner.llrNumber ?? "Not on file"}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-600">LLR issue date</dt>
-            <dd className="mt-1 text-sm text-slate-900 tabular-nums">
+            <dt className="text-xs font-medium text-[#4B5563]">LLR issue date</dt>
+            <dd className="mt-1 text-sm text-[#111111] tabular-nums">
               {learner.llrIssueDate ? formatDateIST(learner.llrIssueDate) : "Not on file"}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-600">
+            <dt className="text-xs font-medium text-[#4B5563]">
               Test window (30 days to 6 months)
             </dt>
-            <dd className="mt-1 text-sm text-slate-900 tabular-nums">
+            <dd className="mt-1 text-sm text-[#111111] tabular-nums">
               {llrEligibleFrom && llrExpiresOn
                 ? `${formatDateIST(llrEligibleFrom)} – ${formatDateIST(llrExpiresOn)}`
                 : "Requires LLR date"}
@@ -835,7 +835,7 @@ export default function LearnerDetailPage() {
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-slate-900">Enrollments</h2>
+          <h2 className="text-base font-semibold text-[#111111]">Enrollments</h2>
           {eligibleForTest.length ? (
             <Button
               onClick={() => {
@@ -855,16 +855,16 @@ export default function LearnerDetailPage() {
             {learner.enrollments.map((enrollment) => {
               const lessonsUsed = Math.max(0, enrollment.lessonCount - enrollment.lessonsRemaining);
               return (
-                <div className="rounded-lg border border-slate-200 p-4" key={enrollment.id}>
+                <div className="rounded-lg border border-[#E5E7EB] p-4" key={enrollment.id}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="font-medium text-slate-900">{enrollment.courseName}</p>
-                      <p className="mt-1 text-sm text-slate-600 tabular-nums">
+                      <p className="font-medium text-[#111111]">{enrollment.courseName}</p>
+                      <p className="mt-1 text-sm text-[#4B5563] tabular-nums">
                         Lesson {lessonsUsed} of {enrollment.lessonCount} ·{" "}
                         {enrollment.lessonsRemaining} remaining
                       </p>
                       {enrollment.testDate ? (
-                        <p className="mt-1 text-sm text-slate-600 tabular-nums">
+                        <p className="mt-1 text-sm text-[#4B5563] tabular-nums">
                           Test date: {formatDateIST(enrollment.testDate)}
                         </p>
                       ) : null}
@@ -887,8 +887,8 @@ export default function LearnerDetailPage() {
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-slate-900">Invoices and dues</h2>
-          <Link className="text-sm font-medium text-primary hover:underline" href="/invoices">
+          <h2 className="text-base font-semibold text-[#111111]">Invoices and dues</h2>
+          <Link className="text-sm font-medium text-[#E45732] hover:underline" href="/invoices">
             Open billing
           </Link>
         </div>
@@ -899,17 +899,17 @@ export default function LearnerDetailPage() {
             </div>
             <ul className="mt-4 space-y-3 md:hidden">
               {invoices.map((invoice) => (
-                <li className="rounded-lg border border-slate-200 p-3" key={invoice.id}>
+                <li className="rounded-lg border border-[#E5E7EB] p-3" key={invoice.id}>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-medium text-slate-900">{invoice.number}</p>
-                      <p className="text-xs text-slate-600">{invoice.courseName}</p>
+                      <p className="font-medium text-[#111111]">{invoice.number}</p>
+                      <p className="text-xs text-[#4B5563]">{invoice.courseName}</p>
                     </div>
                     <StatusBadge status={invoice.status} />
                   </div>
-                  <div className="mt-2 flex justify-between text-xs text-slate-600 tabular-nums">
+                  <div className="mt-2 flex justify-between text-xs text-[#4B5563] tabular-nums">
                     <span>Total {formatRupees(invoice.grandTotal)}</span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-[#111111]">
                       Due {formatRupees(invoice.balance)}
                     </span>
                   </div>
@@ -928,20 +928,20 @@ export default function LearnerDetailPage() {
       </Card>
 
       <Card>
-        <h2 className="text-base font-semibold text-slate-900">Licence test history</h2>
+        <h2 className="text-base font-semibold text-[#111111]">Licence test history</h2>
         {learner.licenceTests.length ? (
-          <ul className="mt-4 divide-y divide-slate-100">
+          <ul className="mt-4 divide-y divide-[#E5E7EB]">
             {learner.licenceTests.map((test) => (
               <li className="flex flex-wrap items-center justify-between gap-3 py-3" key={test.id}>
                 <div>
-                  <span className="block text-sm text-slate-800 tabular-nums">
+                  <span className="block text-sm text-[#111827] tabular-nums">
                     {formatDateIST(test.testDate)} · Attempt {test.attemptNumber}
                     {test.vehicleName || test.vehicleRegistration
                       ? ` · ${formatVehicleLabel(test.vehicleName ?? test.vehicleRegistration ?? "", test.makeModel)}`
                       : ""}
                   </span>
                   {test.vehicleRegistration ? (
-                    <span className="block text-xs text-slate-500 tabular-nums">
+                    <span className="block text-xs text-[#4B5563] tabular-nums">
                       {test.vehicleRegistration}
                     </span>
                   ) : null}
@@ -979,7 +979,7 @@ export default function LearnerDetailPage() {
       </Card>
 
       <Card>
-        <h2 className="text-base font-semibold text-slate-900">Lesson history</h2>
+        <h2 className="text-base font-semibold text-[#111111]">Lesson history</h2>
         {learner.lessons.length ? (
           <>
             <div className="mt-4 hidden md:block">
@@ -991,20 +991,20 @@ export default function LearnerDetailPage() {
             </div>
             <ul className="mt-4 space-y-3 md:hidden">
               {learner.lessons.map((lesson) => (
-                <li className="rounded-lg border border-slate-200 p-3" key={lesson.id}>
+                <li className="rounded-lg border border-[#E5E7EB] p-3" key={lesson.id}>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-medium text-slate-900 tabular-nums">
+                      <p className="font-medium text-[#111111] tabular-nums">
                         {formatDateTimeIST(lesson.startsAt)}
                       </p>
-                      <p className="mt-0.5 text-xs text-slate-600">
+                      <p className="mt-0.5 text-xs text-[#4B5563]">
                         {lesson.instructorName} ·{" "}
                         {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
                       </p>
-                      <p className="text-[11px] text-slate-500 tabular-nums">
+                      <p className="text-xs text-[#4B5563] tabular-nums">
                         {lesson.vehicleRegistration}
                       </p>
-                      <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                      <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
                         {formatLessonProgressLabel(lesson)}
                       </p>
                     </div>
@@ -1023,23 +1023,23 @@ export default function LearnerDetailPage() {
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-slate-900">Practice test history</h2>
+          <h2 className="text-base font-semibold text-[#111111]">Practice test history</h2>
           <Badge variant={learner.readyForLlTest ? "primary" : "neutral"}>
             {learner.readyForLlTest ? "Ready for LL test" : "Practice in progress"}
           </Badge>
         </div>
         {learner.practiceAttempts && learner.practiceAttempts.length > 0 ? (
-          <ul className="mt-3 divide-y divide-slate-100">
+          <ul className="mt-3 divide-y divide-[#E5E7EB]">
             {learner.practiceAttempts.map((attempt) => (
               <li
                 className="flex items-center justify-between gap-2 py-2.5 text-sm"
                 key={attempt.id}
               >
-                <time className="text-slate-600 tabular-nums">
+                <time className="text-[#4B5563] tabular-nums">
                   {formatDateTimeIST(attempt.createdAt)}
                 </time>
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-900 tabular-nums">
+                  <span className="font-semibold text-[#111111] tabular-nums">
                     {attempt.score}/{attempt.total}
                   </span>
                   <Badge variant={attempt.passed ? "success" : "warning"}>
@@ -1050,18 +1050,18 @@ export default function LearnerDetailPage() {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-slate-600">No practice test attempts recorded yet.</p>
+          <p className="mt-2 text-sm text-[#4B5563]">No practice test attempts recorded yet.</p>
         )}
       </Card>
 
       <Card>
-        <h2 className="text-base font-semibold text-slate-900">Progress notes</h2>
+        <h2 className="text-base font-semibold text-[#111111]">Progress notes</h2>
         {learner.progressNotes.length ? (
-          <ul className="mt-4 divide-y divide-slate-100">
+          <ul className="mt-4 divide-y divide-[#E5E7EB]">
             {learner.progressNotes.map((note) => (
               <li className="py-4" key={note.id}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <time className="text-sm text-slate-600 tabular-nums">
+                  <time className="text-sm text-[#4B5563] tabular-nums">
                     {formatDateTimeIST(note.createdAt)}
                   </time>
                   <Badge variant="primary">Rating {note.rating}/5</Badge>
@@ -1074,7 +1074,7 @@ export default function LearnerDetailPage() {
                   ))}
                 </div>
                 {note.comment ? (
-                  <p className="mt-2 text-sm text-slate-800">{note.comment}</p>
+                  <p className="mt-2 text-sm text-[#111827]">{note.comment}</p>
                 ) : null}
               </li>
             ))}
@@ -1132,11 +1132,11 @@ export default function LearnerDetailPage() {
       >
         {convertedPassword ? (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[#4B5563]">
               Share this temporary password with {learner.name}. It is shown only once.
             </p>
             <PasswordInput
-              className="bg-slate-50 font-mono font-semibold"
+              className="bg-[#F8F9FB] font-mono font-semibold"
               label="Temporary password"
               readOnly
               value={convertedPassword}
@@ -1154,33 +1154,33 @@ export default function LearnerDetailPage() {
         title="Upload learner documents"
       >
         <form className="space-y-4" onSubmit={handleUploadDocuments}>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-[#4B5563]">
             Upload one or more files (JPG, PNG, or PDF, max 2 MB each). Originals are verified at
             the RTO.
           </p>
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-slate-800">ID proof</span>
+            <span className="text-sm font-medium text-[#111827]">ID proof</span>
             <input
               accept="image/jpeg,image/png,.pdf"
-              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
               name="idProof"
               type="file"
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-slate-800">Address proof</span>
+            <span className="text-sm font-medium text-[#111827]">Address proof</span>
             <input
               accept="image/jpeg,image/png,.pdf"
-              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
               name="addressProof"
               type="file"
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-slate-800">Photo</span>
+            <span className="text-sm font-medium text-[#111827]">Photo</span>
             <input
               accept="image/jpeg,image/png"
-              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
               name="photo"
               type="file"
             />
@@ -1198,26 +1198,26 @@ export default function LearnerDetailPage() {
       </Modal>
 
       <Modal isOpen={isTestOpen} onClose={() => setIsTestOpen(false)} title="Book a licence test">
-        <div className="mb-5 rounded-lg border border-slate-200 bg-slate-50 p-4">
-          <p className="text-sm font-medium text-slate-900">Eligibility summary</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-600">
+        <div className="mb-5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] p-4">
+          <p className="text-sm font-medium text-[#111111]">Eligibility summary</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#4B5563]">
             <li>
               LLR issue date:{" "}
-              <span className="font-medium text-slate-900">
+              <span className="font-medium text-[#111111]">
                 {learner.llrIssueDate ? formatDateIST(learner.llrIssueDate) : "Not on file"}
               </span>
             </li>
             {llrEligibleFrom && llrExpiresOn ? (
               <li>
                 Valid test window:{" "}
-                <span className="font-medium text-slate-900">
+                <span className="font-medium text-[#111111]">
                   {formatDateIST(llrEligibleFrom)} to {formatDateIST(llrExpiresOn)}
                 </span>
               </li>
             ) : null}
             <li>
               Outstanding dues:{" "}
-              <span className="font-medium text-slate-900">{formatRupees(learner.dues)}</span>
+              <span className="font-medium text-[#111111]">{formatRupees(learner.dues)}</span>
             </li>
           </ul>
         </div>
@@ -1304,11 +1304,11 @@ export default function LearnerDetailPage() {
       >
         {shareUrl ? (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[#4B5563]">
               This read-only progress link expires in 30 days.
             </p>
             <a
-              className="block break-all text-sm font-medium text-primary underline"
+              className="block break-all text-sm font-medium text-[#E45732] underline"
               href={shareUrl}
             >
               {shareUrl}

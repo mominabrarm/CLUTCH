@@ -105,12 +105,12 @@ export default function RemindersPage() {
               <li key={item.id}>
                 <Card
                   className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${
-                    isReminded ? "bg-slate-50/70" : ""
+                    isReminded ? "bg-[#F8F9FB]/70" : ""
                   }`}
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold text-slate-900 tabular-nums">
+                      <p className="font-semibold text-[#111111] tabular-nums">
                         {formatTimeIST(item.startsAt)} – {formatTimeIST(item.endsAt)} ·{" "}
                         {item.learnerName}
                       </p>
@@ -118,16 +118,16 @@ export default function RemindersPage() {
                         {isReminded ? "Reminded" : "Pending"}
                       </Badge>
                     </div>
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1 text-xs text-[#4B5563]">
                       {item.learnerPhone} · {item.instructorName} ·{" "}
                       {formatVehicleLabel(item.vehicleName, item.makeModel)} (
                       {item.vehicleRegistration})
                     </p>
                     {item.pickupAddress ? (
-                      <p className="mt-0.5 text-xs text-slate-600">Pickup: {item.pickupAddress}</p>
+                      <p className="mt-0.5 text-xs text-[#4B5563]">Pickup: {item.pickupAddress}</p>
                     ) : null}
                     {item.remindedAt ? (
-                      <p className="mt-1 text-[11px] text-emerald-700 tabular-nums">
+                      <p className="mt-1 text-xs text-emerald-700 tabular-nums">
                         Reminded at {formatDateTimeIST(item.remindedAt)}
                       </p>
                     ) : null}
@@ -141,7 +141,7 @@ export default function RemindersPage() {
                     >
                       Send WhatsApp reminder
                     </a>
-                    <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800">
+                    <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#111827]">
                       <input
                         checked={isReminded}
                         className="size-4 accent-primary"

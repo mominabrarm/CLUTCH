@@ -370,13 +370,13 @@ export default function MyLessonsPage() {
         action={
           <div className="flex flex-wrap gap-2">
             <Link
-              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#374151] hover:bg-[#F8F9FB]"
               href="/practice-test"
             >
               Practice test
             </Link>
             <Link
-              className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
+              className="inline-flex min-h-11 items-center rounded-lg bg-[#E45732] px-4 text-sm font-medium text-white hover:bg-[#E45732]-dark"
               href="/booking"
             >
               {learner?.status === "PROSPECT" ? "Book trial lesson" : "Book lesson"}
@@ -409,10 +409,10 @@ export default function MyLessonsPage() {
       ) : null}
 
       {learner?.status === "PROSPECT" && !welcomeBanner ? (
-        <div className="rounded-lg border border-indigo-200 border-l-4 border-l-primary bg-indigo-50/70 p-4 text-sm text-slate-800">
+        <div className="rounded-lg border border-[#F6CFC3] border-l-4 border-l-primary bg-[#FDF2EE]/70 p-4 text-sm text-[#111827]">
           Welcome to {formatSchoolToastPrefix(schoolProfile?.name)}! The front desk will call you to
           confirm your course. Meanwhile, you can{" "}
-          <Link className="font-semibold text-primary underline" href="/booking">
+          <Link className="font-semibold text-[#E45732] underline" href="/booking">
             book a trial lesson
           </Link>
           .
@@ -427,9 +427,9 @@ export default function MyLessonsPage() {
       ) : null}
 
       {tomorrowLessons.length ? (
-        <Card className="border-l-4 border-l-indigo-600 bg-indigo-50/50">
+        <Card className="border-l-4 border-l-indigo-600 bg-[#FDF2EE]/50">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-[#111111]">
               Tomorrow&apos;s lessons reminder
             </h2>
             <Badge variant="primary">{tomorrowLessons.length} scheduled</Badge>
@@ -437,16 +437,16 @@ export default function MyLessonsPage() {
           <ul className="mt-3 space-y-2">
             {tomorrowLessons.map((lesson) => (
               <li
-                className="flex flex-col justify-between gap-1 rounded-md border border-indigo-200 bg-white px-3 py-2.5 text-sm sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-1 rounded-md border border-[#F6CFC3] bg-white px-3 py-2.5 text-sm sm:flex-row sm:items-center"
                 key={lesson.id}
               >
-                <span className="font-semibold text-slate-900 tabular-nums">
+                <span className="font-semibold text-[#111111] tabular-nums">
                   {formatTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                 </span>
-                <span className="text-slate-700">
+                <span className="text-[#374151]">
                   {lesson.instructorName} ·{" "}
                   {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
-                  <span className="block text-xs text-slate-500 tabular-nums sm:text-right">
+                  <span className="block text-xs text-[#4B5563] tabular-nums sm:text-right">
                     {lesson.vehicleRegistration}
                     {lesson.pickupAddress ? ` · Pickup: ${lesson.pickupAddress}` : ""}
                   </span>
@@ -459,57 +459,57 @@ export default function MyLessonsPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Course progress</p>
-          <p className="mt-1.5 text-xl font-semibold text-slate-900 tabular-nums">
+          <p className="text-[13px] font-medium text-[#4B5563]">Course progress</p>
+          <p className="mt-1.5 text-xl font-semibold text-[#111111] tabular-nums">
             {activeEnrollment
               ? `Lesson ${lessonsUsed} of ${activeEnrollment.lessonCount}`
               : "No active course"}
           </p>
-          <p className="mt-1 text-xs text-slate-600 tabular-nums">
+          <p className="mt-1 text-xs text-[#4B5563] tabular-nums">
             {activeEnrollment
               ? `${activeEnrollment.lessonsRemaining} lessons remaining`
               : "Trial or prospect"}
           </p>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Test readiness</p>
+          <p className="text-[13px] font-medium text-[#4B5563]">Test readiness</p>
           <div className="mt-2">
             <Badge variant={isReady ? "success" : "neutral"}>
               {isReady ? "Ready for test" : "Not ready"}
             </Badge>
           </div>
-          <p className="mt-2 text-xs text-slate-600">Last 3 ratings all 4 or higher</p>
+          <p className="mt-2 text-xs text-[#4B5563]">Last 3 ratings all 4 or higher</p>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Bills and dues</p>
-          <p className="mt-1.5 text-xl font-semibold text-slate-900 tabular-nums">
+          <p className="text-[13px] font-medium text-[#4B5563]">Bills and dues</p>
+          <p className="mt-1.5 text-xl font-semibold text-[#111111] tabular-nums">
             {formatRupees(learner?.dues ?? "0.00")}
           </p>
           <p className="mt-1 text-xs">
-            <Link className="font-medium text-primary hover:underline" href="/my-invoices">
+            <Link className="font-medium text-[#E45732] hover:underline" href="/my-invoices">
               View {invoices.length} invoice{invoices.length === 1 ? "" : "s"}
             </Link>
           </p>
         </Card>
         <Card>
-          <p className="text-[13px] font-medium text-slate-600">Learner&apos;s licence</p>
+          <p className="text-[13px] font-medium text-[#4B5563]">Learner&apos;s licence</p>
           {llrIssueDate && eligibleFrom && expiresOn ? (
-            <dl className="mt-1.5 space-y-1 text-xs text-slate-700 tabular-nums">
+            <dl className="mt-1.5 space-y-1 text-xs text-[#374151] tabular-nums">
               <div className="flex justify-between gap-2">
-                <dt className="text-slate-600">LLR issued</dt>
-                <dd className="font-medium text-slate-900">{formatDateIST(llrIssueDate)}</dd>
+                <dt className="text-[#4B5563]">LLR issued</dt>
+                <dd className="font-medium text-[#111111]">{formatDateIST(llrIssueDate)}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-slate-600">Eligible from</dt>
-                <dd className="font-medium text-slate-900">{formatDateIST(eligibleFrom)}</dd>
+                <dt className="text-[#4B5563]">Eligible from</dt>
+                <dd className="font-medium text-[#111111]">{formatDateIST(eligibleFrom)}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-slate-600">Expires on</dt>
-                <dd className="font-medium text-slate-900">{formatDateIST(expiresOn)}</dd>
+                <dt className="text-[#4B5563]">Expires on</dt>
+                <dd className="font-medium text-[#111111]">{formatDateIST(expiresOn)}</dd>
               </div>
             </dl>
           ) : (
-            <p className="mt-2 text-xs text-slate-600">LLR date not on file yet.</p>
+            <p className="mt-2 text-xs text-[#4B5563]">LLR date not on file yet.</p>
           )}
         </Card>
       </div>
@@ -531,28 +531,28 @@ export default function MyLessonsPage() {
       ) : null}
 
       <Card>
-        <h2 className="text-base font-semibold text-slate-900">Upcoming and recent lessons</h2>
+        <h2 className="text-base font-semibold text-[#111111]">Upcoming and recent lessons</h2>
         {lessons.length ? (
-          <ul className="mt-4 divide-y divide-slate-100">
+          <ul className="mt-4 divide-y divide-[#E5E7EB]">
             {lessons.map((lesson) => (
               <li
                 className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                 key={lesson.id}
               >
                 <div>
-                  <p className="font-medium text-slate-900 tabular-nums">
+                  <p className="font-medium text-[#111111] tabular-nums">
                     {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                   </p>
-                  <p className="mt-0.5 text-xs text-slate-600">
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
                     {lesson.instructorName} ·{" "}
                     {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)} ·{" "}
                     {formatLessonProgressLabel(lesson)}
                   </p>
-                  <p className="text-[11px] text-slate-500 tabular-nums">
+                  <p className="text-xs text-[#4B5563] tabular-nums">
                     {lesson.vehicleRegistration}
                   </p>
                   {lesson.pickupAddress ? (
-                    <p className="mt-0.5 text-xs text-slate-600">Pickup: {lesson.pickupAddress}</p>
+                    <p className="mt-0.5 text-xs text-[#4B5563]">Pickup: {lesson.pickupAddress}</p>
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -591,17 +591,17 @@ export default function MyLessonsPage() {
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-slate-900">Instructor progress notes</h2>
+          <h2 className="text-base font-semibold text-[#111111]">Instructor progress notes</h2>
           <Badge variant={isReady ? "success" : "neutral"}>
             {isReady ? "Ready for test" : "In progress"}
           </Badge>
         </div>
         {notes.length ? (
-          <ul className="mt-4 divide-y divide-slate-100">
+          <ul className="mt-4 divide-y divide-[#E5E7EB]">
             {notes.map((note) => (
               <li className="py-3" key={note.id}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <time className="text-xs text-slate-600 tabular-nums">
+                  <time className="text-xs text-[#4B5563] tabular-nums">
                     {formatDateTimeIST(note.createdAt)}
                   </time>
                   <Badge variant="primary">Rating {note.rating}/5</Badge>
@@ -614,7 +614,7 @@ export default function MyLessonsPage() {
                   ))}
                 </div>
                 {note.comment ? (
-                  <p className="mt-2 text-sm text-slate-800">{note.comment}</p>
+                  <p className="mt-2 text-sm text-[#111827]">{note.comment}</p>
                 ) : null}
               </li>
             ))}
@@ -639,7 +639,7 @@ export default function MyLessonsPage() {
       <Modal isOpen={Boolean(moveTarget)} onClose={() => setMoveTarget(null)} title="Move lesson">
         {moveTarget ? (
           <form className="space-y-4" onSubmit={handleMoveSubmit}>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[#4B5563]">
               Lessons can be moved at least 3 hours before the scheduled start time.
             </p>
             {moveError ? (
@@ -676,33 +676,33 @@ export default function MyLessonsPage() {
         title="Upload your documents"
       >
         <form className="space-y-4" onSubmit={handleUploadDocuments}>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-[#4B5563]">
             JPG, PNG, or PDF up to 2 MB each. You can upload one document at a time. Originals are
             verified at the RTO.
           </p>
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-slate-800">ID proof</span>
+            <span className="text-sm font-medium text-[#111827]">ID proof</span>
             <input
               accept="image/jpeg,image/png,.pdf"
-              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
               name="idProof"
               type="file"
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-slate-800">Address proof</span>
+            <span className="text-sm font-medium text-[#111827]">Address proof</span>
             <input
               accept="image/jpeg,image/png,.pdf"
-              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
               name="addressProof"
               type="file"
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-slate-800">Photo</span>
+            <span className="text-sm font-medium text-[#111827]">Photo</span>
             <input
               accept="image/jpeg,image/png"
-              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
               name="photo"
               type="file"
             />

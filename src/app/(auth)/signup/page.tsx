@@ -138,14 +138,14 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <main className="flex min-h-screen items-center justify-center bg-[#F8F9FB] px-4 py-10">
+      <div className="w-full max-w-lg rounded-lg border border-[#E5E7EB] bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{schoolName}</h1>
-          <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-primary">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#111111]">{schoolName}</h1>
+          <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-[#E45732]">
             Powered by Clutch
           </p>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-[#4B5563]">
             Create your learner account to request a course and book a trial lesson.
           </p>
         </div>
@@ -277,9 +277,9 @@ export default function SignupPage() {
               <Button className="w-full" isLoading={isSubmitting} type="submit">
                 Sign up
               </Button>
-              <p className="text-center text-sm text-slate-600">
+              <p className="text-center text-sm text-[#4B5563]">
                 Already have an account?{" "}
-                <Link className="font-medium text-primary hover:underline" href="/login">
+                <Link className="font-medium text-[#E45732] hover:underline" href="/login">
                   Sign in
                 </Link>
               </p>

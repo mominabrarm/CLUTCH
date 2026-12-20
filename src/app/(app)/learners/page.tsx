@@ -196,12 +196,12 @@ export default function LearnersPage() {
       render: (learner) => (
         <div>
           <Link
-            className="font-medium text-primary hover:underline"
+            className="font-medium text-[#E45732] hover:underline"
             href={`/learners/${learner.id}`}
           >
             {learner.name}
           </Link>
-          <p className="text-xs text-slate-600 tabular-nums">{learner.phone}</p>
+          <p className="text-xs text-[#4B5563] tabular-nums">{learner.phone}</p>
         </div>
       ),
     },
@@ -238,7 +238,7 @@ export default function LearnersPage() {
       header: "LLR",
       render: (learner) =>
         learner.llrIssueDate ? (
-          <span className="text-xs text-slate-700 tabular-nums">
+          <span className="text-xs text-[#374151] tabular-nums">
             {formatDateIST(learner.llrIssueDate)}
           </span>
         ) : (
@@ -251,13 +251,13 @@ export default function LearnersPage() {
       render: (learner) =>
         learner.activeEnrollment ? (
           <div>
-            <span className="text-slate-900">{learner.activeEnrollment.courseName}</span>
-            <span className="block text-xs text-slate-600 tabular-nums">
+            <span className="text-[#111111]">{learner.activeEnrollment.courseName}</span>
+            <span className="block text-xs text-[#4B5563] tabular-nums">
               {formatCourseProgress(learner)}
             </span>
           </div>
         ) : (
-          <span className="text-slate-600">—</span>
+          <span className="text-[#4B5563]">—</span>
         ),
     },
     {
@@ -266,7 +266,7 @@ export default function LearnersPage() {
       align: "right",
       render: (learner) => (
         <Link
-          className="text-xs font-medium text-primary hover:underline"
+          className="text-xs font-medium text-[#E45732] hover:underline"
           href={`/learners/${learner.id}`}
         >
           Open
@@ -348,18 +348,18 @@ export default function LearnersPage() {
             {learners.map((learner) => (
               <li key={learner.id}>
                 <Link
-                  className="block rounded-lg border border-slate-200 bg-white p-4 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="block rounded-lg border border-[#E5E7EB] bg-white p-4 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
                   href={`/learners/${learner.id}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-semibold text-slate-900">{learner.name}</p>
-                      <p className="mt-0.5 text-xs text-slate-600 tabular-nums">{learner.phone}</p>
+                      <p className="font-semibold text-[#111111]">{learner.name}</p>
+                      <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">{learner.phone}</p>
                     </div>
                     <StatusBadge status={learner.status} />
                   </div>
                   {learner.activeEnrollment ? (
-                    <p className="mt-2 text-xs font-medium text-slate-700 tabular-nums">
+                    <p className="mt-2 text-xs font-medium text-[#374151] tabular-nums">
                       {learner.activeEnrollment.courseName} · {formatCourseProgress(learner)}
                     </p>
                   ) : null}
@@ -457,7 +457,7 @@ export default function LearnersPage() {
               value={llrIssueDate}
             />
           </div>
-          <label className="flex min-h-11 items-center gap-3 text-sm text-slate-800">
+          <label className="flex min-h-11 items-center gap-3 text-sm text-[#111827]">
             <input
               checked={prefersWomanInstructor}
               className="size-4 accent-primary"

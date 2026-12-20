@@ -1,27 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  CalendarDays,
-  CalendarPlus,
-  CarFront,
-  ClipboardCheck,
-  FileText,
-  GraduationCap,
-  KeyRound,
-  LayoutDashboard,
-  Library,
-  LogOut,
-  Menu,
-  MessageSquare,
-  Settings,
-  UserPlus,
-  Users,
-  Wallet,
-  X,
-} from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Menu, X } from "lucide-react";
 import {
   getAuthMe,
   getPublicSchoolProfile,
@@ -30,72 +12,87 @@ import {
   type Role,
 } from "@/lib/api-client";
 import { LiveEventsProvider, useLiveEventStatus } from "@/lib/use-live-events";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { SkeletonCard, SkeletonTable } from "@/components/ui/skeleton";
 
-function LiveIndicator({ tone }: { tone: "dark" | "light" }) {
-  const status = useLiveEventStatus();
-  const isLive = status === "live";
-  const label = isLive ? "Live" : "Reconnecting…";
-  const containerClass =
-    tone === "dark"
-      ? "border-slate-700 bg-slate-900 text-slate-200"
-      : "border-slate-200 bg-white text-slate-700";
+type NavLinkItem = {
+  href: string;
+  label: string;
+};
 
-  return (
-    <span
-      aria-live="polite"
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${containerClass}`}
-      role="status"
-    >
-      <span
-        aria-hidden="true"
-        className={`size-2 rounded-full ${isLive ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`}
-      />
-      <span>{label}</span>
-    </span>
-  );
-}
+type NavGroup = {
+  id: string;
+  label: string;
+  href?: string;
+  children?: NavLinkItem[];
+};
 
-const menuByRole: Record<
-  Role,
-  Array<{ href: string; label: string; icon: typeof LayoutDashboard }>
-> = {
+const navGroupsByRole: Record<Role, NavGroup[]> = {
   OWNER: [
-    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/learners", label: "Learners", icon: Users },
-    { href: "/enquiries", label: "Enquiries", icon: ClipboardCheck },
-    { href: "/booking", label: "Booking", icon: CalendarPlus },
-    { href: "/lessons", label: "Lessons", icon: CalendarDays },
-    { href: "/reminders", label: "Reminders", icon: MessageSquare },
-    { href: "/vehicles", label: "Vehicles", icon: CarFront },
-    { href: "/instructors", label: "Instructors", icon: GraduationCap },
-    { href: "/instructor-pay", label: "Instructor pay", icon: Wallet },
-    { href: "/courses", label: "Courses", icon: Library },
-    { href: "/invoices", label: "Invoices", icon: FileText },
-    { href: "/users", label: "Users", icon: UserPlus },
-    { href: "/settings", label: "Settings", icon: Settings },
+    { id: "dashboard", label: "Dashboard", href: "/dashboard" },
+    {
+      id: "operations",
+      label: "Operations",
+      children: [
+        { href: "/enquiries", label: "Enquiries" },
+        { href: "/booking", label: "Booking" },
+        { href: "/lessons", label: "Lessons" },
+        { href: "/reminders", label: "Reminders" },
+      ],
+    },
+    {
+      id: "people",
+      label: "People",
+      children: [
+        { href: "/learners", label: "Learners" },
+        { href: "/instructors", label: "Instructors" },
+        { href: "/instructor-pay", label: "Instructor pay" },
+        { href: "/users", label: "Users" },
+      ],
+    },
+    {
+      id: "fleet",
+      label: "Fleet & Courses",
+      children: [
+        { href: "/vehicles", label: "Vehicles" },
+        { href: "/courses", label: "Courses" },
+      ],
+    },
+    { id: "invoices", label: "Invoices", href: "/invoices" },
+    { id: "settings", label: "Settings", href: "/settings" },
   ],
   STAFF: [
-    { href: "/learners", label: "Learners", icon: Users },
-    { href: "/enquiries", label: "Enquiries", icon: ClipboardCheck },
-    { href: "/booking", label: "Booking", icon: CalendarPlus },
-    { href: "/lessons", label: "Lessons", icon: CalendarDays },
-    { href: "/reminders", label: "Reminders", icon: MessageSquare },
-    { href: "/vehicles", label: "Vehicles", icon: CarFront },
-    { href: "/instructors", label: "Instructors", icon: GraduationCap },
-    { href: "/invoices", label: "Invoices", icon: FileText },
+    { id: "learners", label: "Learners", href: "/learners" },
+    {
+      id: "operations",
+      label: "Operations",
+      children: [
+        { href: "/enquiries", label: "Enquiries" },
+        { href: "/booking", label: "Booking" },
+        { href: "/lessons", label: "Lessons" },
+        { href: "/reminders", label: "Reminders" },
+      ],
+    },
+    { id: "instructors", label: "Instructors", href: "/instructors" },
+    { id: "vehicles", label: "Vehicles", href: "/vehicles" },
+    { id: "invoices", label: "Invoices", href: "/invoices" },
   ],
   INSTRUCTOR: [
-    { href: "/today", label: "Today", icon: ClipboardCheck },
-    { href: "/vehicles", label: "Vehicles", icon: CarFront },
+    { id: "today", label: "Today", href: "/today" },
+    { id: "vehicles", label: "Vehicles", href: "/vehicles" },
   ],
   LEARNER: [
-    { href: "/my-lessons", label: "My lessons", icon: CalendarDays },
-    { href: "/booking", label: "Book lesson", icon: CalendarPlus },
-    { href: "/practice-test", label: "Practice", icon: ClipboardCheck },
-    { href: "/my-invoices", label: "Bills", icon: FileText },
+    { id: "my-lessons", label: "My lessons", href: "/my-lessons" },
+    { id: "booking", label: "Book lesson", href: "/booking" },
+    { id: "practice-test", label: "Practice", href: "/practice-test" },
+    { id: "my-invoices", label: "Bills", href: "/my-invoices" },
   ],
+};
+
+const roleDisplayLabels: Record<Role, string> = {
+  OWNER: "OWNER",
+  STAFF: "OFFICE STAFF",
+  INSTRUCTOR: "INSTRUCTOR",
+  LEARNER: "LEARNER",
 };
 
 function getLandingRoute(role: Role): string {
@@ -109,6 +106,46 @@ function isRouteActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+function isGroupActive(pathname: string, group: NavGroup): boolean {
+  if (group.href) return isRouteActive(pathname, group.href);
+  return Boolean(group.children?.some((child) => isRouteActive(pathname, child.href)));
+}
+
+function SplitWordmark() {
+  return (
+    <span className="inline-flex items-baseline font-sans text-2xl font-extrabold tracking-tight">
+      <span className="text-[#111111]">CLU</span>
+      <span className="text-[#E45732]">TCH</span>
+    </span>
+  );
+}
+
+function LiveIndicator() {
+  const status = useLiveEventStatus();
+  const isLive = status === "live";
+
+  return (
+    <span
+      aria-live="polite"
+      className={`hidden items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-semibold sm:inline-flex ${
+        isLive
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+          : "border-amber-200 bg-amber-50 text-amber-900"
+      }`}
+      role="status"
+      title={isLive ? "Live updates connected" : "Reconnecting to live updates"}
+    >
+      <span
+        aria-hidden="true"
+        className={`h-2 w-2 rounded-full ${
+          isLive ? "bg-emerald-500" : "animate-pulse bg-amber-500"
+        }`}
+      />
+      <span>{isLive ? "Live" : "Reconnecting…"}</span>
+    </span>
+  );
+}
+
 export default function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -117,6 +154,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const pillNavRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -156,11 +197,40 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     return () => {
       isMounted = false;
     };
-  }, [pathname]);
+  }, []);
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
+    setIsUserMenuOpen(false);
+    setOpenGroupId(null);
   }, [pathname]);
+
+  useEffect(() => {
+    function handlePointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (userMenuRef.current && !userMenuRef.current.contains(target)) {
+        setIsUserMenuOpen(false);
+      }
+      if (pillNavRef.current && !pillNavRef.current.contains(target)) {
+        setOpenGroupId(null);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsUserMenuOpen(false);
+        setOpenGroupId(null);
+        setIsMobileMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   async function handleSignOut() {
     const result = await logout();
@@ -173,100 +243,206 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   if (isLoading || !session) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        {error ? (
-          <p className="text-sm text-red-700">{error}</p>
-        ) : (
-          <Spinner label="Loading workspace" />
-        )}
+      <div className="min-h-screen text-[#111111]">
+        <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/92 backdrop-blur-md">
+          <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-4 px-6 lg:px-8">
+            <div className="flex items-center gap-3.5">
+              <SplitWordmark />
+              <span aria-hidden="true" className="hidden h-6 w-px bg-[#E5E7EB] sm:block" />
+              <span className="hidden text-base font-medium text-[#4B5563] sm:inline">
+                {schoolName}
+              </span>
+            </div>
+            <div className="editorial-shimmer h-9 w-40 rounded-full" />
+          </div>
+        </header>
+        <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
+          {error ? (
+            <p className="rounded-2xl border border-[#F6CFC3] bg-[#FDF2EE] p-4 text-sm text-[#CC4927]">
+              {error}
+            </p>
+          ) : (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <SkeletonCard />
+                <SkeletonCard />
+                <SkeletonCard />
+                <SkeletonCard />
+              </div>
+              <SkeletonTable columns={5} hasHeaderBar rows={5} />
+            </>
+          )}
+        </main>
       </div>
     );
   }
 
-  const menuItems = menuByRole[session.role];
-  const hasBottomTabBar = session.role === "INSTRUCTOR" || session.role === "LEARNER";
+  const navGroups = navGroupsByRole[session.role];
 
   return (
     <LiveEventsProvider key={session.id}>
-      <div className="min-h-screen bg-slate-50">
-        <aside className="fixed inset-y-0 left-0 hidden w-60 bg-slate-950 text-white md:flex md:flex-col">
-          <div className="border-b border-slate-800 px-5 py-4">
+      <div className="min-h-screen text-[#111111]">
+        <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/92 backdrop-blur-md">
+          <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-4 px-6 lg:px-8">
             <Link
-              className="block truncate text-base font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="flex shrink-0 items-center gap-3.5 rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
               href={getLandingRoute(session.role)}
             >
-              {schoolName}
+              <SplitWordmark />
+              <span
+                aria-hidden="true"
+                className="hidden h-6 w-px bg-[#E5E7EB] min-[1400px]:block"
+              />
+              <span className="hidden max-w-52 truncate text-base font-medium text-[#4B5563] min-[1400px]:inline">
+                {schoolName}
+              </span>
             </Link>
-            <p className="mt-0.5 truncate text-xs text-slate-400">Powered by Clutch</p>
-          </div>
-          <nav aria-label="Primary navigation" className="flex-1 space-y-0.5 overflow-y-auto py-3">
-            {menuItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = isRouteActive(pathname, item.href);
-              return (
-                <Link
-                  aria-current={isActive ? "page" : undefined}
-                  className={`flex h-11 items-center gap-3 border-l-[3px] px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
-                    isActive
-                      ? "border-indigo-500 bg-slate-900 text-white"
-                      : "border-transparent text-slate-300 hover:bg-slate-900/70 hover:text-white"
-                  }`}
-                  href={item.href}
-                  key={item.href}
-                >
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="border-t border-slate-800 p-3">
-            <div className="mb-2 px-2">
-              <p className="truncate text-sm font-medium text-white">{session.name}</p>
-              <p className="mt-0.5 text-xs text-slate-400">{session.role}</p>
-            </div>
-            <Link
-              className="flex h-10 items-center gap-2.5 rounded-md px-2 text-xs font-medium text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              href="/change-password"
-            >
-              <KeyRound aria-hidden="true" className="size-4" />
-              Change password
-            </Link>
-            <button
-              className="flex h-10 w-full items-center gap-2.5 rounded-md px-2 text-left text-xs font-medium text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              onClick={handleSignOut}
-              type="button"
-            >
-              <LogOut aria-hidden="true" className="size-4" />
-              Sign out
-            </button>
-          </div>
-        </aside>
 
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-800 bg-slate-950 px-4 text-white md:hidden">
-          <Link
-            className="min-w-0 truncate text-sm font-semibold text-white"
-            href={getLandingRoute(session.role)}
-          >
-            {schoolName}
-          </Link>
-          <div className="flex items-center gap-2">
-            <LiveIndicator tone="dark" />
-            <span className="max-w-24 truncate text-xs text-slate-300">{session.name}</span>
-            {hasBottomTabBar ? (
-              <button
-                aria-label="Sign out"
-                className="flex size-10 items-center justify-center rounded-md text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                onClick={handleSignOut}
-                type="button"
-              >
-                <LogOut aria-hidden="true" className="size-4" />
-              </button>
-            ) : (
+            <nav
+              aria-label="Primary navigation"
+              className="hidden items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#F8F9FB] p-1.5 lg:flex"
+              ref={pillNavRef}
+            >
+              {navGroups.map((group) => {
+                const active = isGroupActive(pathname, group);
+                if (group.href) {
+                  return (
+                    <Link
+                      aria-current={active ? "page" : undefined}
+                      className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-[15px] font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] ${
+                        active
+                          ? "bg-[#111111] text-white shadow-sm"
+                          : "text-[#374151] hover:bg-white hover:text-[#111111]"
+                      }`}
+                      href={group.href}
+                      key={group.id}
+                    >
+                      {active ? (
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#E45732]" />
+                      ) : null}
+                      <span>{group.label}</span>
+                    </Link>
+                  );
+                }
+
+                const isOpen = openGroupId === group.id;
+                return (
+                  <div className="relative" key={group.id}>
+                    <button
+                      aria-expanded={isOpen}
+                      aria-haspopup="menu"
+                      className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-[15px] font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] ${
+                        active
+                          ? "bg-[#111111] text-white shadow-sm"
+                          : "text-[#374151] hover:bg-white hover:text-[#111111]"
+                      }`}
+                      onClick={() =>
+                        setOpenGroupId((current) => (current === group.id ? null : group.id))
+                      }
+                      type="button"
+                    >
+                      {active ? (
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#E45732]" />
+                      ) : null}
+                      <span>{group.label}</span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`h-4 w-4 transition-transform duration-150 ${
+                          isOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {isOpen ? (
+                      <div
+                        className="absolute left-0 top-full z-50 mt-2 w-56 rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-1.5 shadow-lg"
+                        role="menu"
+                      >
+                        {group.children?.map((child) => {
+                          const childActive = isRouteActive(pathname, child.href);
+                          return (
+                            <Link
+                              aria-current={childActive ? "page" : undefined}
+                              className={`flex h-10 items-center justify-between rounded-xl px-3.5 text-[15px] font-semibold transition-colors duration-150 ${
+                                childActive
+                                  ? "bg-[#111111] text-white"
+                                  : "text-[#111827] hover:bg-[#F8F9FB]"
+                              }`}
+                              href={child.href}
+                              key={child.href}
+                              role="menuitem"
+                            >
+                              <span>{child.label}</span>
+                              {childActive ? (
+                                <span
+                                  aria-hidden="true"
+                                  className="h-2 w-2 rounded-full bg-[#E45732]"
+                                />
+                              ) : null}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </nav>
+
+            <div className="flex shrink-0 items-center gap-2.5">
+              <LiveIndicator />
+              <span className="hidden whitespace-nowrap rounded-full border border-[#E5E7EB] bg-[#F8F9FB] px-4 py-1.5 text-[13px] font-semibold uppercase tracking-wide text-[#374151] sm:inline-flex">
+                {roleDisplayLabels[session.role]}
+              </span>
+
+              <div className="relative" ref={userMenuRef}>
+                <button
+                  aria-expanded={isUserMenuOpen}
+                  aria-haspopup="menu"
+                  className="flex items-center gap-2 whitespace-nowrap rounded-full border border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2 text-[15px] font-semibold text-[#111827] transition-colors duration-150 hover:border-[#D1D5DB] hover:bg-[#F8F9FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
+                  onClick={() => setIsUserMenuOpen((open) => !open)}
+                  type="button"
+                >
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#E45732]" />
+                  <span className="max-w-36 truncate">{session.name}</span>
+                  <ChevronDown aria-hidden="true" className="h-4 w-4 text-[#4B5563]" />
+                </button>
+
+                {isUserMenuOpen ? (
+                  <div
+                    className="absolute right-0 mt-2 w-52 rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-1.5 text-[#111827] shadow-lg"
+                    role="menu"
+                  >
+                    <div className="border-b border-[#E5E7EB] px-3 py-2 sm:hidden">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#374151]">
+                        {roleDisplayLabels[session.role]}
+                      </p>
+                    </div>
+                    <Link
+                      className="flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold text-[#111827] transition-colors duration-150 hover:bg-[#F8F9FB] focus-visible:bg-[#F8F9FB] focus-visible:outline-none"
+                      href="/change-password"
+                      role="menuitem"
+                    >
+                      <KeyRound aria-hidden="true" className="size-4 text-[#4B5563]" />
+                      Change password
+                    </Link>
+                    <button
+                      className="flex h-9 w-full items-center gap-2 rounded-xl px-3 text-left text-[13px] font-semibold text-[#CC4927] transition-colors duration-150 hover:bg-[#FDF2EE] focus-visible:bg-[#FDF2EE] focus-visible:outline-none"
+                      onClick={handleSignOut}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <LogOut aria-hidden="true" className="size-4 text-[#E45732]" />
+                      Sign out
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
               <button
                 aria-expanded={isMobileMenuOpen}
                 aria-label="Toggle navigation menu"
-                className="flex size-10 items-center justify-center rounded-md text-slate-200 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="flex size-10 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] transition-colors duration-150 hover:bg-[#F8F9FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] lg:hidden"
                 onClick={() => setIsMobileMenuOpen((open) => !open)}
                 type="button"
               >
@@ -276,82 +452,75 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                   <Menu aria-hidden="true" className="size-5" />
                 )}
               </button>
-            )}
-          </div>
-        </header>
-
-        {!hasBottomTabBar && isMobileMenuOpen ? (
-          <div className="border-b border-slate-800 bg-slate-950 px-3 py-3 text-white md:hidden">
-            <nav aria-label="Mobile menu" className="space-y-1">
-              {menuItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = isRouteActive(pathname, item.href);
-                return (
-                  <Link
-                    aria-current={isActive ? "page" : undefined}
-                    className={`flex h-11 items-center gap-3 border-l-[3px] px-3 text-sm font-medium ${
-                      isActive
-                        ? "border-indigo-500 bg-slate-900 text-white"
-                        : "border-transparent text-slate-300 hover:bg-slate-900 hover:text-white"
-                    }`}
-                    href={item.href}
-                    key={item.href}
-                  >
-                    <Icon aria-hidden="true" className="size-4" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
-            <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-800 pt-3">
-              <Link
-                className="flex h-10 items-center gap-2 rounded-md px-3 text-xs font-medium text-slate-300 hover:bg-slate-900"
-                href="/change-password"
-              >
-                <KeyRound aria-hidden="true" className="size-4" />
-                Change password
-              </Link>
-              <Button onClick={handleSignOut} size="small" variant="secondary">
-                Sign out
-              </Button>
             </div>
           </div>
-        ) : null}
 
-        <div className="sticky top-0 z-20 hidden h-12 items-center justify-between border-b border-slate-200 bg-white/95 px-6 backdrop-blur md:ml-60 md:flex lg:px-8">
-          <span className="text-xs font-medium text-slate-500">{schoolName}</span>
-          <LiveIndicator tone="light" />
-        </div>
+          {isMobileMenuOpen ? (
+            <nav
+              aria-label="Mobile navigation"
+              className="border-t border-[#E5E7EB] bg-[#FFFFFF] px-4 py-3 lg:hidden"
+            >
+              <div className="mx-auto max-w-[1440px] space-y-3">
+                {navGroups.map((group) =>
+                  group.href ? (
+                    <Link
+                      aria-current={isRouteActive(pathname, group.href) ? "page" : undefined}
+                      className={`flex h-10 items-center justify-between rounded-xl border px-3.5 text-sm font-semibold ${
+                        isRouteActive(pathname, group.href)
+                          ? "border-[#111111] bg-[#111111] text-white"
+                          : "border-[#E5E7EB] bg-[#F8F9FB] text-[#111111]"
+                      }`}
+                      href={group.href}
+                      key={group.id}
+                    >
+                      <span>{group.label}</span>
+                      {isRouteActive(pathname, group.href) ? (
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#E45732]" />
+                      ) : null}
+                    </Link>
+                  ) : (
+                    <div className="space-y-1.5" key={group.id}>
+                      <p className="px-1 text-xs font-semibold uppercase tracking-wider text-[#4B5563]">
+                        {group.label}
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {group.children?.map((child) => {
+                          const active = isRouteActive(pathname, child.href);
+                          return (
+                            <Link
+                              aria-current={active ? "page" : undefined}
+                              className={`flex h-10 items-center justify-between rounded-xl border px-3 text-sm font-medium ${
+                                active
+                                  ? "border-[#111111] bg-[#111111] text-white"
+                                  : "border-[#E5E7EB] bg-[#F8F9FB] text-[#111111]"
+                              }`}
+                              href={child.href}
+                              key={child.href}
+                            >
+                              <span>{child.label}</span>
+                              {active ? (
+                                <span
+                                  aria-hidden="true"
+                                  className="h-2 w-2 rounded-full bg-[#E45732]"
+                                />
+                              ) : null}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+            </nav>
+          ) : null}
+        </header>
 
-        <main className={`${hasBottomTabBar ? "pb-20 md:pb-0" : "pb-6"} md:ml-60`}>{children}</main>
-
-        {hasBottomTabBar ? (
-          <nav
-            aria-label="Bottom navigation"
-            className="fixed inset-x-0 bottom-0 z-30 grid h-16 border-t border-slate-800 bg-slate-950 text-white md:hidden"
-            style={{ gridTemplateColumns: `repeat(${menuItems.length}, minmax(0, 1fr))` }}
-          >
-            {menuItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = isRouteActive(pathname, item.href);
-              return (
-                <Link
-                  aria-current={isActive ? "page" : undefined}
-                  className={`flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 text-xs font-medium ${
-                    isActive
-                      ? "border-indigo-500 bg-slate-900 text-white"
-                      : "border-transparent text-slate-300"
-                  }`}
-                  href={item.href}
-                  key={item.href}
-                >
-                  <Icon aria-hidden="true" className="size-5" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        ) : null}
+        <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+          <div className="clutch-fade-up" key={pathname}>
+            {children}
+          </div>
+        </main>
       </div>
     </LiveEventsProvider>
   );

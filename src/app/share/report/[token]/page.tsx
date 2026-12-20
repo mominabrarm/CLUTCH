@@ -48,7 +48,7 @@ export default function SharedReportPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50">
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F9FB]">
         <Spinner label="Loading shared report" />
       </main>
     );
@@ -94,12 +94,12 @@ export default function SharedReportPage() {
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <h2 className="text-base font-semibold text-slate-900">Income by course</h2>
-          <ul className="mt-3 divide-y divide-slate-100">
+          <h2 className="text-base font-semibold text-[#111111]">Income by course</h2>
+          <ul className="mt-3 divide-y divide-[#E5E7EB]">
             {summary.incomeByCourse.map((row) => (
               <li className="flex items-center justify-between py-2 text-sm" key={row.courseName}>
-                <span className="text-slate-700">{row.courseName}</span>
-                <span className="font-semibold text-slate-900 tabular-nums">
+                <span className="text-[#374151]">{row.courseName}</span>
+                <span className="font-semibold text-[#111111] tabular-nums">
                   {formatRupees(row.amount)}
                 </span>
               </li>
@@ -107,14 +107,14 @@ export default function SharedReportPage() {
           </ul>
         </Card>
         <Card>
-          <h2 className="text-base font-semibold text-slate-900">Cost per vehicle</h2>
-          <ul className="mt-3 divide-y divide-slate-100">
+          <h2 className="text-base font-semibold text-[#111111]">Cost per vehicle</h2>
+          <ul className="mt-3 divide-y divide-[#E5E7EB]">
             {summary.costPerVehicle.map((row) => (
               <li className="flex items-center justify-between py-2 text-sm" key={row.vehicleId}>
-                <span className="text-slate-700">
+                <span className="text-[#374151]">
                   {formatVehicleLabel(row.vehicleName, row.makeModel)}
                 </span>
-                <span className="font-semibold text-slate-900 tabular-nums">
+                <span className="font-semibold text-[#111111] tabular-nums">
                   {formatRupees(row.cost)}
                 </span>
               </li>
