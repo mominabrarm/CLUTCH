@@ -4,7 +4,7 @@
 
 > "In round 2 you asked three things — here is each one, changed."
 
-1. **Flexible, owner-controlled hours & slots** — Lesson length comes from each course (car 45, scooter 30, refresher 60). Opening hours, closing time, slot step, and morning shift end live in school settings (`school_profile`).
+1. **Flexible, owner-controlled hours & slots** — Lesson length comes from each course (car 45, scooter 30, refresher 60). Opening hours, closing time, and booking start step (15, 30, or 60 min) live in school settings (`school_profile`), while each instructor has custom `workStart` and `workEnd` hours.
 2. **Plain messages that help resolve clashes** — No raw status codes on screen. A clash returns a friendly IST message plus up to 3 one-click alternative slots; a licence refusal shows the first eligible date.
 3. **Real onboarding for any new school** — Empty database -> `/setup` creates the school and first owner once (`201`, then `409`), and every newly added user is forced to change their temporary password before accessing any route.
 
@@ -32,4 +32,4 @@ Everything runs locally with zero external dependencies: Postgres 16 in Docker (
 ## Cut list & close
 
 - Cut list: practice-test engine (readiness comes from last 3 ratings >= 4), parent account role (read-only share link instead), RTO form generation, simulator/theory scheduling, SMS/WhatsApp, auto-reassignment of broken cars, and e-signature.
-- End with: *"What would you want built next, if this were your product?"*
+- End with: _"What would you want built next, if this were your product?"_

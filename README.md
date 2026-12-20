@@ -6,16 +6,16 @@
 
 FirstGear trains about 120 new learners every month across 12 dual-control cars, 6 scooters, 10 instructors, and 4 courses. Today, incoming calls slip through the cracks, the daily timetable sits on a whiteboard edited over the phone, lesson feedback disappears whenever an instructor changes, learner's licence deadlines get missed, and the owner cannot see net revenue or per-vehicle running costs. Clutch replaces that patchwork with one web app where the hardest rules live in PostgreSQL, not just the interface: no instructor, car, or learner can ever be double-booked; cancellations less than 3 hours before a lesson still use a credit; test booking respects the 30-day wait and 6-month expiry on a learner's licence; and every GST invoice separates taxable school fees from untaxed government charges.
 
-| PS scene                           | Module                                                                                                                                                                     |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A nervous beginner calls           | Enquiries, prospect-to-learner convert, and trial booking                                                                                                                  |
-| The 7 AM rush                      | Scheduling with shifts, owner-editable school hours and slot step, woman-instructor filter, overlap guards, and late-cancel window                                         |
-| Flexible bookings and clashes      | Flexible lesson length (20–120 minutes, 5-minute steps, course default), live availability for a chosen time, clash suggestions                                            |
-| Clutch, brake and the hill start   | Progress notes (rating 1-5), readiness flag, and parent share link                                                                                                         |
-| From learner's licence to test day | Licence clock guards, dues check, test history, and retakes                                                                                                                |
-| Car 7 won't start                  | Fleet status state machine, breakdown alerts, vehicle costs, and fine tracing                                                                                              |
-| The owner, at the end of the month | GST-split invoices, partial payments, live SQL KPIs, CSV export, and alerts                                                                                                |
-| New school onboarding              | First-run setup for a new school, forced password change for new users, and live updates across roles                                                                      |
+| PS scene                           | Module                                                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| A nervous beginner calls           | Enquiries, prospect-to-learner convert, and trial booking                                                                          |
+| The 7 AM rush                      | Scheduling with shifts, owner-editable school hours and slot step, woman-instructor filter, overlap guards, and late-cancel window |
+| Flexible bookings and clashes      | Flexible lesson length (20–120 minutes, 5-minute steps, course default), live availability for a chosen time, clash suggestions    |
+| Clutch, brake and the hill start   | Progress notes (rating 1-5), readiness flag, and parent share link                                                                 |
+| From learner's licence to test day | Licence clock guards, dues check, test history, and retakes                                                                        |
+| Car 7 won't start                  | Fleet status state machine, breakdown alerts, vehicle costs, and fine tracing                                                      |
+| The owner, at the end of the month | GST-split invoices, partial payments, live SQL KPIs, CSV export, and alerts                                                        |
+| New school onboarding              | First-run setup for a new school, forced password change for new users, and live updates across roles                              |
 
 ## Run in 4 commands
 
@@ -83,7 +83,8 @@ erDiagram
         string user_id FK "unique"
         string name
         Gender gender
-        Shift shift
+        string work_start
+        string work_end
         InstructorStatus status
         timestamptz created_at
         timestamptz updated_at
@@ -253,7 +254,6 @@ erDiagram
         string open_time
         string close_time
         int slot_step_minutes
-        string morning_shift_end
         timestamptz created_at
         timestamptz updated_at
     }
@@ -263,24 +263,23 @@ school_profile is a single row holding the school's details and owner-editable h
 
 ### Enums
 
-| Enum | Values |
-| --- | --- |
-| `Role` | `OWNER`, `STAFF`, `INSTRUCTOR`, `LEARNER` |
-| `Gender` | `FEMALE`, `MALE`, `OTHER` |
-| `Shift` | `MORNING`, `EVENING` |
-| `InstructorStatus` | `ACTIVE`, `ON_LEAVE` |
-| `VehicleType` | `CAR`, `SCOOTER` |
-| `VehicleStatus` | `AVAILABLE`, `IN_SERVICE`, `BREAKDOWN` |
-| `LearnerStatus` | `PROSPECT`, `ACTIVE` |
-| `EnrollmentStatus` | `ACTIVE`, `COURSE_DONE`, `TEST_BOOKED`, `PASSED`, `FAILED` |
-| `LessonStatus` | `SCHEDULED`, `COMPLETED`, `CANCELLED_FREE`, `CANCELLED_LATE`, `NO_SHOW` |
-| `InvoiceStatus` | `DRAFT`, `ISSUED`, `PART_PAID`, `PAID` |
-| `InvoiceLineType` | `COURSE_FEE`, `EXTRA_LESSON`, `REFRESHER`, `LICENCE_SERVICE`, `GOVT_FEE` |
-| `PaymentMethod` | `CASH`, `CARD`, `UPI` |
-| `EnquirySource` | `CALL`, `WALK_IN`, `WHATSAPP` |
-| `EnquiryStatus` | `NEW`, `TRIAL_BOOKED`, `CONVERTED`, `LOST` |
-| `VehicleCostType` | `FUEL`, `SERVICE`, `INSURANCE`, `REPAIR`, `FINE` |
-| `TestResult` | `PASSED`, `FAILED` |
+| Enum               | Values                                                                   |
+| ------------------ | ------------------------------------------------------------------------ |
+| `Role`             | `OWNER`, `STAFF`, `INSTRUCTOR`, `LEARNER`                                |
+| `Gender`           | `FEMALE`, `MALE`, `OTHER`                                                |
+| `InstructorStatus` | `ACTIVE`, `ON_LEAVE`                                                     |
+| `VehicleType`      | `CAR`, `SCOOTER`                                                         |
+| `VehicleStatus`    | `AVAILABLE`, `IN_SERVICE`, `BREAKDOWN`                                   |
+| `LearnerStatus`    | `PROSPECT`, `ACTIVE`                                                     |
+| `EnrollmentStatus` | `ACTIVE`, `COURSE_DONE`, `TEST_BOOKED`, `PASSED`, `FAILED`               |
+| `LessonStatus`     | `SCHEDULED`, `COMPLETED`, `CANCELLED_FREE`, `CANCELLED_LATE`, `NO_SHOW`  |
+| `InvoiceStatus`    | `DRAFT`, `ISSUED`, `PART_PAID`, `PAID`                                   |
+| `InvoiceLineType`  | `COURSE_FEE`, `EXTRA_LESSON`, `REFRESHER`, `LICENCE_SERVICE`, `GOVT_FEE` |
+| `PaymentMethod`    | `CASH`, `CARD`, `UPI`                                                    |
+| `EnquirySource`    | `CALL`, `WALK_IN`, `WHATSAPP`                                            |
+| `EnquiryStatus`    | `NEW`, `TRIAL_BOOKED`, `CONVERTED`, `LOST`                               |
+| `VehicleCostType`  | `FUEL`, `SERVICE`, `INSURANCE`, `REPAIR`, `FINE`                         |
+| `TestResult`       | `PASSED`, `FAILED`                                                       |
 
 ### Database rules
 
@@ -428,7 +427,7 @@ All seeded accounts share the password `Clutch@123`:
 1. Start with an empty database (`npm run db:up` and `prisma migrate deploy`, no seed required).
 2. Open `/setup` — guarded by a Postgres advisory lock so setup succeeds once (`201`) and returns `409` afterwards.
 3. Enter school name, address, phone, optional GSTIN, and the first owner account (signed in automatically).
-4. Review opening hours, closing time, slot step, and morning shift end under school settings (`GET`/`PATCH /api/school`).
+4. Review opening hours, closing time, and booking start step (15, 30, or 60 min) under school settings (`GET`/`PATCH /api/school`), and configure each instructor's custom `workStart` and `workEnd` hours under Users/Instructors.
 5. Add courses, cars and scooters, instructors, and office staff (new users must change their temporary password on first login).
 
 ## Live updates
