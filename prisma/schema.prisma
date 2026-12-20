@@ -20,11 +20,6 @@ enum Gender {
   OTHER
 }
 
-enum Shift {
-  MORNING
-  EVENING
-}
-
 enum InstructorStatus {
   ACTIVE
   ON_LEAVE
@@ -132,7 +127,8 @@ model Instructor {
   user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   name      String
   gender    Gender
-  shift     Shift
+  workStart String           @map("work_start")
+  workEnd   String           @map("work_end")
   status    InstructorStatus @default(ACTIVE)
   createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -391,14 +387,13 @@ model ShareLink {
 model SchoolProfile {
   id              String   @id @default(cuid())
   name            String   @default("FirstGear Driving School")
-  address         String   @default("Pune")
-  phone           String   @default("9820000001")
+  address         String   @default("Pune, Maharashtra")
+  phone           String   @default("020 2567 8900")
   email           String?
   gstin           String?
   openTime        String   @default("06:00") @map("open_time")
   closeTime       String   @default("20:00") @map("close_time")
   slotStepMinutes Int      @default(15) @map("slot_step_minutes")
-  morningShiftEnd String   @default("13:00") @map("morning_shift_end")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 

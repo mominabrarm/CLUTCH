@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { z } from "zod";
 import { getAuthMe, getSchoolProfile, updateSchoolProfile } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -19,27 +20,81 @@ const hhmmSchema = z
   .trim()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM format.");
 
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
 const settingsSchema = z
   .object({
     name: z.string().trim().min(1, "Enter the school name.").max(120),
     address: z.string().trim().min(1, "Enter the school address.").max(300),
     phone: z.string().trim().min(5, "Enter a valid school phone.").max(30),
-    gstin: z.string().trim().max(30).optional(),
+    gstin: z
+      .string()
+      .trim()
+      .transform((value) => (value === "" ? undefined : value.toUpperCase()))
+      .refine(
+        (value) => value === undefined || GSTIN_REGEX.test(value),
+        "Enter a valid 15-character GSTIN, e.g. 27ABCDE1234F1Z5."
+      )
+      .optional(),
     openTime: hhmmSchema,
     closeTime: hhmmSchema,
-    slotStepMinutes: z.enum(["15", "30"]),
-    morningShiftEnd: hhmmSchema,
+    slotStepMinutes: z.enum(["15", "30", "60"]),
   })
   .refine((data) => data.openTime < data.closeTime, {
     message: "Opening time must be earlier than closing time.",
     path: ["closeTime"],
-  })
-  .refine((data) => data.morningShiftEnd > data.openTime && data.morningShiftEnd < data.closeTime, {
-    message: "Morning shift end must be between opening and closing times.",
-    path: ["morningShiftEnd"],
   });
 
-type FieldErrors = Partial<Record<keyof z.infer<typeof settingsSchema>, string>>;
+type SlotStepOption = "15" | "30" | "60";
+
+type FormSnapshot = {
+  name: string;
+  address: string;
+  phone: string;
+  gstin: string;
+  openTime: string;
+  closeTime: string;
+  slotStepMinutes: SlotStepOption;
+};
+
+type FieldErrors = Partial<Record<keyof FormSnapshot, string>>;
+
+function toSlotStepOption(value: number): SlotStepOption {
+  if (value === 30) return "30";
+  if (value === 60) return "60";
+  return "15";
+}
+
+function parseHhmmMinutes(hhmm: string): number | null {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) return null;
+  const [hoursStr, minutesStr] = hhmm.split(":");
+  return Number(hoursStr) * 60 + Number(minutesStr);
+}
+
+function formatMinutesHhmm(totalMinutes: number): string {
+  const hours = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+  const mins = String(totalMinutes % 60).padStart(2, "0");
+  return `${hours}:${mins}`;
+}
+
+function buildStartTimesPreview(openTime: string, closeTime: string, step: SlotStepOption): string {
+  const openMin = parseHhmmMinutes(openTime);
+  const closeMin = parseHhmmMinutes(closeTime);
+  const stepNum = Number(step);
+  if (openMin === null || closeMin === null || closeMin <= openMin) {
+    return "Enter valid opening and closing times to preview lesson start times.";
+  }
+
+  const samples: string[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const candidate = openMin + i * stepNum;
+    if (candidate < closeMin) {
+      samples.push(formatMinutesHhmm(candidate));
+    }
+  }
+  const sampleText = samples.length ? samples.join(", ") : openTime;
+  return `Lessons can start at ${sampleText} … last start depends on lesson length; school closes ${closeTime}.`;
+}
 
 export default function SettingsPage() {
   const [isOwner, setIsOwner] = useState(false);
@@ -51,10 +106,10 @@ export default function SettingsPage() {
   const [gstin, setGstin] = useState("");
   const [openTime, setOpenTime] = useState("06:00");
   const [closeTime, setCloseTime] = useState("20:00");
-  const [slotStepMinutes, setSlotStepMinutes] = useState<"15" | "30">("15");
-  const [morningShiftEnd, setMorningShiftEnd] = useState("13:00");
+  const [slotStepMinutes, setSlotStepMinutes] = useState<SlotStepOption>("15");
+  const [savedSnapshot, setSavedSnapshot] = useState<FormSnapshot | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ code?: string; message: string } | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   const loadSettings = useCallback(async () => {
@@ -62,7 +117,10 @@ export default function SettingsPage() {
     setError(null);
     const sessionResult = await getAuthMe();
     if ("error" in sessionResult) {
-      setError(sessionResult.error.error.message);
+      setError({
+        code: sessionResult.error.error.code,
+        message: sessionResult.error.error.message,
+      });
       setIsLoading(false);
       return;
     }
@@ -76,17 +134,29 @@ export default function SettingsPage() {
     setIsOwner(true);
     const profileResult = await getSchoolProfile();
     if ("error" in profileResult) {
-      setError(profileResult.error.error.message);
+      setError({
+        code: profileResult.error.error.code,
+        message: profileResult.error.error.message,
+      });
     } else {
       const profile = profileResult.data;
-      setName(profile.name);
-      setAddress(profile.address);
-      setPhone(profile.phone);
-      setGstin(profile.gstin ?? "");
-      setOpenTime(profile.openTime);
-      setCloseTime(profile.closeTime);
-      setSlotStepMinutes(profile.slotStepMinutes === 30 ? "30" : "15");
-      setMorningShiftEnd(profile.morningShiftEnd);
+      const snapshot: FormSnapshot = {
+        name: profile.name,
+        address: profile.address,
+        phone: profile.phone,
+        gstin: profile.gstin ?? "",
+        openTime: profile.openTime,
+        closeTime: profile.closeTime,
+        slotStepMinutes: toSlotStepOption(profile.slotStepMinutes),
+      };
+      setName(snapshot.name);
+      setAddress(snapshot.address);
+      setPhone(snapshot.phone);
+      setGstin(snapshot.gstin);
+      setOpenTime(snapshot.openTime);
+      setCloseTime(snapshot.closeTime);
+      setSlotStepMinutes(snapshot.slotStepMinutes);
+      setSavedSnapshot(snapshot);
     }
     setIsLoading(false);
   }, []);
@@ -94,6 +164,24 @@ export default function SettingsPage() {
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
+
+  const hasChanges = useMemo(() => {
+    if (!savedSnapshot) return false;
+    return (
+      name.trim() !== savedSnapshot.name ||
+      address.trim() !== savedSnapshot.address ||
+      phone.trim() !== savedSnapshot.phone ||
+      gstin.trim().toUpperCase() !== savedSnapshot.gstin.trim().toUpperCase() ||
+      openTime !== savedSnapshot.openTime ||
+      closeTime !== savedSnapshot.closeTime ||
+      slotStepMinutes !== savedSnapshot.slotStepMinutes
+    );
+  }, [address, closeTime, gstin, name, openTime, phone, savedSnapshot, slotStepMinutes]);
+
+  const startTimesPreview = useMemo(
+    () => buildStartTimesPreview(openTime, closeTime, slotStepMinutes),
+    [closeTime, openTime, slotStepMinutes]
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,11 +193,10 @@ export default function SettingsPage() {
       name,
       address,
       phone,
-      gstin: gstin.trim() || undefined,
+      gstin,
       openTime,
       closeTime,
       slotStepMinutes,
-      morningShiftEnd,
     });
 
     if (!parsed.success) {
@@ -132,26 +219,37 @@ export default function SettingsPage() {
       gstin: parsed.data.gstin ?? null,
       openTime: parsed.data.openTime,
       closeTime: parsed.data.closeTime,
-      slotStepMinutes: parsed.data.slotStepMinutes === "30" ? 30 : 15,
-      morningShiftEnd: parsed.data.morningShiftEnd,
+      slotStepMinutes: Number(parsed.data.slotStepMinutes) as 15 | 30 | 60,
     });
     setIsSaving(false);
 
     if ("error" in result) {
-      setError(result.error.error.message);
+      setError({
+        code: result.error.error.code,
+        message: result.error.error.message,
+      });
       return;
     }
 
     const updated = result.data;
-    setName(updated.name);
-    setAddress(updated.address);
-    setPhone(updated.phone);
-    setGstin(updated.gstin ?? "");
-    setOpenTime(updated.openTime);
-    setCloseTime(updated.closeTime);
-    setSlotStepMinutes(updated.slotStepMinutes === 30 ? "30" : "15");
-    setMorningShiftEnd(updated.morningShiftEnd);
-    setSuccess(`${formatSchoolToastPrefix(updated.name)}: school settings saved.`);
+    const nextSnapshot: FormSnapshot = {
+      name: updated.name,
+      address: updated.address,
+      phone: updated.phone,
+      gstin: updated.gstin ?? "",
+      openTime: updated.openTime,
+      closeTime: updated.closeTime,
+      slotStepMinutes: toSlotStepOption(updated.slotStepMinutes),
+    };
+    setName(nextSnapshot.name);
+    setAddress(nextSnapshot.address);
+    setPhone(nextSnapshot.phone);
+    setGstin(nextSnapshot.gstin);
+    setOpenTime(nextSnapshot.openTime);
+    setCloseTime(nextSnapshot.closeTime);
+    setSlotStepMinutes(nextSnapshot.slotStepMinutes);
+    setSavedSnapshot(nextSnapshot);
+    setSuccess(`${formatSchoolToastPrefix(updated.name)}: settings saved`);
   }
 
   if (isLoading) {
@@ -166,7 +264,7 @@ export default function SettingsPage() {
     return (
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <PageHeader
-          description="Manage school profile details and booking hours."
+          description="Manage school profile details and opening hours."
           title="Settings"
         />
         <EmptyState
@@ -180,11 +278,18 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
-        description="School contact details, GSTIN, booking hours, slot step, and shift split."
+        description="School identity, GSTIN, opening hours, and booking start times."
         title="Settings"
       />
 
-      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {error ? (
+        <ErrorBanner
+          code={error.code}
+          message={error.message}
+          onDismiss={() => setError(null)}
+          tone={error.code === "VALIDATION_FAILED" ? "warning" : undefined}
+        />
+      ) : null}
       {success ? (
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
       ) : null}
@@ -192,7 +297,10 @@ export default function SettingsPage() {
       <Card>
         <form className="space-y-6" noValidate onSubmit={handleSubmit}>
           <fieldset className="space-y-4">
-            <legend className="text-sm font-semibold text-slate-900">School profile</legend>
+            <legend className="text-sm font-semibold text-slate-900">School details</legend>
+            <p className="text-xs text-slate-600">
+              School details: shown on the login page, invoices and learner pages
+            </p>
             <Input
               error={fieldErrors.name}
               label="School name"
@@ -213,7 +321,7 @@ export default function SettingsPage() {
               <Input
                 autoComplete="tel"
                 error={fieldErrors.phone}
-                label="Phone"
+                label="School phone (shown to learners)"
                 name="phone"
                 onChange={(event) => setPhone(event.target.value)}
                 required
@@ -222,16 +330,22 @@ export default function SettingsPage() {
               />
               <Input
                 error={fieldErrors.gstin}
+                hint="15 characters, printed on invoices, e.g. 27ABCDE1234F1Z5"
                 label="GSTIN (optional)"
+                maxLength={15}
                 name="gstin"
-                onChange={(event) => setGstin(event.target.value)}
+                onChange={(event) => setGstin(event.target.value.toUpperCase())}
+                placeholder="27ABCDE1234F1Z5"
                 value={gstin}
               />
             </div>
           </fieldset>
 
           <fieldset className="space-y-4 border-t border-slate-200 pt-5">
-            <legend className="text-sm font-semibold text-slate-900">Hours and scheduling</legend>
+            <legend className="text-sm font-semibold text-slate-900">Opening hours</legend>
+            <p className="text-xs text-slate-600">
+              Opening hours: lessons can only be booked inside these times
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
                 error={fieldErrors.openTime}
@@ -251,31 +365,43 @@ export default function SettingsPage() {
                 type="time"
                 value={closeTime}
               />
-              <Select
-                error={fieldErrors.slotStepMinutes}
-                label="Slot step"
-                name="slotStepMinutes"
-                onChange={(event) => setSlotStepMinutes(event.target.value === "30" ? "30" : "15")}
-                value={slotStepMinutes}
-              >
-                <option value="15">15 minutes</option>
-                <option value="30">30 minutes</option>
-              </Select>
-              <Input
-                error={fieldErrors.morningShiftEnd}
-                hint="Morning shift runs from opening time until here; evening runs until closing time."
-                label="Morning shift end (IST)"
-                name="morningShiftEnd"
-                onChange={(event) => setMorningShiftEnd(event.target.value)}
-                required
-                type="time"
-                value={morningShiftEnd}
-              />
             </div>
           </fieldset>
 
-          <div className="flex justify-end pt-2">
-            <Button isLoading={isSaving} type="submit">
+          <fieldset className="space-y-4 border-t border-slate-200 pt-5">
+            <legend className="text-sm font-semibold text-slate-900">Booking start times</legend>
+            <div className="max-w-xs">
+              <Select
+                error={fieldErrors.slotStepMinutes}
+                label="Lesson start times every"
+                name="slotStepMinutes"
+                onChange={(event) =>
+                  setSlotStepMinutes(toSlotStepOption(Number(event.target.value)))
+                }
+                value={slotStepMinutes}
+              >
+                <option value="15">15 min</option>
+                <option value="30">30 min</option>
+                <option value="60">60 min</option>
+              </Select>
+            </div>
+            <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-700 tabular-nums">
+              {startTimesPreview}
+            </p>
+            <p className="text-xs text-slate-600">
+              Lesson length is set per course in{" "}
+              <Link className="font-medium text-primary underline" href="/courses">
+                Courses
+              </Link>{" "}
+              (20–120 minutes)
+            </p>
+          </fieldset>
+
+          <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+            <p className="text-xs text-slate-600">
+              {hasChanges ? "You have unsaved changes." : "All settings saved."}
+            </p>
+            <Button disabled={!hasChanges} isLoading={isSaving} type="submit">
               Save settings
             </Button>
           </div>

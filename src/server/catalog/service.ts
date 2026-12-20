@@ -28,10 +28,12 @@ type InstructorDto = {
   phone: string;
   email: string | null;
   gender: string;
-  shift: string;
+  workStart: string;
+  workEnd: string;
   status: string;
   createdAt: string;
   updatedAt: string;
+  outsideHoursCount?: number;
 };
 
 type InstructorWithUser = Prisma.InstructorGetPayload<{
@@ -61,11 +63,81 @@ function toInstructorDto(instructor: InstructorWithUser): InstructorDto {
     phone: instructor.user.phone,
     email: instructor.user.email,
     gender: instructor.gender,
-    shift: instructor.shift,
+    workStart: instructor.workStart,
+    workEnd: instructor.workEnd,
     status: instructor.status,
     createdAt: instructor.createdAt.toISOString(),
     updatedAt: instructor.updatedAt.toISOString(),
   };
+}
+
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+function parseHhmmToMinutes(value: string): number {
+  const [hoursStr, minutesStr] = value.split(":");
+  return Number(hoursStr) * 60 + Number(minutesStr);
+}
+
+export function validateInstructorWorkHours(
+  workStart: string,
+  workEnd: string,
+  schedule: { openTime: string; closeTime: string; slotStepMinutes: number }
+): void {
+  const startMinutes = parseHhmmToMinutes(workStart);
+  const endMinutes = parseHhmmToMinutes(workEnd);
+  const openMinutes = parseHhmmToMinutes(schedule.openTime);
+  const closeMinutes = parseHhmmToMinutes(schedule.closeTime);
+
+  if (endMinutes <= startMinutes) {
+    throw new AppError("VALIDATION_FAILED", 400, "Finishes work must be after starts work.");
+  }
+  if (endMinutes - startMinutes < 60) {
+    throw new AppError("VALIDATION_FAILED", 400, "Work hours must be at least 1 hour.");
+  }
+  if (startMinutes < openMinutes || endMinutes > closeMinutes) {
+    throw new AppError(
+      "VALIDATION_FAILED",
+      400,
+      `Work hours must be between ${schedule.openTime} and ${schedule.closeTime}.`
+    );
+  }
+  if (
+    startMinutes % schedule.slotStepMinutes !== 0 ||
+    endMinutes % schedule.slotStepMinutes !== 0
+  ) {
+    throw new AppError(
+      "VALIDATION_FAILED",
+      400,
+      `Work hours must match the school's ${schedule.slotStepMinutes}-minute step.`
+    );
+  }
+}
+
+function countLessonsOutsideHours(
+  lessons: Array<{ startsAt: Date; endsAt: Date }>,
+  workStart: string,
+  workEnd: string
+): number {
+  const workStartMin = parseHhmmToMinutes(workStart);
+  const workEndMin = parseHhmmToMinutes(workEnd);
+  let count = 0;
+
+  for (const lesson of lessons) {
+    const startIst = new Date(lesson.startsAt.getTime() + IST_OFFSET_MS);
+    const endIst = new Date(lesson.endsAt.getTime() + IST_OFFSET_MS);
+    const lessonStartMin = startIst.getUTCHours() * 60 + startIst.getUTCMinutes();
+    const isSameDay =
+      endIst.getUTCFullYear() === startIst.getUTCFullYear() &&
+      endIst.getUTCMonth() === startIst.getUTCMonth() &&
+      endIst.getUTCDate() === startIst.getUTCDate();
+    const lessonEndMin = isSameDay ? endIst.getUTCHours() * 60 + endIst.getUTCMinutes() : 24 * 60;
+
+    if (lessonStartMin < workStartMin || lessonEndMin > workEndMin) {
+      count += 1;
+    }
+  }
+
+  return count;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -145,29 +217,62 @@ export async function updateInstructor(
   instructorId: string,
   input: UpdateInstructorInput
 ): Promise<InstructorDto> {
-  const existing = await prisma.instructor.findUnique({ where: { id: instructorId } });
-  if (!existing) {
-    throw new AppError("NOT_FOUND", 404, "Instructor not found");
-  }
+  const hoursChanged = input.workStart !== undefined || input.workEnd !== undefined;
 
-  const updated = await prisma.instructor.update({
-    where: { id: instructorId },
-    data: {
-      ...(input.gender !== undefined ? { gender: input.gender } : {}),
-      ...(input.shift !== undefined ? { shift: input.shift } : {}),
-      ...(input.status !== undefined ? { status: input.status } : {}),
-    },
-    include: { user: { select: { phone: true, email: true } } },
+  const result = await prisma.$transaction(async (tx) => {
+    const existing = await tx.instructor.findUnique({ where: { id: instructorId } });
+    if (!existing) {
+      throw new AppError("NOT_FOUND", 404, "Instructor not found");
+    }
+
+    const nextWorkStart = input.workStart ?? existing.workStart;
+    const nextWorkEnd = input.workEnd ?? existing.workEnd;
+
+    if (hoursChanged) {
+      const schedule = await getSchoolScheduleSettings(tx);
+      validateInstructorWorkHours(nextWorkStart, nextWorkEnd, schedule);
+    }
+
+    const updated = await tx.instructor.update({
+      where: { id: instructorId },
+      data: {
+        ...(input.gender !== undefined ? { gender: input.gender } : {}),
+        ...(input.workStart !== undefined ? { workStart: input.workStart } : {}),
+        ...(input.workEnd !== undefined ? { workEnd: input.workEnd } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+      },
+      include: { user: { select: { phone: true, email: true } } },
+    });
+
+    if (!hoursChanged) {
+      return { updated, outsideHoursCount: undefined };
+    }
+
+    const upcomingLessons = await tx.lesson.findMany({
+      where: {
+        instructorId,
+        status: "SCHEDULED",
+        startsAt: { gte: new Date() },
+      },
+      select: { startsAt: true, endsAt: true },
+    });
+
+    return {
+      updated,
+      outsideHoursCount: countLessonsOutsideHours(upcomingLessons, nextWorkStart, nextWorkEnd),
+    };
   });
 
-  return toInstructorDto(updated);
+  const dto = toInstructorDto(result.updated);
+  return result.outsideHoursCount !== undefined
+    ? { ...dto, outsideHoursCount: result.outsideHoursCount }
+    : dto;
 }
 
 export type SchoolScheduleSettings = {
   openTime: string;
   closeTime: string;
   slotStepMinutes: number;
-  morningShiftEnd: string;
 };
 
 type SchoolProfileDto = {
@@ -180,7 +285,6 @@ type SchoolProfileDto = {
   openTime: string;
   closeTime: string;
   slotStepMinutes: number;
-  morningShiftEnd: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -191,7 +295,6 @@ const DEFAULT_SCHOOL_SCHEDULE: SchoolScheduleSettings = {
   openTime: "06:00",
   closeTime: "20:00",
   slotStepMinutes: 15,
-  morningShiftEnd: "13:00",
 };
 
 function toSchoolProfileDto(profile: SchoolProfile): SchoolProfileDto {
@@ -205,7 +308,6 @@ function toSchoolProfileDto(profile: SchoolProfile): SchoolProfileDto {
     openTime: profile.openTime,
     closeTime: profile.closeTime,
     slotStepMinutes: profile.slotStepMinutes,
-    morningShiftEnd: profile.morningShiftEnd,
     createdAt: profile.createdAt.toISOString(),
     updatedAt: profile.updatedAt.toISOString(),
   };
@@ -220,7 +322,6 @@ export async function getSchoolScheduleSettings(
       openTime: true,
       closeTime: true,
       slotStepMinutes: true,
-      morningShiftEnd: true,
     },
   });
 
@@ -242,7 +343,7 @@ export async function getPublicSchoolProfile(): Promise<PublicSchoolProfileDto> 
     existing ?? {
       name: "FirstGear Driving School",
       address: "Pune, Maharashtra",
-      phone: "9820000001",
+      phone: "020 2567 8900",
     }
   );
 }
@@ -260,13 +361,12 @@ export async function getSchoolProfile(): Promise<SchoolProfileDto> {
     id: DEFAULT_SCHOOL_PROFILE_ID,
     name: "FirstGear Driving School",
     address: "Pune, Maharashtra",
-    phone: "9820000001",
+    phone: "020 2567 8900",
     email: null,
     gstin: null,
     openTime: DEFAULT_SCHOOL_SCHEDULE.openTime,
     closeTime: DEFAULT_SCHOOL_SCHEDULE.closeTime,
     slotStepMinutes: DEFAULT_SCHOOL_SCHEDULE.slotStepMinutes,
-    morningShiftEnd: DEFAULT_SCHOOL_SCHEDULE.morningShiftEnd,
     createdAt: now,
     updatedAt: now,
   };
@@ -283,8 +383,6 @@ export async function updateSchoolProfile(
     const nextOpenTime = input.openTime ?? existing?.openTime ?? DEFAULT_SCHOOL_SCHEDULE.openTime;
     const nextCloseTime =
       input.closeTime ?? existing?.closeTime ?? DEFAULT_SCHOOL_SCHEDULE.closeTime;
-    const nextMorningShiftEnd =
-      input.morningShiftEnd ?? existing?.morningShiftEnd ?? DEFAULT_SCHOOL_SCHEDULE.morningShiftEnd;
 
     if (nextOpenTime >= nextCloseTime) {
       throw new AppError(
@@ -294,12 +392,24 @@ export async function updateSchoolProfile(
       );
     }
 
-    if (nextMorningShiftEnd <= nextOpenTime || nextMorningShiftEnd >= nextCloseTime) {
-      throw new AppError(
-        "VALIDATION_FAILED",
-        400,
-        "Morning shift end must be between opening and closing times."
+    if (input.openTime !== undefined || input.closeTime !== undefined) {
+      const instructors = await tx.instructor.findMany({
+        orderBy: { name: "asc" },
+        select: { name: true, workStart: true, workEnd: true },
+      });
+      const conflicting = instructors.filter(
+        (inst) => inst.workStart < nextOpenTime || inst.workEnd > nextCloseTime
       );
+      if (conflicting.length > 0) {
+        const names = conflicting
+          .map((inst) => `${inst.name} (${inst.workStart}–${inst.workEnd})`)
+          .join(", ");
+        throw new AppError(
+          "VALIDATION_FAILED",
+          422,
+          `Cannot change school hours to ${nextOpenTime}–${nextCloseTime}: ${names} work outside those hours. Update instructor hours first.`
+        );
+      }
     }
 
     const patchData = {
@@ -311,7 +421,6 @@ export async function updateSchoolProfile(
       ...(input.openTime !== undefined ? { openTime: input.openTime } : {}),
       ...(input.closeTime !== undefined ? { closeTime: input.closeTime } : {}),
       ...(input.slotStepMinutes !== undefined ? { slotStepMinutes: input.slotStepMinutes } : {}),
-      ...(input.morningShiftEnd !== undefined ? { morningShiftEnd: input.morningShiftEnd } : {}),
     };
 
     if (existing) {

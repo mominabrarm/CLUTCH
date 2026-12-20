@@ -127,7 +127,8 @@ export async function createIsolatedFixtures(prefix: string): Promise<{
       userId: user.id,
       name: user.name,
       gender: "FEMALE",
-      shift: "MORNING",
+      workStart: "06:00",
+      workEnd: "13:00",
       status: "ACTIVE",
     },
   });

@@ -82,8 +82,10 @@ export type Instructor = {
   id: string;
   name: string;
   gender: "FEMALE" | "MALE" | "OTHER";
-  shift: "MORNING" | "EVENING";
+  workStart: string;
+  workEnd: string;
   status: InstructorStatus;
+  outsideHoursCount?: number;
 };
 
 export type LearnerSummary = {
@@ -108,7 +110,6 @@ export type SchoolSchedule = {
   openTime: string;
   closeTime: string;
   slotStepMinutes: number;
-  morningShiftEnd: string;
 };
 
 export type PublicSchoolProfile = {
@@ -150,7 +151,8 @@ export type AvailabilityInstructor = {
   id: string;
   name: string;
   gender: "FEMALE" | "MALE" | "OTHER";
-  shift: "MORNING" | "EVENING";
+  workStart: string;
+  workEnd: string;
 };
 
 export type AvailabilityVehicle = {
@@ -531,8 +533,7 @@ export async function updateSchoolProfile(input: {
   gstin?: string | null;
   openTime?: string;
   closeTime?: string;
-  slotStepMinutes?: 15 | 30;
-  morningShiftEnd?: string;
+  slotStepMinutes?: 15 | 30 | 60;
 }): Promise<ApiResult<SchoolProfile>> {
   return request<SchoolProfile>("/api/school", {
     method: "PATCH",
@@ -834,7 +835,8 @@ export async function createUser(input: {
   role: "STAFF" | "INSTRUCTOR";
   password: string;
   gender?: "FEMALE" | "MALE" | "OTHER";
-  shift?: "MORNING" | "EVENING";
+  workStart?: string;
+  workEnd?: string;
 }): Promise<ApiResult<AuthUser>> {
   return request<AuthUser>("/api/users", {
     method: "POST",
@@ -948,14 +950,15 @@ export async function createInstructor(input: {
   email?: string;
   password: string;
   gender: "FEMALE" | "MALE" | "OTHER";
-  shift: "MORNING" | "EVENING";
+  workStart: string;
+  workEnd: string;
 }): Promise<ApiResult<AuthUser>> {
   return createUser({ ...input, role: "INSTRUCTOR" });
 }
 
 export async function updateInstructor(
   instructorId: string,
-  input: Partial<Pick<Instructor, "name" | "gender" | "shift" | "status">>
+  input: Partial<Pick<Instructor, "gender" | "workStart" | "workEnd" | "status">>
 ): Promise<ApiResult<Instructor>> {
   return request<Instructor>(`/api/instructors/${instructorId}`, {
     method: "PATCH",

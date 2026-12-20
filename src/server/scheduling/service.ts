@@ -1,4 +1,4 @@
-import { Gender, Prisma, Shift, VehicleType } from "@prisma/client";
+import { Gender, Prisma, VehicleType } from "@prisma/client";
 import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
@@ -107,7 +107,8 @@ export type AvailabilityInstructorDto = {
   id: string;
   name: string;
   gender: Gender;
-  shift: Shift;
+  workStart: string;
+  workEnd: string;
 };
 
 export type AvailabilityVehicleDto = {
@@ -214,20 +215,11 @@ function getScheduleBounds(schedule: SchoolScheduleSettings): {
   openMinutes: number;
   closeMinutes: number;
   stepMinutes: number;
-  shifts: Record<Shift, { start: number; end: number }>;
 } {
-  const openMinutes = parseHhmmToMinutes(schedule.openTime);
-  const closeMinutes = parseHhmmToMinutes(schedule.closeTime);
-  const rawMorningEnd = parseHhmmToMinutes(schedule.morningShiftEnd);
-  const morningEnd = Math.min(Math.max(rawMorningEnd, openMinutes), closeMinutes);
   return {
-    openMinutes,
-    closeMinutes,
+    openMinutes: parseHhmmToMinutes(schedule.openTime),
+    closeMinutes: parseHhmmToMinutes(schedule.closeTime),
     stepMinutes: schedule.slotStepMinutes,
-    shifts: {
-      MORNING: { start: openMinutes, end: morningEnd },
-      EVENING: { start: morningEnd, end: closeMinutes },
-    },
   };
 }
 
@@ -254,7 +246,6 @@ function getDayScheduleWindowMs(
   dayMidnightUtcMs: number;
   openMs: number;
   closeMs: number;
-  morningEndMs: number;
   bounds: ReturnType<typeof getScheduleBounds>;
 } {
   const startIst = new Date(startsAt.getTime() + IST_OFFSET_MS);
@@ -264,20 +255,21 @@ function getDayScheduleWindowMs(
   const bounds = getScheduleBounds(schedule);
   const openMs = dayMidnightUtcMs + bounds.openMinutes * MINUTE_MS;
   const closeMs = dayMidnightUtcMs + bounds.closeMinutes * MINUTE_MS;
-  const morningEndMs = dayMidnightUtcMs + bounds.shifts.MORNING.end * MINUTE_MS;
-  return { dayMidnightUtcMs, openMs, closeMs, morningEndMs, bounds };
+  return { dayMidnightUtcMs, openMs, closeMs, bounds };
 }
 
-function getShiftWindowMs(
+function getInstructorWindowMs(
   startsAt: Date,
-  shift: Shift,
+  workStart: string,
+  workEnd: string,
   schedule: SchoolScheduleSettings
-): { openMs: number; closeMs: number; shiftStartMs: number; shiftEndMs: number } {
-  const { dayMidnightUtcMs, openMs, closeMs, bounds } = getDayScheduleWindowMs(startsAt, schedule);
-  const { start, end } = bounds.shifts[shift];
-  const shiftStartMs = Math.max(openMs, dayMidnightUtcMs + start * MINUTE_MS);
-  const shiftEndMs = Math.min(closeMs, dayMidnightUtcMs + end * MINUTE_MS);
-  return { openMs, closeMs, shiftStartMs, shiftEndMs };
+): { openMs: number; closeMs: number; instStartMs: number; instEndMs: number } {
+  const { dayMidnightUtcMs, openMs, closeMs } = getDayScheduleWindowMs(startsAt, schedule);
+  const startMin = parseHhmmToMinutes(workStart);
+  const endMin = parseHhmmToMinutes(workEnd);
+  const instStartMs = Math.max(openMs, dayMidnightUtcMs + startMin * MINUTE_MS);
+  const instEndMs = Math.min(closeMs, dayMidnightUtcMs + endMin * MINUTE_MS);
+  return { openMs, closeMs, instStartMs, instEndMs };
 }
 
 function parseQueryBound(value: string, edge: "start" | "end"): Date {
@@ -603,9 +595,10 @@ async function validateSchedulingConstraints(params: {
   }
 
   const endsAt = new Date(params.startsAt.getTime() + params.durationMinutes * MINUTE_MS);
-  const { openMs, closeMs, shiftStartMs, shiftEndMs } = getShiftWindowMs(
+  const { openMs, closeMs, instStartMs, instEndMs } = getInstructorWindowMs(
     params.startsAt,
-    instructor.shift,
+    instructor.workStart,
+    instructor.workEnd,
     schedule
   );
   const startMs = params.startsAt.getTime();
@@ -632,18 +625,18 @@ async function validateSchedulingConstraints(params: {
       `This lesson would end after closing time (${formatIstClock(new Date(closeMs))}).`
     );
   }
-  if (startMs < shiftStartMs) {
+  if (startMs < instStartMs) {
     throw new AppError(
       "VALIDATION_FAILED",
       422,
-      `${firstName(instructor.name)}'s shift starts at ${formatIstClock(new Date(shiftStartMs))}.`
+      `${firstName(instructor.name)} starts work at ${formatIstClock(new Date(instStartMs))}.`
     );
   }
-  if (endMs > shiftEndMs) {
+  if (endMs > instEndMs) {
     throw new AppError(
       "VALIDATION_FAILED",
       422,
-      `${firstName(instructor.name)}'s shift ends at ${formatIstClock(new Date(shiftEndMs))}.`
+      `${firstName(instructor.name)} finishes work at ${formatIstClock(new Date(instEndMs))}.`
     );
   }
 
@@ -770,8 +763,10 @@ async function findFreeSlotsForLearnerDate(params: {
 
   const items: SlotDto[] = [];
   for (const instructor of instructors) {
-    const { start, end } = bounds.shifts[instructor.shift];
-    const effectiveEnd = Math.min(end, bounds.closeMinutes);
+    const rawStart = Math.max(bounds.openMinutes, parseHhmmToMinutes(instructor.workStart));
+    const offset = (rawStart - bounds.openMinutes) % stepMinutes;
+    const start = offset === 0 ? rawStart : rawStart + (stepMinutes - offset);
+    const effectiveEnd = Math.min(bounds.closeMinutes, parseHhmmToMinutes(instructor.workEnd));
     const instWindows = byInstructor.get(instructor.id) ?? [];
 
     for (let minute = start; minute + lessonMinutes <= effectiveEnd; minute += stepMinutes) {
@@ -876,7 +871,7 @@ export async function getAvailability(
     (activeEnrollment ? activeEnrollment.course.lessonMinutes : TRIAL_MINUTES[vehicleType]);
   const endsAt = new Date(startsAt.getTime() + durationMinutes * MINUTE_MS);
 
-  const { openMs, closeMs, morningEndMs } = getDayScheduleWindowMs(startsAt, schedule);
+  const { openMs, closeMs } = getDayScheduleWindowMs(startsAt, schedule);
   const startMs = startsAt.getTime();
   const endMs = endsAt.getTime();
 
@@ -898,7 +893,7 @@ export async function getAvailability(
         ...(learner.prefersWomanInstructor ? { gender: "FEMALE" } : {}),
       },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, gender: true, shift: true },
+      select: { id: true, name: true, gender: true, workStart: true, workEnd: true },
     }),
     prisma.vehicle.findMany({
       where: { status: "AVAILABLE", type: vehicleType },
@@ -948,8 +943,13 @@ export async function getAvailability(
   const busyVehicleIds = new Set(overlappingLessons.map((lesson) => lesson.vehicleId));
 
   const onShiftInstructors = instructors.filter((instructor) => {
-    const { shiftStartMs, shiftEndMs } = getShiftWindowMs(startsAt, instructor.shift, schedule);
-    return startMs >= shiftStartMs && endMs <= shiftEndMs;
+    const { instStartMs, instEndMs } = getInstructorWindowMs(
+      startsAt,
+      instructor.workStart,
+      instructor.workEnd,
+      schedule
+    );
+    return startMs >= instStartMs && endMs <= instEndMs;
   });
   const freeInstructors = onShiftInstructors.filter(
     (instructor) => !busyInstructorIds.has(instructor.id)
@@ -969,24 +969,22 @@ export async function getAvailability(
         ? "No woman instructor is active right now."
         : "No active instructor is available right now.";
     } else if (onShiftInstructors.length === 0) {
-      if (startMs < morningEndMs && endMs > morningEndMs) {
-        reason = `No instructor shift covers ${rangeText} IST. Morning ends at ${formatIstClock(new Date(morningEndMs))}.`;
-      } else if (instructors.length === 1) {
+      if (instructors.length === 1) {
         const only = instructors[0];
-        const { shiftStartMs, shiftEndMs } = getShiftWindowMs(startsAt, only.shift, schedule);
-        reason =
-          startMs < shiftStartMs
-            ? `${firstName(only.name)}'s shift starts at ${formatIstClock(new Date(shiftStartMs))}.`
-            : `${firstName(only.name)}'s shift ends at ${formatIstClock(new Date(shiftEndMs))}.`;
-      } else if (startMs < morningEndMs) {
-        reason = `Morning shift ends at ${formatIstClock(new Date(morningEndMs))}.`;
+        const { instStartMs, instEndMs } = getInstructorWindowMs(
+          startsAt,
+          only.workStart,
+          only.workEnd,
+          schedule
+        );
+        reason = `${firstName(only.name)} works ${formatIstClock(new Date(instStartMs))}–${formatIstClock(new Date(instEndMs))}.`;
       } else {
-        reason = `No instructor is on shift from ${rangeText} IST.`;
+        reason = `No instructor is working from ${rangeText} IST.`;
       }
     } else {
       reason = learner.prefersWomanInstructor
         ? `All woman instructors are already teaching from ${rangeText} IST.`
-        : `All instructors on shift are already teaching from ${rangeText} IST.`;
+        : `All working instructors are already teaching from ${rangeText} IST.`;
     }
 
     const suggestions = await findAvailabilitySuggestions({ learnerId, startsAt, durationMinutes });

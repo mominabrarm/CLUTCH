@@ -14,7 +14,7 @@ import {
   type InstructorStatus,
   type SchoolProfile,
 } from "@/lib/api-client";
-import { formatEnumLabel, formatShiftLabel } from "@/lib/format";
+import { formatEnumLabel, formatWorkHoursLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -29,13 +29,24 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
 
+const hhmmSchema = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM format.");
+
 const createInstructorSchema = z.object({
   name: z.string().trim().min(1, "Enter instructor name."),
   phone: z.string().trim().min(1, "Enter phone number."),
   email: z.string().optional(),
-  password: z.string().min(6, "Temporary password must be at least 6 characters."),
+  password: z.string().min(8, "Temporary password must be at least 8 characters."),
   gender: z.enum(["FEMALE", "MALE", "OTHER"]),
-  shift: z.enum(["MORNING", "EVENING"]),
+  workStart: hhmmSchema,
+  workEnd: hhmmSchema,
+});
+
+const editHoursSchema = z.object({
+  workStart: hhmmSchema,
+  workEnd: hhmmSchema,
 });
 
 export default function InstructorsPage() {
@@ -50,7 +61,13 @@ export default function InstructorsPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [gender, setGender] = useState<"FEMALE" | "MALE" | "OTHER">("FEMALE");
-  const [shift, setShift] = useState<"MORNING" | "EVENING">("MORNING");
+  const [workStart, setWorkStart] = useState("06:00");
+  const [workEnd, setWorkEnd] = useState("20:00");
+  const [editTarget, setEditTarget] = useState<Instructor | null>(null);
+  const [editWorkStart, setEditWorkStart] = useState("06:00");
+  const [editWorkEnd, setEditWorkEnd] = useState("13:00");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [outsideNotice, setOutsideNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -64,7 +81,11 @@ export default function InstructorsPage() {
       getSchoolProfile(),
     ]);
     if ("data" in sessionResult) setSession(sessionResult.data);
-    if ("data" in schoolResult) setSchoolProfile(schoolResult.data);
+    if ("data" in schoolResult) {
+      setSchoolProfile(schoolResult.data);
+      setWorkStart(schoolResult.data.openTime);
+      setWorkEnd(schoolResult.data.closeTime);
+    }
     if ("error" in instructorResult) {
       setError(instructorResult.error.error.message);
       setInstructors([]);
@@ -87,7 +108,8 @@ export default function InstructorsPage() {
       email: email.trim() || undefined,
       password,
       gender,
-      shift,
+      workStart,
+      workEnd,
     });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? "Check instructor details.");
@@ -108,6 +130,42 @@ export default function InstructorsPage() {
     setEmail("");
     setPassword("");
     setSuccess(`${result.data.name} added as instructor.`);
+    await loadInstructors();
+  }
+
+  async function handleEditHoursSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editTarget) return;
+    setEditError(null);
+    const parsed = editHoursSchema.safeParse({
+      workStart: editWorkStart,
+      workEnd: editWorkEnd,
+    });
+    if (!parsed.success) {
+      setEditError(parsed.error.issues[0]?.message ?? "Check work hours.");
+      return;
+    }
+
+    setIsSaving(true);
+    const result = await updateInstructor(editTarget.id, parsed.data);
+    setIsSaving(false);
+    if ("error" in result) {
+      setEditError(result.error.error.message);
+      return;
+    }
+
+    const updated = result.data;
+    const outsideCount = updated.outsideHoursCount ?? 0;
+    setEditTarget(null);
+    setSuccess(`${updated.name}: ${formatWorkHoursLabel(updated.workStart, updated.workEnd)}.`);
+    if (outsideCount > 0) {
+      const noun = outsideCount === 1 ? "upcoming lesson falls" : "upcoming lessons fall";
+      setOutsideNotice(
+        `${outsideCount} ${noun} outside the new hours. Move ${outsideCount === 1 ? "it" : "them"} from Lessons.`
+      );
+    } else {
+      setOutsideNotice(null);
+    }
     await loadInstructors();
   }
 
@@ -135,12 +193,9 @@ export default function InstructorsPage() {
       render: (instructor) => formatEnumLabel(instructor.gender),
     },
     {
-      key: "shift",
-      header: "Shift (IST)",
-      render: (instructor) =>
-        schoolProfile
-          ? formatShiftLabel(instructor.shift, schoolProfile)
-          : formatEnumLabel(instructor.shift),
+      key: "workHours",
+      header: "Work hours (IST)",
+      render: (instructor) => formatWorkHoursLabel(instructor.workStart, instructor.workEnd),
     },
     {
       key: "status",
@@ -153,14 +208,28 @@ export default function InstructorsPage() {
       align: "right",
       render: (instructor) =>
         isOwner ? (
-          <Button
-            isLoading={isSaving}
-            onClick={() => handleToggleStatus(instructor)}
-            size="small"
-            variant="secondary"
-          >
-            {instructor.status === "ACTIVE" ? "Mark on leave" : "Mark active"}
-          </Button>
+          <div className="flex justify-end gap-2">
+            <Button
+              onClick={() => {
+                setEditError(null);
+                setEditWorkStart(instructor.workStart);
+                setEditWorkEnd(instructor.workEnd);
+                setEditTarget(instructor);
+              }}
+              size="small"
+              variant="secondary"
+            >
+              Edit hours
+            </Button>
+            <Button
+              isLoading={isSaving}
+              onClick={() => handleToggleStatus(instructor)}
+              size="small"
+              variant="secondary"
+            >
+              {instructor.status === "ACTIVE" ? "Mark on leave" : "Mark active"}
+            </Button>
+          </div>
         ) : null,
     },
   ];
@@ -180,6 +249,10 @@ export default function InstructorsPage() {
               <Button
                 onClick={() => {
                   setFormError(null);
+                  if (schoolProfile) {
+                    setWorkStart(schoolProfile.openTime);
+                    setWorkEnd(schoolProfile.closeTime);
+                  }
                   setIsCreateOpen(true);
                 }}
               >
@@ -190,12 +263,27 @@ export default function InstructorsPage() {
         }
         description={
           schoolProfile
-            ? `Instructor shifts (${formatShiftLabel("MORNING", schoolProfile)}, ${formatShiftLabel("EVENING", schoolProfile)} IST), gender, and leave status.`
-            : "Instructor shifts, gender, and leave status."
+            ? `School open ${schoolProfile.openTime}–${schoolProfile.closeTime} IST · Edit individual work hours, gender, and leave status.`
+            : "Manage instructor work hours, gender, and leave status."
         }
         title="Instructors"
       />
       {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {outsideNotice ? (
+        <ErrorBanner
+          message={
+            <span>
+              {outsideNotice}{" "}
+              <Link className="font-semibold underline" href="/lessons">
+                Open Lessons
+              </Link>
+            </span>
+          }
+          onDismiss={() => setOutsideNotice(null)}
+          title="Existing lessons unchanged"
+          tone="warning"
+        />
+      ) : null}
       {success ? (
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
       ) : null}
@@ -217,15 +305,25 @@ export default function InstructorsPage() {
                       <p className="font-semibold text-slate-900">{instructor.name}</p>
                       <p className="mt-1 text-xs text-slate-600">
                         {formatEnumLabel(instructor.gender)} ·{" "}
-                        {schoolProfile
-                          ? formatShiftLabel(instructor.shift, schoolProfile)
-                          : formatEnumLabel(instructor.shift)}
+                        {formatWorkHoursLabel(instructor.workStart, instructor.workEnd)}
                       </p>
                     </div>
                     <StatusBadge status={instructor.status} />
                   </div>
                   {isOwner ? (
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        onClick={() => {
+                          setEditError(null);
+                          setEditWorkStart(instructor.workStart);
+                          setEditWorkEnd(instructor.workEnd);
+                          setEditTarget(instructor);
+                        }}
+                        size="small"
+                        variant="secondary"
+                      >
+                        Edit hours
+                      </Button>
                       <Button
                         isLoading={isSaving}
                         onClick={() => handleToggleStatus(instructor)}
@@ -276,28 +374,32 @@ export default function InstructorsPage() {
             type="email"
             value={email}
           />
+          <Select
+            label="Gender"
+            onChange={(event) => setGender(event.target.value as "FEMALE" | "MALE" | "OTHER")}
+            value={gender}
+          >
+            <option value="FEMALE">Female</option>
+            <option value="MALE">Male</option>
+            <option value="OTHER">Other</option>
+          </Select>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select
-              label="Gender"
-              onChange={(event) => setGender(event.target.value as "FEMALE" | "MALE" | "OTHER")}
-              value={gender}
-            >
-              <option value="FEMALE">Female</option>
-              <option value="MALE">Male</option>
-              <option value="OTHER">Other</option>
-            </Select>
-            <Select
-              label="Shift"
-              onChange={(event) => setShift(event.target.value as "MORNING" | "EVENING")}
-              value={shift}
-            >
-              <option value="MORNING">
-                {schoolProfile ? formatShiftLabel("MORNING", schoolProfile) : "Morning"}
-              </option>
-              <option value="EVENING">
-                {schoolProfile ? formatShiftLabel("EVENING", schoolProfile) : "Evening"}
-              </option>
-            </Select>
+            <Input
+              label="Starts work"
+              onChange={(event) => setWorkStart(event.target.value)}
+              required
+              step={schoolProfile ? schoolProfile.slotStepMinutes * 60 : 900}
+              type="time"
+              value={workStart}
+            />
+            <Input
+              label="Finishes work"
+              onChange={(event) => setWorkEnd(event.target.value)}
+              required
+              step={schoolProfile ? schoolProfile.slotStepMinutes * 60 : 900}
+              type="time"
+              value={workEnd}
+            />
           </div>
           <PasswordInput
             autoComplete="new-password"
@@ -312,6 +414,50 @@ export default function InstructorsPage() {
             </Button>
             <Button isLoading={isSaving} type="submit">
               Create instructor
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(editTarget)}
+        onClose={() => setEditTarget(null)}
+        title={editTarget ? `Edit hours — ${editTarget.name}` : "Edit work hours"}
+      >
+        <form className="space-y-4" onSubmit={handleEditHoursSubmit}>
+          {editError ? (
+            <ErrorBanner message={editError} onDismiss={() => setEditError(null)} tone="warning" />
+          ) : null}
+          {schoolProfile ? (
+            <p className="text-xs text-slate-600 tabular-nums">
+              Must be between {schoolProfile.openTime} and {schoolProfile.closeTime} (at least 1
+              hour, in {schoolProfile.slotStepMinutes}-minute steps).
+            </p>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Starts work"
+              onChange={(event) => setEditWorkStart(event.target.value)}
+              required
+              step={schoolProfile ? schoolProfile.slotStepMinutes * 60 : 900}
+              type="time"
+              value={editWorkStart}
+            />
+            <Input
+              label="Finishes work"
+              onChange={(event) => setEditWorkEnd(event.target.value)}
+              required
+              step={schoolProfile ? schoolProfile.slotStepMinutes * 60 : 900}
+              type="time"
+              value={editWorkEnd}
+            />
+          </div>
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button onClick={() => setEditTarget(null)} variant="secondary">
+              Cancel
+            </Button>
+            <Button isLoading={isSaving} type="submit">
+              Save hours
             </Button>
           </div>
         </form>

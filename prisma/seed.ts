@@ -6,7 +6,6 @@ import {
   type Gender,
   type InstructorStatus,
   type InvoiceLineType,
-  type Shift,
   type VehicleCostType,
   type VehicleStatus,
   type VehicleType,
@@ -65,7 +64,8 @@ type InstructorSeed = {
   phone: string;
   email: string;
   gender: Gender;
-  shift: Shift;
+  workStart: string;
+  workEnd: string;
   status: InstructorStatus;
 };
 
@@ -77,7 +77,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000101",
     email: "meera@firstgear.local",
     gender: "FEMALE",
-    shift: "MORNING",
+    workStart: "06:00",
+    workEnd: "13:00",
     status: "ACTIVE",
   },
   {
@@ -87,7 +88,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000102",
     email: "vikram@firstgear.local",
     gender: "MALE",
-    shift: "MORNING",
+    workStart: "07:00",
+    workEnd: "15:00",
     status: "ON_LEAVE",
   },
   {
@@ -97,7 +99,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000103",
     email: "ananya@firstgear.local",
     gender: "FEMALE",
-    shift: "MORNING",
+    workStart: "06:00",
+    workEnd: "13:00",
     status: "ACTIVE",
   },
   {
@@ -107,7 +110,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000104",
     email: "suresh@firstgear.local",
     gender: "MALE",
-    shift: "MORNING",
+    workStart: "07:00",
+    workEnd: "15:00",
     status: "ACTIVE",
   },
   {
@@ -117,7 +121,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000105",
     email: "rajesh@firstgear.local",
     gender: "MALE",
-    shift: "MORNING",
+    workStart: "06:00",
+    workEnd: "13:00",
     status: "ACTIVE",
   },
   {
@@ -127,7 +132,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000106",
     email: "priya@firstgear.local",
     gender: "FEMALE",
-    shift: "EVENING",
+    workStart: "13:00",
+    workEnd: "20:00",
     status: "ACTIVE",
   },
   {
@@ -137,7 +143,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000107",
     email: "rohan@firstgear.local",
     gender: "MALE",
-    shift: "EVENING",
+    workStart: "10:00",
+    workEnd: "18:00",
     status: "ACTIVE",
   },
   {
@@ -147,7 +154,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000108",
     email: "kavita@firstgear.local",
     gender: "FEMALE",
-    shift: "EVENING",
+    workStart: "10:00",
+    workEnd: "18:00",
     status: "ACTIVE",
   },
   {
@@ -157,7 +165,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000109",
     email: "amit@firstgear.local",
     gender: "MALE",
-    shift: "EVENING",
+    workStart: "13:00",
+    workEnd: "20:00",
     status: "ACTIVE",
   },
   {
@@ -167,7 +176,8 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     phone: "9820000110",
     email: "deepak@firstgear.local",
     gender: "MALE",
-    shift: "EVENING",
+    workStart: "13:00",
+    workEnd: "20:00",
     status: "ACTIVE",
   },
 ];
@@ -354,7 +364,8 @@ async function seedInstructors(passwordHash: string): Promise<void> {
       update: {
         name: inst.name,
         gender: inst.gender,
-        shift: inst.shift,
+        workStart: inst.workStart,
+        workEnd: inst.workEnd,
         status: inst.status,
       },
       create: {
@@ -362,7 +373,8 @@ async function seedInstructors(passwordHash: string): Promise<void> {
         userId: inst.userId,
         name: inst.name,
         gender: inst.gender,
-        shift: inst.shift,
+        workStart: inst.workStart,
+        workEnd: inst.workEnd,
         status: inst.status,
       },
     });
@@ -1073,7 +1085,7 @@ async function seedBulkHistory(): Promise<number> {
       type: "SCOOTER" as const,
       hours: [6, 7, 8, 9, 10],
     },
-    { id: "inst-suresh", vehicleId: "veh-car-05", type: "CAR" as const, hours: [6, 7, 8, 9, 10] },
+    { id: "inst-suresh", vehicleId: "veh-car-05", type: "CAR" as const, hours: [7, 8, 9, 10, 11] },
     { id: "inst-rajesh", vehicleId: "veh-car-06", type: "CAR" as const, hours: [6, 7, 8, 9, 10] },
     {
       id: "inst-priya",
@@ -1626,23 +1638,23 @@ async function seedSchoolProfile(): Promise<void> {
     update: {
       name: "FirstGear Driving School",
       address: "Pune, Maharashtra",
-      phone: "9820000001",
+      phone: "020 2567 8900",
       email: "owner@firstgear.local",
+      gstin: "27ABCDE1234F1Z5",
       openTime: "06:00",
       closeTime: "20:00",
       slotStepMinutes: 15,
-      morningShiftEnd: "13:00",
     },
     create: {
       id: "school-profile-default",
       name: "FirstGear Driving School",
       address: "Pune, Maharashtra",
-      phone: "9820000001",
+      phone: "020 2567 8900",
       email: "owner@firstgear.local",
+      gstin: "27ABCDE1234F1Z5",
       openTime: "06:00",
       closeTime: "20:00",
       slotStepMinutes: 15,
-      morningShiftEnd: "13:00",
     },
   });
 }

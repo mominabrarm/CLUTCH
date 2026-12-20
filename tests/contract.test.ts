@@ -523,7 +523,7 @@ function hhmmToMinutes(hhmm: string): number {
 }
 
 describe("school closing time contract", () => {
-  it("never returns slots ending after closeTime and drops later slots when lowered", async () => {
+  it("refuses narrowing closing time past existing instructors, and drops post-close slots once adjusted", async () => {
     const profileRes = await apiRequest("/api/school", { cookie: ownerCookie });
     expect(profileRes.status).toBe(200);
     const originalCloseTime =
@@ -531,6 +531,12 @@ describe("school closing time contract", () => {
 
     const futureDay = new Date(Date.now() + 9 * 24 * 60 * 60 * 1000 + 5.5 * 60 * 60 * 1000);
     const dateStr = `${futureDay.getUTCFullYear()}-${String(futureDay.getUTCMonth() + 1).padStart(2, "0")}-${String(futureDay.getUTCDate()).padStart(2, "0")}`;
+
+    const loweredCloseTime = "18:00";
+    const lateInstructors = await prisma.instructor.findMany({
+      where: { workEnd: { gt: loweredCloseTime } },
+      select: { id: true, workEnd: true },
+    });
 
     try {
       const initialSlotsRes = await apiRequest(
@@ -546,7 +552,22 @@ describe("school closing time contract", () => {
         expect(istMinutesOfDay(slot.endsAt)).toBeLessThanOrEqual(originalCloseMins);
       }
 
-      const loweredCloseTime = "18:00";
+      if (lateInstructors.length > 0) {
+        const refused = await apiRequest("/api/school", {
+          method: "PATCH",
+          cookie: ownerCookie,
+          body: { closeTime: loweredCloseTime },
+        });
+        expect(refused.status).toBe(422);
+        expect(readErrorBody(refused.body).code).toBe("VALIDATION_FAILED");
+        expect(readErrorBody(refused.body).message).toContain("Amit Jadhav");
+
+        await prisma.instructor.updateMany({
+          where: { id: { in: lateInstructors.map((inst) => inst.id) } },
+          data: { workEnd: loweredCloseTime },
+        });
+      }
+
       const patchRes = await apiRequest("/api/school", {
         method: "PATCH",
         cookie: ownerCookie,
@@ -573,6 +594,12 @@ describe("school closing time contract", () => {
         cookie: ownerCookie,
         body: { closeTime: originalCloseTime },
       });
+      for (const inst of lateInstructors) {
+        await prisma.instructor.update({
+          where: { id: inst.id },
+          data: { workEnd: inst.workEnd },
+        });
+      }
     }
   });
 });
@@ -694,7 +721,6 @@ describe("first-run setup contract", () => {
             openTime: originalProfile.openTime,
             closeTime: originalProfile.closeTime,
             slotStepMinutes: originalProfile.slotStepMinutes,
-            morningShiftEnd: originalProfile.morningShiftEnd,
           },
         });
       }
@@ -739,5 +765,189 @@ describe("school identity and users contract", () => {
     expect(typeof items[0]?.schoolAddress).toBe("string");
     expect(typeof items[0]?.schoolPhone).toBe("string");
     expect("schoolGstin" in (items[0] ?? {})).toBe(true);
+  });
+});
+
+describe("custom instructor work hours contract", () => {
+  it("refuses out-of-hours bookings and allows bookings inside custom hours", async () => {
+    const fx = await createIsolatedFixtures("cust-book");
+    try {
+      const patchRes = await apiRequest(`/api/instructors/${fx.instructorId}`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { workStart: "10:00", workEnd: "14:00" },
+      });
+      expect(patchRes.status).toBe(200);
+      expect(patchRes.body.workStart).toBe("10:00");
+      expect(patchRes.body.workEnd).toBe("14:00");
+
+      const tooEarly = await apiRequest("/api/lessons", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: {
+          learnerId: fx.learnerId,
+          instructorId: fx.instructorId,
+          vehicleId: fx.vehicleId,
+          startsAt: istDateAt(11, 9, 0).toISOString(),
+          durationMinutes: 45,
+        },
+      });
+      expect(tooEarly.status).toBe(422);
+      expect(readErrorBody(tooEarly.body).code).toBe("VALIDATION_FAILED");
+      expect(readErrorBody(tooEarly.body).message).toContain("starts work at 10:00 AM");
+
+      const tooLate = await apiRequest("/api/lessons", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: {
+          learnerId: fx.learnerId,
+          instructorId: fx.instructorId,
+          vehicleId: fx.vehicleId,
+          startsAt: istDateAt(11, 13, 30).toISOString(),
+          durationMinutes: 45,
+        },
+      });
+      expect(tooLate.status).toBe(422);
+      expect(readErrorBody(tooLate.body).code).toBe("VALIDATION_FAILED");
+      expect(readErrorBody(tooLate.body).message).toContain("finishes work at 2:00 PM");
+
+      const inside = await apiRequest("/api/lessons", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: {
+          learnerId: fx.learnerId,
+          instructorId: fx.instructorId,
+          vehicleId: fx.vehicleId,
+          startsAt: istDateAt(11, 10, 0).toISOString(),
+          durationMinutes: 45,
+        },
+      });
+      expect(inside.status).toBe(201);
+    } finally {
+      await fx.cleanup();
+    }
+  });
+
+  it("refuses instructor work hours outside school hours, under 1 hour, or off step", async () => {
+    const fx = await createIsolatedFixtures("cust-val");
+    try {
+      const beforeOpen = await apiRequest("/api/users", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: {
+          name: "Early Instructor",
+          phone: `97${String(Date.now()).slice(-8)}`,
+          role: "INSTRUCTOR",
+          password: "TempPassword@123",
+          gender: "FEMALE",
+          workStart: "05:00",
+          workEnd: "12:00",
+        },
+      });
+      expect(beforeOpen.status).toBe(400);
+      expect(readErrorBody(beforeOpen.body).code).toBe("VALIDATION_FAILED");
+      expect(readErrorBody(beforeOpen.body).message).toBe(
+        "Work hours must be between 06:00 and 20:00."
+      );
+
+      const afterClose = await apiRequest(`/api/instructors/${fx.instructorId}`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { workStart: "14:00", workEnd: "21:00" },
+      });
+      expect(afterClose.status).toBe(400);
+      expect(readErrorBody(afterClose.body).message).toBe(
+        "Work hours must be between 06:00 and 20:00."
+      );
+
+      const tooShort = await apiRequest(`/api/instructors/${fx.instructorId}`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { workStart: "10:00", workEnd: "10:30" },
+      });
+      expect(tooShort.status).toBe(400);
+      expect(readErrorBody(tooShort.body).message).toBe("Work hours must be at least 1 hour.");
+
+      const badStep = await apiRequest(`/api/instructors/${fx.instructorId}`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { workStart: "10:05", workEnd: "12:00" },
+      });
+      expect(badStep.status).toBe(400);
+      expect(readErrorBody(badStep.body).message).toContain("step");
+    } finally {
+      await fx.cleanup();
+    }
+  });
+
+  it("keeps existing future lessons and reports outsideHoursCount when hours are shortened", async () => {
+    const fx = await createIsolatedFixtures("cust-keep");
+    try {
+      const initPatch = await apiRequest(`/api/instructors/${fx.instructorId}`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { workStart: "08:00", workEnd: "15:00" },
+      });
+      expect(initPatch.status).toBe(200);
+
+      const booked = await apiRequest("/api/lessons", {
+        method: "POST",
+        cookie: ownerCookie,
+        body: {
+          learnerId: fx.learnerId,
+          instructorId: fx.instructorId,
+          vehicleId: fx.vehicleId,
+          startsAt: istDateAt(12, 12, 0).toISOString(),
+          durationMinutes: 45,
+        },
+      });
+      expect(booked.status).toBe(201);
+      const lessonId = String(booked.body.id);
+
+      const shrunk = await apiRequest(`/api/instructors/${fx.instructorId}`, {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { workStart: "08:00", workEnd: "11:00" },
+      });
+      expect(shrunk.status).toBe(200);
+      expect(shrunk.body.outsideHoursCount).toBe(1);
+
+      const stillExists = await prisma.lesson.findUnique({ where: { id: lessonId } });
+      expect(stillExists?.status).toBe("SCHEDULED");
+    } finally {
+      await fx.cleanup();
+    }
+  });
+
+  it("validates GSTIN format and supports 60-minute booking start step in school settings", async () => {
+    const initial = await apiRequest("/api/school", { cookie: ownerCookie });
+    expect(initial.status).toBe(200);
+    const originalStep = initial.body.slotStepMinutes;
+    const originalGstin = initial.body.gstin ?? null;
+
+    try {
+      const badGstin = await apiRequest("/api/school", {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { gstin: "INVALID-GSTIN" },
+      });
+      expect(badGstin.status).toBe(400);
+      expect(readErrorBody(badGstin.body).code).toBe("VALIDATION_FAILED");
+
+      const updated = await apiRequest("/api/school", {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { slotStepMinutes: 60, gstin: "27ABCDE1234F1Z5" },
+      });
+      expect(updated.status).toBe(200);
+      expect(updated.body.slotStepMinutes).toBe(60);
+      expect(updated.body.gstin).toBe("27ABCDE1234F1Z5");
+    } finally {
+      await apiRequest("/api/school", {
+        method: "PATCH",
+        cookie: ownerCookie,
+        body: { slotStepMinutes: originalStep, gstin: originalGstin },
+      });
+    }
   });
 });

@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/db";
-import { apiRequest, daysAgoUtc, daysFromNowUtc, istDateAt, loginAs, readErrorBody } from "./helpers";
+import {
+  apiRequest,
+  daysAgoUtc,
+  daysFromNowUtc,
+  istDateAt,
+  loginAs,
+  readErrorBody,
+} from "./helpers";
 
 const BASE_URL = process.env.TEST_BASE_URL ?? "http://localhost:3000";
 const OWNER_IDENTIFIER = process.env.TEST_OWNER_IDENTIFIER ?? "9820000001";
@@ -173,7 +180,8 @@ beforeAll(async () => {
       userId: instructorUser.id,
       name: instructorUser.name,
       gender: "FEMALE",
-      shift: "MORNING",
+      workStart: "06:00",
+      workEnd: "13:00",
       status: "ACTIVE",
     },
   });

@@ -133,13 +133,8 @@ export function formatEnumLabel(value: string): string {
   return `${normalized.charAt(0).toUpperCase()}${normalized.slice(1)}`;
 }
 
-export function formatShiftLabel(
-  shift: "MORNING" | "EVENING",
-  schedule: { openTime: string; morningShiftEnd: string; closeTime: string }
-): string {
-  return shift === "MORNING"
-    ? `Morning (${schedule.openTime}–${schedule.morningShiftEnd})`
-    : `Evening (${schedule.morningShiftEnd}–${schedule.closeTime})`;
+export function formatWorkHoursLabel(workStart: string, workEnd: string): string {
+  return `Works ${workStart}–${workEnd}`;
 }
 
 export function formatVehicleLabel(vehicleName: string, makeModel?: string | null): string {

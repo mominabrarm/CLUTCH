@@ -46,7 +46,8 @@ async function createEveningInstructor(label: string) {
       userId: user.id,
       name: user.name,
       gender: "MALE",
-      shift: "EVENING",
+      workStart: "13:00",
+      workEnd: "20:00",
       status: "ACTIVE",
     },
   });
@@ -116,7 +117,9 @@ describe("flexible lesson duration", () => {
       });
       expect(badStep.status).toBe(400);
       expect(readErrorBody(badStep.body).code).toBe("VALIDATION_FAILED");
-      expect(readErrorBody(badStep.body).message).toBe("Lesson duration must be in 5-minute steps.");
+      expect(readErrorBody(badStep.body).message).toBe(
+        "Lesson duration must be in 5-minute steps."
+      );
 
       const badStart = await apiRequest("/api/lessons", {
         method: "POST",
@@ -130,7 +133,7 @@ describe("flexible lesson duration", () => {
     }
   });
 
-  it("refuses lessons ending after closing time or past instructor shift end", async () => {
+  it("refuses lessons ending after closing time or past instructor work hours", async () => {
     const fx = await createIsolatedFixtures("dur-hours");
     const evening = await createEveningInstructor("dur-eve");
     try {
@@ -151,7 +154,7 @@ describe("flexible lesson duration", () => {
         "This lesson would end after closing time (8:00 PM)."
       );
 
-      const pastShift = await apiRequest("/api/lessons", {
+      const pastWork = await apiRequest("/api/lessons", {
         method: "POST",
         cookie: ownerCookie,
         body: {
@@ -162,9 +165,9 @@ describe("flexible lesson duration", () => {
           durationMinutes: 30,
         },
       });
-      expect(pastShift.status).toBe(422);
-      expect(readErrorBody(pastShift.body).code).toBe("VALIDATION_FAILED");
-      expect(readErrorBody(pastShift.body).message).toMatch(/shift ends at 1:00 PM\.$/);
+      expect(pastWork.status).toBe(422);
+      expect(readErrorBody(pastWork.body).code).toBe("VALIDATION_FAILED");
+      expect(readErrorBody(pastWork.body).message).toMatch(/finishes work at 1:00 PM\.$/);
     } finally {
       await prisma.lesson.deleteMany({ where: { instructorId: evening.instructorId } });
       await prisma.instructor.deleteMany({ where: { id: evening.instructorId } });
@@ -395,7 +398,9 @@ describe("flexible lesson duration", () => {
         )
       ).toBe(false);
       expect(
-        (filteredRes.body.vehicles as Array<{ id: string }>).some((item) => item.id === fx.vehicleId)
+        (filteredRes.body.vehicles as Array<{ id: string }>).some(
+          (item) => item.id === fx.vehicleId
+        )
       ).toBe(false);
     } finally {
       await fx.cleanup();

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { AppError, isUniqueConstraintError } from "@/lib/errors";
 import { firstName, publish } from "@/lib/events";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { getSchoolScheduleSettings, validateInstructorWorkHours } from "@/server/catalog/service";
 import type { Session } from "@/lib/auth/session";
 import type {
   ChangePasswordInput,
@@ -139,7 +140,6 @@ export async function setupSchool(input: SetupSchoolInput) {
         openTime: "06:00",
         closeTime: "20:00",
         slotStepMinutes: 15,
-        morningShiftEnd: "13:00",
       };
 
       const school = existingProfile
@@ -156,7 +156,6 @@ export async function setupSchool(input: SetupSchoolInput) {
               openTime: true,
               closeTime: true,
               slotStepMinutes: true,
-              morningShiftEnd: true,
             },
           })
         : await tx.schoolProfile.create({
@@ -171,7 +170,6 @@ export async function setupSchool(input: SetupSchoolInput) {
               openTime: true,
               closeTime: true,
               slotStepMinutes: true,
-              morningShiftEnd: true,
             },
           });
 
@@ -269,26 +267,31 @@ export async function createUser(input: CreateUserInput) {
       });
 
       if (input.role === "INSTRUCTOR") {
-        if (!input.gender || !input.shift) {
+        if (!input.gender || !input.workStart || !input.workEnd) {
           throw new AppError(
             "VALIDATION_FAILED",
             400,
-            "Choose a gender and shift before adding an instructor."
+            "Choose a gender and work hours before adding an instructor."
           );
         }
+
+        const schedule = await getSchoolScheduleSettings(tx);
+        validateInstructorWorkHours(input.workStart, input.workEnd, schedule);
 
         const instructor = await tx.instructor.create({
           data: {
             userId: user.id,
             name: input.name,
             gender: input.gender,
-            shift: input.shift,
+            workStart: input.workStart,
+            workEnd: input.workEnd,
             status: "ACTIVE",
           },
           select: {
             id: true,
             gender: true,
-            shift: true,
+            workStart: true,
+            workEnd: true,
             status: true,
           },
         });

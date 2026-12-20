@@ -63,6 +63,7 @@ import {
   formatSchoolToastPrefix,
   formatTimeIST,
   formatVehicleLabel,
+  formatWorkHoursLabel,
   getIstDayRange,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
@@ -71,7 +72,6 @@ const DEFAULT_SCHEDULE: SchoolSchedule = {
   openTime: "06:00",
   closeTime: "20:00",
   slotStepMinutes: 15,
-  morningShiftEnd: "13:00",
 };
 
 const QUICK_DURATIONS = [30, 45, 60] as const;
@@ -202,14 +202,6 @@ function BookingContent() {
   const isOverrideMode = allowAnySelection && isStaffOrOwner;
   const activeLearnerId = session?.role === "LEARNER" ? (session.learnerId ?? "") : learnerId;
 
-  const shiftLabel = useMemo<Record<Instructor["shift"], string>>(
-    () => ({
-      MORNING: `Morning (${formatHhmmLabel(schoolSchedule.openTime)}–${formatHhmmLabel(schoolSchedule.morningShiftEnd)})`,
-      EVENING: `Evening (${formatHhmmLabel(schoolSchedule.morningShiftEnd)}–${formatHhmmLabel(schoolSchedule.closeTime)})`,
-    }),
-    [schoolSchedule]
-  );
-
   const durationCheck = useMemo(() => validateDurationInput(durationInput), [durationInput]);
   const startTimeError = useMemo(() => {
     if (!startTime) return undefined;
@@ -274,13 +266,13 @@ function BookingContent() {
             } else if (freeInstructorIds.has(instructor.id)) {
               availabilityText = " · Free";
             } else {
-              availabilityText = " · Busy or outside shift";
+              availabilityText = " · Busy or outside work hours";
             }
           }
           return {
             instructorId: instructor.id,
             instructorName: instructor.name,
-            detail: `${GENDER_LABEL[instructor.gender]} · ${shiftLabel[instructor.shift]}${availabilityText}`,
+            detail: `${GENDER_LABEL[instructor.gender]} · ${formatWorkHoursLabel(instructor.workStart, instructor.workEnd)}${availabilityText}`,
           };
         });
     }
@@ -288,7 +280,7 @@ function BookingContent() {
     return (availability?.instructors ?? []).map((instructor) => ({
       instructorId: instructor.id,
       instructorName: instructor.name,
-      detail: `${GENDER_LABEL[instructor.gender]} · ${shiftLabel[instructor.shift]}`,
+      detail: `${GENDER_LABEL[instructor.gender]} · ${formatWorkHoursLabel(instructor.workStart, instructor.workEnd)}`,
     }));
   }, [
     availability,
@@ -296,7 +288,6 @@ function BookingContent() {
     freeInstructorIds,
     instructorsById,
     isOverrideMode,
-    shiftLabel,
     startTime,
     startTimeError,
   ]);

@@ -4,7 +4,6 @@ import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
 import { createUser, getSchoolProfile, type SchoolProfile } from "@/lib/api-client";
-import { formatShiftLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -15,14 +14,20 @@ import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Toast } from "@/components/ui/toast";
 
+const hhmmSchema = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM format.");
+
 const userSchema = z.object({
   name: z.string().trim().min(1, "Enter a name."),
   phone: z.string().trim().min(1, "Enter a phone number."),
   email: z.string().optional(),
   role: z.enum(["STAFF", "INSTRUCTOR"]),
-  password: z.string().min(6, "Temporary password must be at least 6 characters."),
+  password: z.string().min(8, "Temporary password must be at least 8 characters."),
   gender: z.enum(["FEMALE", "MALE", "OTHER"]).optional(),
-  shift: z.enum(["MORNING", "EVENING"]).optional(),
+  workStart: hhmmSchema.optional(),
+  workEnd: hhmmSchema.optional(),
 });
 
 function UsersContent() {
@@ -35,11 +40,14 @@ function UsersContent() {
   const [role, setRole] = useState<"STAFF" | "INSTRUCTOR">(initialRole);
   const [password, setPassword] = useState("");
   const [gender, setGender] = useState<"FEMALE" | "MALE" | "OTHER">("FEMALE");
-  const [shift, setShift] = useState<"MORNING" | "EVENING">("MORNING");
+  const [workStart, setWorkStart] = useState("06:00");
+  const [workEnd, setWorkEnd] = useState("20:00");
   const [fieldErrors, setFieldErrors] = useState<{
     name?: string;
     phone?: string;
     password?: string;
+    workStart?: string;
+    workEnd?: string;
   }>({});
   const [isLoading, setIsLoading] = useState(false);
   const [schoolProfile, setSchoolProfile] = useState<SchoolProfile | null>(null);
@@ -50,6 +58,8 @@ function UsersContent() {
     getSchoolProfile().then((result) => {
       if ("data" in result) {
         setSchoolProfile(result.data);
+        setWorkStart(result.data.openTime);
+        setWorkEnd(result.data.closeTime);
       }
     });
   }, []);
@@ -66,14 +76,23 @@ function UsersContent() {
       role,
       password,
       gender: role === "INSTRUCTOR" ? gender : undefined,
-      shift: role === "INSTRUCTOR" ? shift : undefined,
+      workStart: role === "INSTRUCTOR" ? workStart : undefined,
+      workEnd: role === "INSTRUCTOR" ? workEnd : undefined,
     });
     if (!parsed.success) {
-      const nextErrors: { name?: string; phone?: string; password?: string } = {};
+      const nextErrors: {
+        name?: string;
+        phone?: string;
+        password?: string;
+        workStart?: string;
+        workEnd?: string;
+      } = {};
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === "name") nextErrors.name = issue.message;
         if (issue.path[0] === "phone") nextErrors.phone = issue.message;
         if (issue.path[0] === "password") nextErrors.password = issue.message;
+        if (issue.path[0] === "workStart") nextErrors.workStart = issue.message;
+        if (issue.path[0] === "workEnd") nextErrors.workEnd = issue.message;
       }
       setFieldErrors(nextErrors);
       return;
@@ -141,7 +160,7 @@ function UsersContent() {
             <option value="INSTRUCTOR">Instructor</option>
           </Select>
           {role === "INSTRUCTOR" ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Select
                 label="Gender"
                 onChange={(event) => setGender(event.target.value as "FEMALE" | "MALE" | "OTHER")}
@@ -151,18 +170,26 @@ function UsersContent() {
                 <option value="MALE">Male</option>
                 <option value="OTHER">Other</option>
               </Select>
-              <Select
-                label="Shift"
-                onChange={(event) => setShift(event.target.value as "MORNING" | "EVENING")}
-                value={shift}
-              >
-                <option value="MORNING">
-                  {schoolProfile ? formatShiftLabel("MORNING", schoolProfile) : "Morning"}
-                </option>
-                <option value="EVENING">
-                  {schoolProfile ? formatShiftLabel("EVENING", schoolProfile) : "Evening"}
-                </option>
-              </Select>
+              <Input
+                error={fieldErrors.workStart}
+                hint={schoolProfile ? `School opens ${schoolProfile.openTime}` : undefined}
+                label="Starts work"
+                onChange={(event) => setWorkStart(event.target.value)}
+                required
+                step={schoolProfile ? schoolProfile.slotStepMinutes * 60 : 900}
+                type="time"
+                value={workStart}
+              />
+              <Input
+                error={fieldErrors.workEnd}
+                hint={schoolProfile ? `School closes ${schoolProfile.closeTime}` : undefined}
+                label="Finishes work"
+                onChange={(event) => setWorkEnd(event.target.value)}
+                required
+                step={schoolProfile ? schoolProfile.slotStepMinutes * 60 : 900}
+                type="time"
+                value={workEnd}
+              />
             </div>
           ) : null}
           <PasswordInput

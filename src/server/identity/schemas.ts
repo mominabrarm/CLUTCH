@@ -18,6 +18,18 @@ export const changePasswordSchema = z
     path: ["newPassword"],
   });
 
+const hhmmTime = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM format");
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+function parseHhmmMinutes(hhmm: string): number {
+  const [hoursStr, minutesStr] = hhmm.split(":");
+  return Number(hoursStr) * 60 + Number(minutesStr);
+}
+
 export const createUserSchema = z
   .object({
     name: z.string().trim().min(1, "Name is required").max(120),
@@ -32,7 +44,8 @@ export const createUserSchema = z
       .min(8, "Password must be at least 8 characters")
       .max(128, "Password must be at most 128 characters"),
     gender: z.enum(["FEMALE", "MALE", "OTHER"]).optional(),
-    shift: z.enum(["MORNING", "EVENING"]).optional(),
+    workStart: hhmmTime.optional(),
+    workEnd: hhmmTime.optional(),
   })
   .superRefine((data, ctx) => {
     if (data.role !== "INSTRUCTOR") {
@@ -45,12 +58,34 @@ export const createUserSchema = z
         path: ["gender"],
       });
     }
-    if (!data.shift) {
+    if (!data.workStart) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Shift is required for instructors",
-        path: ["shift"],
+        message: "Start time is required for instructors",
+        path: ["workStart"],
       });
+    }
+    if (!data.workEnd) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Finish time is required for instructors",
+        path: ["workEnd"],
+      });
+    }
+    if (data.workStart && data.workEnd) {
+      if (data.workEnd <= data.workStart) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Finishes work must be after starts work.",
+          path: ["workEnd"],
+        });
+      } else if (parseHhmmMinutes(data.workEnd) - parseHhmmMinutes(data.workStart) < 60) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Work hours must be at least 1 hour.",
+          path: ["workEnd"],
+        });
+      }
     }
   });
 
@@ -61,7 +96,15 @@ export const setupSchoolSchema = z.object({
     .string()
     .trim()
     .regex(/^\+?[0-9\s-]{10,20}$/, "Enter a valid school phone number"),
-  gstin: z.string().trim().max(20).optional(),
+  gstin: z
+    .string()
+    .trim()
+    .transform((value) => (value === "" ? undefined : value.toUpperCase()))
+    .refine(
+      (value) => value === undefined || GSTIN_REGEX.test(value),
+      "Enter a valid 15-character GSTIN, e.g. 27ABCDE1234F1Z5."
+    )
+    .optional(),
   name: z.string().trim().min(1, "Name is required").max(120),
   phone: z
     .string()
