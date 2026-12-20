@@ -84,8 +84,30 @@ export type Instructor = {
   gender: "FEMALE" | "MALE" | "OTHER";
   workStart: string;
   workEnd: string;
+  hourlyRate?: string;
   status: InstructorStatus;
   outsideHoursCount?: number;
+};
+
+export type InstructorPayItem = {
+  instructorId: string;
+  name: string;
+  status: InstructorStatus;
+  completedCount: number;
+  noShowCount: number;
+  taughtCount: number;
+  hours: number;
+  hourlyRate: string;
+  pay: string;
+};
+
+export type InstructorPayPeriod = {
+  label: string;
+  start: string;
+  end: string;
+  items: InstructorPayItem[];
+  totalHours: number;
+  totalPay: string;
 };
 
 export type LearnerSummary = {
@@ -95,6 +117,7 @@ export type LearnerSummary = {
   status: LearnerStatus;
   documentsComplete: boolean;
   isReady: boolean;
+  readyForLlTest?: boolean;
   llrIssueDate: string | null;
   activeEnrollment?: {
     id: string;
@@ -104,6 +127,30 @@ export type LearnerSummary = {
     lessonMinutes?: number;
     status: EnrollmentStatus;
   };
+};
+
+export type PracticeAttempt = {
+  id: string;
+  score: number;
+  total: number;
+  passed: boolean;
+  createdAt: string;
+};
+
+export type PracticeQuestion = {
+  id: string;
+  question: string;
+  options: [string, string, string, string];
+};
+
+export type GradedPracticeResult = {
+  questionId: string;
+  question: string;
+  options: [string, string, string, string];
+  selectedIndex: number;
+  correctIndex: number;
+  isCorrect: boolean;
+  explanation: string;
 };
 
 export type SchoolSchedule = {
@@ -201,8 +248,35 @@ export type Lesson = {
   isExtra: boolean;
   chargeAmount: string;
   pickupAddress: string | null;
+  remindedAt?: string | null;
+  needsNewInstructor?: boolean;
   lessonNumber: number | null;
   lessonCount: number | null;
+};
+
+export type InstructorLeave = {
+  id: string;
+  instructorId: string;
+  instructorName: string;
+  fromDate: string;
+  toDate: string;
+  reason: string | null;
+  createdAt: string;
+};
+
+export type LeaveAffectedLesson = {
+  id: string;
+  learnerId: string;
+  learnerName: string;
+  instructorId: string;
+  instructorName: string;
+  vehicleId: string;
+  vehicleName: string;
+  vehicleRegistration: string;
+  makeModel: string | null;
+  startsAt: string;
+  endsAt: string;
+  freeInstructors: Array<{ id: string; name: string; gender: "FEMALE" | "MALE" | "OTHER" }>;
 };
 
 export type InvoiceLine = {
@@ -246,6 +320,7 @@ export type Enquiry = {
   source: EnquirySource;
   status: EnquiryStatus;
   lostReason: string | null;
+  interestedCourseName?: string | null;
   createdAt: string;
 };
 
@@ -295,11 +370,34 @@ export type ProgressNote = {
   createdAt: string;
 };
 
+export type DocumentType = "ID_PROOF" | "ADDRESS_PROOF" | "PHOTO";
+
+export type LearnerDocument = {
+  id: string;
+  type: DocumentType;
+  fileName: string;
+  mimeType: string;
+  createdAt: string;
+  url: string;
+};
+
+export type DocumentChecklist = {
+  idProof: boolean;
+  addressProof: boolean;
+  photo: boolean;
+  signed: boolean;
+  allComplete: boolean;
+};
+
 export type LearnerDetail = LearnerSummary & {
   address: string | null;
   pickupAddress: string | null;
   vehicleType: "CAR" | "SCOOTER";
   prefersWomanInstructor: boolean;
+  documents?: LearnerDocument[];
+  documentChecklist?: DocumentChecklist;
+  practiceAttempts?: PracticeAttempt[];
+  mostUsedVehicleId?: string | null;
   enrollments: Array<{
     id: string;
     courseName: string;
@@ -308,6 +406,8 @@ export type LearnerDetail = LearnerSummary & {
     lessonMinutes?: number;
     status: EnrollmentStatus;
     testDate: string | null;
+    signatureDataUrl?: string | null;
+    signedAt?: string | null;
   }>;
   lessons: Lesson[];
   progressNotes: ProgressNote[];
@@ -350,6 +450,43 @@ export type Kpis = {
 export type BreakdownResponse = {
   vehicle: Vehicle;
   affectedLessons: Lesson[];
+};
+
+export type RescueLesson = {
+  id: string;
+  learnerId: string;
+  learnerName: string;
+  learnerPhone: string;
+  instructorId: string;
+  instructorName: string;
+  vehicleId: string;
+  vehicleName: string;
+  vehicleRegistration: string;
+  vehicleType: "CAR" | "SCOOTER";
+  startsAt: string;
+  endsAt: string;
+  freeVehicles: Array<{
+    id: string;
+    registration: string;
+    vehicleName: string;
+    makeModel: string | null;
+  }>;
+};
+
+export type RescueResult = {
+  moved: Array<{
+    lessonId: string;
+    learnerName: string;
+    startsAt: string;
+    vehicleId: string;
+    vehicleName: string;
+  }>;
+  failed: Array<{
+    lessonId: string;
+    learnerName: string;
+    startsAt: string;
+    reason: string;
+  }>;
 };
 
 type RawLearnerEnrollment = {
@@ -554,11 +691,15 @@ export async function getAvailability(input: {
   learnerId?: string;
   startsAt: string;
   durationMinutes?: number;
+  femaleOnly?: boolean;
 }): Promise<ApiResult<AvailabilityResponse>> {
   const params = new URLSearchParams({ startsAt: input.startsAt });
   if (input.learnerId) params.set("learnerId", input.learnerId);
   if (input.durationMinutes !== undefined) {
     params.set("durationMinutes", String(input.durationMinutes));
+  }
+  if (input.femaleOnly !== undefined) {
+    params.set("femaleOnly", input.femaleOnly ? "true" : "false");
   }
   return request<AvailabilityResponse>(`/api/availability?${params.toString()}`);
 }
@@ -586,6 +727,7 @@ export async function bookLesson(input: {
   durationMinutes?: number;
   pickupAddress?: string;
   isTrial?: boolean;
+  allowAnyInstructorGender?: boolean;
 }): Promise<ApiResult<Lesson>> {
   return request<Lesson>("/api/lessons", {
     method: "POST",
@@ -620,9 +762,13 @@ export async function markLessonNoShow(lessonId: string): Promise<ApiResult<Less
   return request<Lesson>(`/api/lessons/${lessonId}/no-show`, { method: "POST" });
 }
 
-export async function getLearners(query = ""): Promise<ApiResult<{ items: LearnerSummary[] }>> {
+export async function getLearners(
+  query = "",
+  options?: { llReady?: boolean }
+): Promise<ApiResult<{ items: LearnerSummary[] }>> {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
+  if (options?.llReady) params.set("llReady", "1");
   const path = params.toString() ? `/api/learners?${params.toString()}` : "/api/learners";
   return request<{ items: LearnerSummary[] }>(path);
 }
@@ -636,6 +782,8 @@ function normalizeLearnerDetail(raw: RawLearnerDetail): LearnerDetail {
     lessonMinutes: enrollment.lessonMinutes ?? enrollment.course?.lessonMinutes,
     status: enrollment.status,
     testDate: enrollment.testDate ?? null,
+    signatureDataUrl: (enrollment as { signatureDataUrl?: string | null }).signatureDataUrl ?? null,
+    signedAt: (enrollment as { signedAt?: string | null }).signedAt ?? null,
   }));
 
   const active = enrollments.find((item) => item.status !== "PASSED") ?? enrollments[0];
@@ -688,6 +836,23 @@ export async function createProspect(input: {
   };
 }
 
+export async function updateLearner(
+  learnerId: string,
+  input: {
+    prefersWomanInstructor?: boolean;
+    pickupAddress?: string | null;
+    address?: string | null;
+    llrIssueDate?: string | null;
+  }
+): Promise<ApiResult<LearnerDetail>> {
+  const result = await request<RawLearnerDetail>(`/api/learners/${learnerId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+  if ("error" in result) return result;
+  return { data: normalizeLearnerDetail(result.data) };
+}
+
 export async function convertLearner(
   learnerId: string,
   input: { courseId: string }
@@ -721,6 +886,62 @@ export async function uploadLearnerDocuments(
   return getLearner(learnerId);
 }
 
+export async function getPracticeQuestions(): Promise<
+  ApiResult<{
+    questions: PracticeQuestion[];
+    total: number;
+    passMark: number;
+    readyMark: number;
+  }>
+> {
+  return request("/api/practice-test/questions");
+}
+
+export async function getPracticeAttempts(learnerId?: string): Promise<
+  ApiResult<{
+    items: PracticeAttempt[];
+    readyForLlTest: boolean;
+    passMark: number;
+    readyMark: number;
+  }>
+> {
+  const query = learnerId ? `?learnerId=${encodeURIComponent(learnerId)}` : "";
+  return request(`/api/practice-test/attempts${query}`);
+}
+
+export async function submitPracticeAttempt(
+  answers: Array<{ questionId: string; selectedIndex: number }>
+): Promise<
+  ApiResult<{
+    attempt: PracticeAttempt;
+    results: GradedPracticeResult[];
+    readyForLlTest: boolean;
+  }>
+> {
+  return request("/api/practice-test/attempts", {
+    method: "POST",
+    body: JSON.stringify({ answers }),
+  });
+}
+
+export async function signEnrollment(
+  enrollmentId: string,
+  input: { signatureDataUrl: string }
+): Promise<
+  ApiResult<{
+    enrollmentId: string;
+    learnerId: string;
+    signatureDataUrl: string | null;
+    signedAt: string | null;
+    documentsComplete: boolean;
+  }>
+> {
+  return request(`/api/enrollments/${enrollmentId}/sign`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export async function bookLicenceTest(
   enrollmentId: string,
   input: { testDate: string; vehicleId?: string }
@@ -740,6 +961,12 @@ export async function bookLicenceTest(
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export async function offerNextCourseEnquiry(
+  learnerId: string
+): Promise<ApiResult<{ enquiry: Enquiry; nextCourseName: string }>> {
+  return request(`/api/learners/${learnerId}/offer-next-course`, { method: "POST" });
 }
 
 export async function recordLicenceTestResult(
@@ -928,6 +1155,22 @@ export async function getVehicleCosts(
   return request<{ items: VehicleCost[]; total: string }>(`/api/vehicles/${vehicleId}/costs`);
 }
 
+export async function getVehicleRescueLessons(
+  vehicleId: string
+): Promise<ApiResult<{ vehicle: Vehicle; items: RescueLesson[] }>> {
+  return request(`/api/vehicles/${vehicleId}/rescue`);
+}
+
+export async function rescueVehicleLessons(
+  vehicleId: string,
+  input: { lessonId?: string; targetVehicleId?: string; moveAll?: boolean }
+): Promise<ApiResult<RescueResult>> {
+  return request(`/api/vehicles/${vehicleId}/rescue`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export async function createVehicleCost(
   vehicleId: string,
   input: { type: VehicleCostType; amount: string; occurredAt: string; note?: string }
@@ -958,12 +1201,38 @@ export async function createInstructor(input: {
 
 export async function updateInstructor(
   instructorId: string,
-  input: Partial<Pick<Instructor, "gender" | "workStart" | "workEnd" | "status">>
+  input: Partial<Pick<Instructor, "gender" | "workStart" | "workEnd" | "hourlyRate" | "status">>
 ): Promise<ApiResult<Instructor>> {
   return request<Instructor>(`/api/instructors/${instructorId}`, {
     method: "PATCH",
     body: JSON.stringify(input),
   });
+}
+
+export async function getInstructorPay(): Promise<
+  ApiResult<{ thisMonth: InstructorPayPeriod; lastMonth: InstructorPayPeriod }>
+> {
+  return request("/api/instructors/pay");
+}
+
+export async function getInstructorLeaves(): Promise<
+  ApiResult<{ leaves: InstructorLeave[]; affectedLessons: LeaveAffectedLesson[] }>
+> {
+  return request("/api/instructors/leave");
+}
+
+export async function createInstructorLeave(
+  instructorId: string,
+  input: { fromDate: string; toDate: string; reason?: string }
+): Promise<ApiResult<InstructorLeave>> {
+  return request(`/api/instructors/${instructorId}/leave`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteInstructorLeave(leaveId: string): Promise<ApiResult<{ deleted: boolean }>> {
+  return request(`/api/instructors/leave/${leaveId}`, { method: "DELETE" });
 }
 
 export async function getInvoices(
@@ -1050,6 +1319,58 @@ export async function createShareLink(
 
 export async function getSharedProgress(token: string): Promise<ApiResult<PublicLearnerProgress>> {
   return request<PublicLearnerProgress>(`/api/share/${encodeURIComponent(token)}`);
+}
+
+export type TomorrowReminderItem = {
+  id: string;
+  learnerId: string;
+  learnerName: string;
+  learnerPhone: string;
+  instructorName: string;
+  vehicleName: string;
+  vehicleRegistration: string;
+  makeModel: string | null;
+  startsAt: string;
+  endsAt: string;
+  pickupAddress: string | null;
+  remindedAt: string | null;
+};
+
+export async function getTomorrowReminders(): Promise<
+  ApiResult<{ date: string; items: TomorrowReminderItem[] }>
+> {
+  return request("/api/reminders/tomorrow");
+}
+
+export async function markLessonReminded(
+  lessonId: string,
+  reminded = true
+): Promise<ApiResult<{ id: string; remindedAt: string | null }>> {
+  return request(`/api/lessons/${lessonId}/remind`, {
+    method: "POST",
+    body: JSON.stringify({ reminded }),
+  });
+}
+
+export type SharedOwnerReport = {
+  schoolName: string;
+  range: "today" | "week" | "month";
+  generatedAt: string;
+  expiresAt: string;
+  summary: Omit<Kpis, "topDebtors">;
+};
+
+export async function createReportShareLink(
+  range: "today" | "week" | "month"
+): Promise<ApiResult<{ token: string; url: string; range: "today" | "week" | "month"; expiresAt: string }>> {
+  return request("/api/reports/share-links", {
+    method: "POST",
+    body: JSON.stringify({ range }),
+  });
+}
+
+export async function getSharedReport(token: string): Promise<ApiResult<SharedOwnerReport>> {
+  return request(`/api/reports/share/${encodeURIComponent(token)}`);
 }
 
 export async function exportKpis(range: "today" | "week" | "month"): Promise<ApiResult<string>> {

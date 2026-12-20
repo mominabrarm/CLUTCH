@@ -12,6 +12,7 @@ export const availabilityQuerySchema = z.object({
   learnerId: z.string().min(1).optional(),
   startsAt: isoDateTime,
   durationMinutes: z.coerce.number().optional(),
+  femaleOnly: z.enum(["true", "false", "1", "0"]).optional(),
 });
 
 export const lessonsQuerySchema = z.object({
@@ -29,6 +30,7 @@ export const bookLessonSchema = z.object({
   durationMinutes: z.number().optional(),
   pickupAddress: z.string().trim().min(1).max(300).optional(),
   isTrial: z.boolean().optional(),
+  allowAnyInstructorGender: z.boolean().optional(),
 });
 
 export const moveLessonSchema = z

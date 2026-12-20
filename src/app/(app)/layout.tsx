@@ -15,9 +15,11 @@ import {
   Library,
   LogOut,
   Menu,
+  MessageSquare,
   Settings,
   UserPlus,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -65,8 +67,10 @@ const menuByRole: Record<
     { href: "/enquiries", label: "Enquiries", icon: ClipboardCheck },
     { href: "/booking", label: "Booking", icon: CalendarPlus },
     { href: "/lessons", label: "Lessons", icon: CalendarDays },
+    { href: "/reminders", label: "Reminders", icon: MessageSquare },
     { href: "/vehicles", label: "Vehicles", icon: CarFront },
     { href: "/instructors", label: "Instructors", icon: GraduationCap },
+    { href: "/instructor-pay", label: "Instructor pay", icon: Wallet },
     { href: "/courses", label: "Courses", icon: Library },
     { href: "/invoices", label: "Invoices", icon: FileText },
     { href: "/users", label: "Users", icon: UserPlus },
@@ -77,7 +81,9 @@ const menuByRole: Record<
     { href: "/enquiries", label: "Enquiries", icon: ClipboardCheck },
     { href: "/booking", label: "Booking", icon: CalendarPlus },
     { href: "/lessons", label: "Lessons", icon: CalendarDays },
+    { href: "/reminders", label: "Reminders", icon: MessageSquare },
     { href: "/vehicles", label: "Vehicles", icon: CarFront },
+    { href: "/instructors", label: "Instructors", icon: GraduationCap },
     { href: "/invoices", label: "Invoices", icon: FileText },
   ],
   INSTRUCTOR: [
@@ -87,6 +93,7 @@ const menuByRole: Record<
   LEARNER: [
     { href: "/my-lessons", label: "My lessons", icon: CalendarDays },
     { href: "/booking", label: "Book lesson", icon: CalendarPlus },
+    { href: "/practice-test", label: "Practice", icon: ClipboardCheck },
     { href: "/my-invoices", label: "Bills", icon: FileText },
   ],
 };

@@ -30,6 +30,7 @@ type InstructorDto = {
   gender: string;
   workStart: string;
   workEnd: string;
+  hourlyRate: string;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -65,6 +66,7 @@ function toInstructorDto(instructor: InstructorWithUser): InstructorDto {
     gender: instructor.gender,
     workStart: instructor.workStart,
     workEnd: instructor.workEnd,
+    hourlyRate: instructor.hourlyRate.toFixed(2),
     status: instructor.status,
     createdAt: instructor.createdAt.toISOString(),
     updatedAt: instructor.updatedAt.toISOString(),
@@ -239,6 +241,9 @@ export async function updateInstructor(
         ...(input.gender !== undefined ? { gender: input.gender } : {}),
         ...(input.workStart !== undefined ? { workStart: input.workStart } : {}),
         ...(input.workEnd !== undefined ? { workEnd: input.workEnd } : {}),
+        ...(input.hourlyRate !== undefined
+          ? { hourlyRate: new Prisma.Decimal(input.hourlyRate) }
+          : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
       },
       include: { user: { select: { phone: true, email: true } } },

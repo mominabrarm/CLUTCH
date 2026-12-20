@@ -8,6 +8,7 @@ export const GET = withErrors(async (req: Request) => {
   const searchParams = new URL(req.url).searchParams;
   const query = listLearnersQuerySchema.parse({
     q: searchParams.get("q") ?? undefined,
+    llReady: searchParams.get("llReady") ?? undefined,
   });
   return ok(await listLearners(query));
 });

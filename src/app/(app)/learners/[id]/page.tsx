@@ -8,18 +8,23 @@ import {
   bookLicenceTest,
   convertLearner,
   createShareLink,
+  getAuthMe,
   getCourses,
   getInvoices,
   getLearner,
   getVehicles,
+  offerNextCourseEnquiry,
   recordLicenceTestResult,
+  updateLearner,
   uploadLearnerDocuments,
+  type AuthSession,
   type Course,
   type Invoice,
   type LearnerDetail,
   type TestResult,
   type Vehicle,
 } from "@/lib/api-client";
+import { DocumentChecklistCard } from "@/components/document-checklist";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -39,6 +44,7 @@ import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import {
   addDaysToDate,
   addMonthsToDate,
+  buildWhatsAppUrl,
   formatDateIST,
   formatDateInputIST,
   formatDateTimeIST,
@@ -63,11 +69,9 @@ const LEARNER_DETAIL_EVENT_TYPES: readonly LiveEventType[] = [
 ];
 
 const convertSchema = z.object({ courseId: z.string().min(1, "Choose a course.") });
-const documentSchema = z.object({
-  idProof: z.instanceof(File, { message: "Choose an ID proof." }),
-  addressProof: z.instanceof(File, { message: "Choose an address proof." }),
-  photo: z.instanceof(File, { message: "Choose a photo." }),
-});
+const ALLOWED_DOC_MIMES = new Set(["image/jpeg", "image/png", "application/pdf"]);
+const ALLOWED_PHOTO_MIMES = new Set(["image/jpeg", "image/png"]);
+const MAX_DOC_BYTES = 2 * 1024 * 1024;
 const licenceTestSchema = z.object({
   enrollmentId: z.string().min(1, "Choose an enrollment."),
   testDate: z.string().min(1, "Choose a test date."),
@@ -108,6 +112,7 @@ export default function LearnerDetailPage() {
   const params = useParams<{ id: string }>();
   const learnerId = params.id;
   const [learner, setLearner] = useState<LearnerDetail | null>(null);
+  const [session, setSession] = useState<AuthSession | null>(null);
   const [courses, setCourses] = useState<Course[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -135,12 +140,16 @@ export default function LearnerDetailPage() {
         setIsLoading(true);
         setError(null);
       }
-      const [learnerResult, courseResult, vehicleResult, invoiceResult] = await Promise.all([
-        getLearner(learnerId),
-        getCourses(),
-        getVehicles(),
-        getInvoices({ learnerId }),
-      ]);
+      const [sessionResult, learnerResult, courseResult, vehicleResult, invoiceResult] =
+        await Promise.all([
+          getAuthMe(),
+          getLearner(learnerId),
+          getCourses(),
+          getVehicles(),
+          getInvoices({ learnerId }),
+        ]);
+
+      if ("data" in sessionResult) setSession(sessionResult.data);
 
       if ("error" in learnerResult) {
         if (!silent) {
@@ -205,19 +214,40 @@ export default function LearnerDetailPage() {
     if (!learner) return;
     setUploadError(null);
     const form = event.currentTarget;
-    const data = new FormData(form);
-    const parsed = documentSchema.safeParse({
-      idProof: data.get("idProof"),
-      addressProof: data.get("addressProof"),
-      photo: data.get("photo"),
-    });
-    if (!parsed.success) {
-      setUploadError(parsed.error.issues[0]?.message ?? "Choose all three documents.");
+    const rawData = new FormData(form);
+    const payload = new FormData();
+    const checks: Array<{ key: string; label: string; allowed: Set<string> }> = [
+      { key: "idProof", label: "ID proof", allowed: ALLOWED_DOC_MIMES },
+      { key: "addressProof", label: "Address proof", allowed: ALLOWED_DOC_MIMES },
+      { key: "photo", label: "Photo", allowed: ALLOWED_PHOTO_MIMES },
+    ];
+    let fileCount = 0;
+    for (const check of checks) {
+      const value = rawData.get(check.key);
+      if (value instanceof File && value.size > 0) {
+        if (value.size > MAX_DOC_BYTES) {
+          setUploadError(`${check.label} must be 2 MB or smaller.`);
+          return;
+        }
+        if (!check.allowed.has(value.type)) {
+          setUploadError(
+            check.key === "photo"
+              ? `${check.label} must be a JPG or PNG image.`
+              : `${check.label} must be a JPG, PNG, or PDF file.`
+          );
+          return;
+        }
+        payload.set(check.key, value);
+        fileCount += 1;
+      }
+    }
+    if (fileCount === 0) {
+      setUploadError("Choose at least one document to upload.");
       return;
     }
 
     setUploading(true);
-    const result = await uploadLearnerDocuments(learner.id, data);
+    const result = await uploadLearnerDocuments(learner.id, payload);
     setUploading(false);
     if ("error" in result) {
       setUploadError(result.error.error.message);
@@ -306,6 +336,37 @@ export default function LearnerDetailPage() {
       setSuccess("Test failed recorded. Extra lessons and a retake test are allowed.");
     }
     await loadLearner();
+  }
+
+  async function handleOfferNextCourse() {
+    if (!learner) return;
+    setError(null);
+    setIsSaving(true);
+    const result = await offerNextCourseEnquiry(learner.id);
+    setIsSaving(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setSuccess(`Created an enquiry for ${result.data.nextCourseName} for ${learner.name}.`);
+  }
+
+  async function handleToggleFemalePreference(nextValue: boolean) {
+    if (!learner) return;
+    setError(null);
+    setIsSaving(true);
+    const result = await updateLearner(learner.id, { prefersWomanInstructor: nextValue });
+    setIsSaving(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setLearner(result.data);
+    setSuccess(
+      nextValue
+        ? "Preference saved: female instructors will be filtered by default."
+        : "Preference cleared: all instructors will be shown by default."
+    );
   }
 
   async function handleCreateShareLink() {
@@ -407,6 +468,15 @@ export default function LearnerDetailPage() {
   const eligibleForTest = learner.enrollments.filter(
     (enrollment) => enrollment.status === "COURSE_DONE" || enrollment.status === "FAILED"
   );
+  const passedEnrollment = learner.enrollments.find((enrollment) => enrollment.status === "PASSED");
+  const failedEnrollment = learner.enrollments.find((enrollment) => enrollment.status === "FAILED");
+  const nextCourseLabel = passedEnrollment
+    ? passedEnrollment.courseName.toLowerCase().includes("two-wheeler")
+      ? "Car Learner"
+      : "Refresher"
+    : "Refresher";
+  const showPassedCard = Boolean(passedEnrollment || offerNextCourse);
+  const canStaffAct = session?.role === "OWNER" || session?.role === "STAFF";
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
@@ -461,23 +531,68 @@ export default function LearnerDetailPage() {
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
       ) : null}
 
-      {offerNextCourse ? (
-        <Card className="border-l-4 border-l-indigo-600 bg-indigo-50/40">
+      {showPassedCard ? (
+        <Card className="border-l-4 border-l-emerald-600 bg-emerald-50/40">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                Licence passed — offer next course
+                Licence test passed — follow up with {learner.name}
               </p>
               <p className="mt-1 text-sm text-slate-600">
-                Recommend a refresher course or another vehicle category for {learner.name}.
+                Ask for a quick review on WhatsApp or create an enquiry for {nextCourseLabel}.
               </p>
             </div>
-            <Link
-              className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
-              href="/courses"
-            >
-              View courses
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <a
+                className="inline-flex min-h-11 items-center rounded-lg border border-green-300 bg-green-50 px-4 text-sm font-medium text-green-900 hover:bg-green-100"
+                href={buildWhatsAppUrl(
+                  learner.phone,
+                  `Congratulations ${learner.name} on passing your driving test! We would love a quick review of your experience with our school.`
+                )}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Ask for review
+              </a>
+              {canStaffAct ? (
+                <Button isLoading={isSaving} onClick={handleOfferNextCourse}>
+                  Offer next course ({nextCourseLabel})
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </Card>
+      ) : null}
+
+      {failedEnrollment && canStaffAct ? (
+        <Card className="border-l-4 border-l-amber-500 bg-amber-50/60">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-amber-950">
+                Test not passed yet — next steps
+              </p>
+              <p className="mt-1 text-sm text-amber-900">
+                Book extra practice lessons or schedule a retest when {learner.name} is ready.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                className="inline-flex min-h-11 items-center rounded-lg border border-amber-300 bg-white px-4 text-sm font-medium text-amber-950 hover:bg-amber-100"
+                href={`/booking?learnerId=${learner.id}`}
+              >
+                Book extra lessons
+              </Link>
+              <Button
+                onClick={() => {
+                  setTestEnrollmentId(failedEnrollment.id);
+                  setTestVehicleId(learner.mostUsedVehicleId ?? "");
+                  setTestError(null);
+                  setIsTestOpen(true);
+                }}
+              >
+                Book a retest
+              </Button>
+            </div>
           </div>
         </Card>
       ) : null}
@@ -492,17 +607,22 @@ export default function LearnerDetailPage() {
         <Card>
           <p className="text-[13px] font-medium text-slate-600">Documents</p>
           <div className="mt-2">
-            <Badge variant={learner.documentsComplete ? "success" : "warning"}>
-              {learner.documentsComplete ? "Complete" : "Missing"}
+            <Badge variant={learner.documentChecklist?.allComplete ?? learner.documentsComplete ? "success" : "warning"}>
+              {learner.documentChecklist?.allComplete ?? learner.documentsComplete
+                ? "All complete"
+                : "Documents pending"}
             </Badge>
           </div>
         </Card>
         <Card>
           <p className="text-[13px] font-medium text-slate-600">Test readiness</p>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge variant={learner.isReady ? "success" : "neutral"}>
               {learner.isReady ? "Ready for test" : "Not ready"}
             </Badge>
+            {learner.readyForLlTest ? (
+              <Badge variant="primary">Ready for LL test</Badge>
+            ) : null}
           </div>
         </Card>
         <Card>
@@ -512,6 +632,17 @@ export default function LearnerDetailPage() {
           </p>
         </Card>
       </div>
+
+      <DocumentChecklistCard
+        checklist={learner.documentChecklist}
+        documents={learner.documents}
+        onUploadClick={() => {
+          setUploadError(null);
+          setIsDocumentsOpen(true);
+        }}
+        signatureDataUrl={learner.enrollments.find((enr) => enr.signatureDataUrl)?.signatureDataUrl ?? null}
+        signedAt={learner.enrollments.find((enr) => enr.signedAt)?.signedAt ?? null}
+      />
 
       <Card>
         <h2 className="text-base font-semibold text-slate-900">
@@ -535,7 +666,22 @@ export default function LearnerDetailPage() {
           <div>
             <dt className="text-xs font-medium text-slate-600">Instructor preference</dt>
             <dd className="mt-1 text-sm text-slate-900">
-              {learner.prefersWomanInstructor ? "Prefers a woman instructor" : "No preference"}
+              {session?.role === "OWNER" || session?.role === "STAFF" ? (
+                <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-slate-900">
+                  <input
+                    checked={learner.prefersWomanInstructor}
+                    className="size-4 accent-primary"
+                    disabled={isSaving}
+                    onChange={(event) => handleToggleFemalePreference(event.target.checked)}
+                    type="checkbox"
+                  />
+                  <span>Prefers a woman instructor</span>
+                </label>
+              ) : learner.prefersWomanInstructor ? (
+                "Prefers a woman instructor"
+              ) : (
+                "No preference"
+              )}
             </dd>
           </div>
           <div>
@@ -564,6 +710,7 @@ export default function LearnerDetailPage() {
             <Button
               onClick={() => {
                 setTestEnrollmentId(eligibleForTest[0]?.id ?? "");
+                setTestVehicleId(learner.mostUsedVehicleId ?? "");
                 setTestError(null);
                 setIsTestOpen(true);
               }}
@@ -745,6 +892,36 @@ export default function LearnerDetailPage() {
       </Card>
 
       <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">Practice test history</h2>
+          <Badge variant={learner.readyForLlTest ? "primary" : "neutral"}>
+            {learner.readyForLlTest ? "Ready for LL test" : "Practice in progress"}
+          </Badge>
+        </div>
+        {learner.practiceAttempts && learner.practiceAttempts.length > 0 ? (
+          <ul className="mt-3 divide-y divide-slate-100">
+            {learner.practiceAttempts.map((attempt) => (
+              <li className="flex items-center justify-between gap-2 py-2.5 text-sm" key={attempt.id}>
+                <time className="text-slate-600 tabular-nums">
+                  {formatDateTimeIST(attempt.createdAt)}
+                </time>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-slate-900 tabular-nums">
+                    {attempt.score}/{attempt.total}
+                  </span>
+                  <Badge variant={attempt.passed ? "success" : "warning"}>
+                    {attempt.passed ? "Pass" : "Below pass"}
+                  </Badge>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-slate-600">No practice test attempts recorded yet.</p>
+        )}
+      </Card>
+
+      <Card>
         <h2 className="text-base font-semibold text-slate-900">Progress notes</h2>
         {learner.progressNotes.length ? (
           <ul className="mt-4 divide-y divide-slate-100">
@@ -844,33 +1021,33 @@ export default function LearnerDetailPage() {
         title="Upload learner documents"
       >
         <form className="space-y-4" onSubmit={handleUploadDocuments}>
+          <p className="text-xs text-slate-600">
+            Upload one or more files (JPG, PNG, or PDF, max 2 MB each). Originals are verified at the RTO.
+          </p>
           <label className="block space-y-1.5">
             <span className="text-sm font-medium text-slate-800">ID proof</span>
             <input
-              accept="image/*,.pdf"
+              accept="image/jpeg,image/png,.pdf"
               className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               name="idProof"
-              required
               type="file"
             />
           </label>
           <label className="block space-y-1.5">
             <span className="text-sm font-medium text-slate-800">Address proof</span>
             <input
-              accept="image/*,.pdf"
+              accept="image/jpeg,image/png,.pdf"
               className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               name="addressProof"
-              required
               type="file"
             />
           </label>
           <label className="block space-y-1.5">
             <span className="text-sm font-medium text-slate-800">Photo</span>
             <input
-              accept="image/*"
+              accept="image/jpeg,image/png"
               className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               name="photo"
-              required
               type="file"
             />
           </label>
@@ -931,19 +1108,28 @@ export default function LearnerDetailPage() {
             type="date"
             value={testDate}
           />
-          <Select
-            label="Vehicle (optional)"
-            onChange={(event) => setTestVehicleId(event.target.value)}
-            value={testVehicleId}
-          >
-            <option value="">Use the most-used vehicle</option>
-            {vehicles.map((vehicle) => (
-              <option key={vehicle.id} value={vehicle.id}>
-                {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} ({vehicle.registration}
-                )
-              </option>
-            ))}
-          </Select>
+          <div>
+            <Select
+              label="Vehicle"
+              onChange={(event) => setTestVehicleId(event.target.value)}
+              value={testVehicleId}
+            >
+              <option value="">Use the most-used vehicle</option>
+              {vehicles.map((vehicle) => (
+                <option key={vehicle.id} value={vehicle.id}>
+                  {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} ({vehicle.registration}
+                  )
+                </option>
+              ))}
+            </Select>
+            {learner.mostUsedVehicleId && testVehicleId === learner.mostUsedVehicleId ? (
+              <p className="mt-1.5 text-xs font-medium text-emerald-700">
+                {vehicles.find((v) => v.id === testVehicleId)?.type === "SCOOTER"
+                  ? "Same scooter they practised in"
+                  : "Same car they practised in"}
+              </p>
+            ) : null}
+          </div>
           {testError ? (
             <div className="space-y-2">
               <ErrorBanner

@@ -190,7 +190,16 @@ export default function EnquiriesPage() {
     {
       key: "source",
       header: "Source",
-      render: (enquiry) => formatEnumLabel(enquiry.source),
+      render: (enquiry) => (
+        <div>
+          <span>{formatEnumLabel(enquiry.source)}</span>
+          {enquiry.interestedCourseName ? (
+            <p className="text-xs font-medium text-indigo-700">
+              Next course: {enquiry.interestedCourseName}
+            </p>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: "status",
@@ -288,6 +297,11 @@ export default function EnquiriesPage() {
                   <p className="text-xs text-slate-600 tabular-nums">
                     {formatEnumLabel(enquiry.source)} · {formatDateTimeIST(enquiry.createdAt)}
                   </p>
+                  {enquiry.interestedCourseName ? (
+                    <p className="text-xs font-medium text-indigo-700">
+                      Next course: {enquiry.interestedCourseName}
+                    </p>
+                  ) : null}
                   {enquiry.lostReason ? (
                     <p className="text-xs text-slate-700">Lost reason: {enquiry.lostReason}</p>
                   ) : null}

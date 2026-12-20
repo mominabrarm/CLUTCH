@@ -211,13 +211,18 @@ export async function getKpis(range: KpiRange): Promise<KpisResult> {
         COUNT(*) FILTER (WHERE result = 'PASSED')::int AS "numerator",
         COUNT(*)::int AS "denominator"
       FROM licence_tests
-      WHERE attempt_number = 1 AND result IS NOT NULL
+      WHERE attempt_number = 1
+        AND result IS NOT NULL
+        AND test_date >= ${start}
+        AND test_date < ${end}
     `,
       prisma.$queryRaw<RatioRow[]>`
       SELECT
         COUNT(*) FILTER (WHERE status = 'CONVERTED')::int AS "numerator",
         COUNT(*)::int AS "denominator"
       FROM enquiries
+      WHERE created_at >= ${start}
+        AND created_at < ${end}
     `,
     ]);
 

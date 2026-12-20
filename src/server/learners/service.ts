@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { DocumentType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError, isUniqueConstraintError } from "@/lib/errors";
 import { firstName, publish } from "@/lib/events";
@@ -8,21 +8,19 @@ import { generateTemporaryPassword, hashPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
 import { getLearnerDues } from "@/server/billing/service";
 import { markConverted } from "@/server/enquiries/service";
+import { computeReadyForLlTest } from "@/lib/practice-questions";
 import type {
   ConvertLearnerInput,
   CreateLearnerInput,
   ListLearnersQuery,
+  SignEnrollmentInput,
+  UpdateLearnerInput,
   UploadDocumentsInput,
 } from "@/server/learners/schemas";
 
-const UPLOADS_ROOT = path.resolve(process.cwd(), "uploads", "learners");
-
-const MIME_EXTENSIONS = new Map<string, string>([
-  ["application/pdf", ".pdf"],
-  ["image/jpeg", ".jpg"],
-  ["image/png", ".png"],
-  ["image/webp", ".webp"],
-]);
+const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
+const ALLOWED_DOCUMENT_MIMES = new Set(["image/jpeg", "image/png", "application/pdf"]);
+const ALLOWED_PHOTO_MIMES = new Set(["image/jpeg", "image/png"]);
 
 const LEARNER_SELECT = {
   id: true,
@@ -90,28 +88,78 @@ function serializeLearner(learner: LearnerRecord) {
   };
 }
 
-async function saveDocumentFile(learnerId: string, baseName: string, file: File): Promise<string> {
-  const extension = MIME_EXTENSIONS.get(file.type);
-  if (!extension) {
-    throw new AppError("VALIDATION_FAILED", 400, "Upload a PDF, JPG, PNG, or WebP file.");
-  }
+function sanitizeFileName(name: string, fallback: string): string {
+  const base = path.basename(name || fallback).replace(/[\r\n"\\/]+/g, "_").trim();
+  return base.slice(0, 120) || fallback;
+}
 
-  const learnerDir = path.resolve(UPLOADS_ROOT, learnerId);
-  if (!learnerDir.startsWith(`${UPLOADS_ROOT}${path.sep}`)) {
+function computeDocumentChecklist(
+  docs: Array<{ type: DocumentType }>,
+  enrollments: Array<{ signedAt: Date | null }>
+) {
+  const idProof = docs.some((doc) => doc.type === "ID_PROOF");
+  const addressProof = docs.some((doc) => doc.type === "ADDRESS_PROOF");
+  const photo = docs.some((doc) => doc.type === "PHOTO");
+  const signed = enrollments.some((enr) => enr.signedAt !== null);
+  return {
+    idProof,
+    addressProof,
+    photo,
+    signed,
+    allComplete: idProof && addressProof && photo && signed,
+  };
+}
+
+async function syncLearnerDocumentsComplete(
+  tx: typeof prisma | Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  learnerId: string
+): Promise<boolean> {
+  const [docs, signedEnrollment] = await Promise.all([
+    tx.learnerDocument.findMany({
+      where: { learnerId },
+      select: { type: true },
+    }),
+    tx.enrollment.findFirst({
+      where: { learnerId, signedAt: { not: null } },
+      select: { id: true },
+    }),
+  ]);
+  const hasId = docs.some((d) => d.type === "ID_PROOF");
+  const hasAddress = docs.some((d) => d.type === "ADDRESS_PROOF");
+  const hasPhoto = docs.some((d) => d.type === "PHOTO");
+  const allComplete = hasId && hasAddress && hasPhoto && Boolean(signedEnrollment);
+  await tx.learner.update({
+    where: { id: learnerId },
+    data: { documentsComplete: allComplete },
+  });
+  return allComplete;
+}
+
+async function readValidatedDocumentBytes(
+  file: File,
+  type: DocumentType,
+  label: string
+): Promise<{ fileName: string; mimeType: string; bytes: Buffer }> {
+  const allowed = type === "PHOTO" ? ALLOWED_PHOTO_MIMES : ALLOWED_DOCUMENT_MIMES;
+  if (!allowed.has(file.type)) {
     throw new AppError(
       "VALIDATION_FAILED",
       400,
-      "Could not save the document because the learner link is invalid."
+      type === "PHOTO"
+        ? `${label} must be a JPG or PNG image.`
+        : `${label} must be a JPG, PNG, or PDF file.`
     );
   }
-
-  await mkdir(learnerDir, { recursive: true });
-  const fileName = `${baseName}${extension}`;
-  const targetPath = path.join(learnerDir, fileName);
-  const content = Buffer.from(await file.arrayBuffer());
-  await writeFile(targetPath, content);
-
-  return `uploads/learners/${learnerId}/${fileName}`;
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.length === 0) {
+    throw new AppError("VALIDATION_FAILED", 400, `${label} cannot be empty.`);
+  }
+  if (bytes.length > MAX_DOCUMENT_BYTES) {
+    throw new AppError("VALIDATION_FAILED", 400, `${label} must be 2 MB or smaller.`);
+  }
+  const ext = file.type === "application/pdf" ? ".pdf" : file.type === "image/png" ? ".png" : ".jpg";
+  const fileName = sanitizeFileName(file.name, `${type.toLowerCase()}${ext}`);
+  return { fileName, mimeType: file.type, bytes };
 }
 
 export async function listLearners(query: ListLearnersQuery) {
@@ -161,10 +209,18 @@ export async function listLearners(query: ListLearnersQuery) {
           },
         },
       },
+      practiceAttempts: {
+        orderBy: { createdAt: "desc" },
+        take: 2,
+        select: {
+          score: true,
+          total: true,
+        },
+      },
     },
   });
 
-  const items = learners.map((learner) => {
+  const allItems = learners.map((learner) => {
     const active = learner.enrollments[0];
     const ratings = learner.lessons
       .map((lesson) => lesson.progressNote?.rating)
@@ -177,6 +233,7 @@ export async function listLearners(query: ListLearnersQuery) {
       status: learner.status,
       documentsComplete: learner.documentsComplete,
       isReady: computeIsReady(ratings),
+      readyForLlTest: computeReadyForLlTest(learner.practiceAttempts),
       llrIssueDate: learner.llrIssueDate ? learner.llrIssueDate.toISOString() : null,
       ...(active
         ? {
@@ -191,6 +248,9 @@ export async function listLearners(query: ListLearnersQuery) {
         : {}),
     };
   });
+
+  const onlyLlReady = query.llReady === "1" || query.llReady === "true";
+  const items = onlyLlReady ? allItems.filter((item) => item.readyForLlTest) : allItems;
 
   return { items };
 }
@@ -242,6 +302,8 @@ export async function getLearnerById(learnerId: string, session: Session) {
           courseId: true,
           lessonsRemaining: true,
           status: true,
+          signatureDataUrl: true,
+          signedAt: true,
           createdAt: true,
           updatedAt: true,
           course: {
@@ -256,6 +318,26 @@ export async function getLearnerById(learnerId: string, session: Session) {
               includesLicenceService: true,
             },
           },
+        },
+      },
+      documents: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          type: true,
+          fileName: true,
+          mimeType: true,
+          createdAt: true,
+        },
+      },
+      practiceAttempts: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          score: true,
+          total: true,
+          passed: true,
+          createdAt: true,
         },
       },
       lessons: {
@@ -314,6 +396,8 @@ export async function getLearnerById(learnerId: string, session: Session) {
     courseId: enrollment.courseId,
     lessonsRemaining: enrollment.lessonsRemaining,
     status: enrollment.status,
+    signatureDataUrl: enrollment.signatureDataUrl,
+    signedAt: enrollment.signedAt ? enrollment.signedAt.toISOString() : null,
     createdAt: enrollment.createdAt.toISOString(),
     updatedAt: enrollment.updatedAt.toISOString(),
     course: {
@@ -379,9 +463,47 @@ export async function getLearnerById(learnerId: string, session: Session) {
 
   const ratings = progressNotes.map((note) => note.rating);
   const dues = await getLearnerDues(prisma, learnerId);
+  const documentChecklist = computeDocumentChecklist(learner.documents, learner.enrollments);
+  const documents = learner.documents.map((doc) => ({
+    id: doc.id,
+    type: doc.type,
+    fileName: doc.fileName,
+    mimeType: doc.mimeType,
+    createdAt: doc.createdAt.toISOString(),
+    url: `/api/learners/${learnerId}/documents/${doc.id}`,
+  }));
+
+  const practiceAttempts = learner.practiceAttempts.map((attempt) => ({
+    id: attempt.id,
+    score: attempt.score,
+    total: attempt.total,
+    passed: attempt.passed,
+    createdAt: attempt.createdAt.toISOString(),
+  }));
+
+  const vehicleUsageCounts = new Map<string, number>();
+  const completedLessons = learner.lessons.filter((lesson) => lesson.status === "COMPLETED");
+  const usageSource = completedLessons.length > 0 ? completedLessons : learner.lessons;
+  for (const lesson of usageSource) {
+    vehicleUsageCounts.set(lesson.vehicleId, (vehicleUsageCounts.get(lesson.vehicleId) ?? 0) + 1);
+  }
+  let mostUsedVehicleId: string | null = null;
+  let mostUsedCount = 0;
+  for (const [vid, count] of vehicleUsageCounts.entries()) {
+    if (count > mostUsedCount) {
+      mostUsedCount = count;
+      mostUsedVehicleId = vid;
+    }
+  }
 
   return {
     ...serializeLearner(learner),
+    documentsComplete: documentChecklist.allComplete,
+    documents,
+    documentChecklist,
+    practiceAttempts,
+    readyForLlTest: computeReadyForLlTest(learner.practiceAttempts),
+    mostUsedVehicleId,
     enrollments,
     lessons,
     progressNotes,
@@ -505,45 +627,184 @@ export async function convertLearner(learnerId: string, input: ConvertLearnerInp
   }
 }
 
-export async function uploadLearnerDocuments(learnerId: string, input: UploadDocumentsInput) {
+export async function updateLearner(
+  learnerId: string,
+  input: UpdateLearnerInput,
+  session: Session
+) {
   const existing = await prisma.learner.findUnique({
     where: { id: learnerId },
-    select: {
-      id: true,
-      idProofPath: true,
-      addressProofPath: true,
-      photoPath: true,
+    select: { id: true },
+  });
+  if (!existing) {
+    throw new AppError("NOT_FOUND", 404, "We could not find that learner.");
+  }
+
+  await prisma.learner.update({
+    where: { id: learnerId },
+    data: {
+      ...(input.prefersWomanInstructor !== undefined
+        ? { prefersWomanInstructor: input.prefersWomanInstructor }
+        : {}),
+      ...(input.pickupAddress !== undefined ? { pickupAddress: input.pickupAddress } : {}),
+      ...(input.address !== undefined ? { address: input.address } : {}),
+      ...(input.llrIssueDate !== undefined
+        ? { llrIssueDate: input.llrIssueDate ? new Date(input.llrIssueDate) : null }
+        : {}),
     },
+  });
+
+  return getLearnerById(learnerId, session);
+}
+
+export async function uploadLearnerDocuments(
+  learnerId: string,
+  input: UploadDocumentsInput,
+  session: Session
+) {
+  if (session.role === "LEARNER" && (!session.learnerId || session.learnerId !== learnerId)) {
+    throw new AppError("FORBIDDEN", 403, "You can only upload documents to your own profile.");
+  }
+
+  const existing = await prisma.learner.findUnique({
+    where: { id: learnerId },
+    select: { id: true },
   });
 
   if (!existing) {
     throw new AppError("NOT_FOUND", 404, "We could not find that learner.");
   }
 
-  const idProofPath = input.idProof
-    ? await saveDocumentFile(learnerId, "id-proof", input.idProof)
-    : existing.idProofPath;
-  const addressProofPath = input.addressProof
-    ? await saveDocumentFile(learnerId, "address-proof", input.addressProof)
-    : existing.addressProofPath;
-  const photoPath = input.photo
-    ? await saveDocumentFile(learnerId, "photo", input.photo)
-    : existing.photoPath;
+  const uploads: Array<{
+    type: DocumentType;
+    fileName: string;
+    mimeType: string;
+    bytes: Buffer;
+  }> = [];
 
-  const isDocumentsComplete = Boolean(idProofPath && addressProofPath && photoPath);
+  if (input.idProof) {
+    uploads.push({
+      type: "ID_PROOF",
+      ...(await readValidatedDocumentBytes(input.idProof, "ID_PROOF", "ID proof")),
+    });
+  }
+  if (input.addressProof) {
+    uploads.push({
+      type: "ADDRESS_PROOF",
+      ...(await readValidatedDocumentBytes(input.addressProof, "ADDRESS_PROOF", "Address proof")),
+    });
+  }
+  if (input.photo) {
+    uploads.push({
+      type: "PHOTO",
+      ...(await readValidatedDocumentBytes(input.photo, "PHOTO", "Photo")),
+    });
+  }
 
-  const updated = await prisma.learner.update({
-    where: { id: learnerId },
-    data: {
-      idProofPath,
-      addressProofPath,
-      photoPath,
-      documentsComplete: isDocumentsComplete,
-    },
-    select: LEARNER_SELECT,
+  if (uploads.length === 0) {
+    throw new AppError("VALIDATION_FAILED", 400, "Upload at least one document.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const upload of uploads) {
+      await tx.learnerDocument.upsert({
+        where: { learnerId_type: { learnerId, type: upload.type } },
+        update: {
+          fileName: upload.fileName,
+          mimeType: upload.mimeType,
+          bytes: upload.bytes,
+          uploadedById: session.userId,
+          createdAt: new Date(),
+        },
+        create: {
+          learnerId,
+          type: upload.type,
+          fileName: upload.fileName,
+          mimeType: upload.mimeType,
+          bytes: upload.bytes,
+          uploadedById: session.userId,
+        },
+      });
+    }
+
+    await syncLearnerDocumentsComplete(tx, learnerId);
   });
 
-  return serializeLearner(updated);
+  return getLearnerById(learnerId, session);
+}
+
+export async function getLearnerDocumentFile(
+  learnerId: string,
+  docId: string,
+  session: Session
+) {
+  if (session.role === "LEARNER" && (!session.learnerId || session.learnerId !== learnerId)) {
+    throw new AppError("FORBIDDEN", 403, "You can only view your own documents.");
+  }
+
+  const doc = await prisma.learnerDocument.findFirst({
+    where: { id: docId, learnerId },
+    select: {
+      fileName: true,
+      mimeType: true,
+      bytes: true,
+    },
+  });
+
+  if (!doc) {
+    throw new AppError("NOT_FOUND", 404, "We could not find that document.");
+  }
+
+  return doc;
+}
+
+export async function signEnrollment(
+  enrollmentId: string,
+  input: SignEnrollmentInput,
+  session: Session
+) {
+  const result = await prisma.$transaction(async (tx) => {
+    const enrollment = await tx.enrollment.findUnique({
+      where: { id: enrollmentId },
+      select: { id: true, learnerId: true },
+    });
+    if (!enrollment) {
+      throw new AppError("NOT_FOUND", 404, "We could not find that enrollment.");
+    }
+    if (
+      session.role === "LEARNER" &&
+      (!session.learnerId || session.learnerId !== enrollment.learnerId)
+    ) {
+      throw new AppError("FORBIDDEN", 403, "You can only sign your own enrollment.");
+    }
+
+    const signedAt = new Date();
+    const updated = await tx.enrollment.update({
+      where: { id: enrollmentId },
+      data: {
+        signatureDataUrl: input.signatureDataUrl,
+        signedAt,
+      },
+      select: {
+        id: true,
+        learnerId: true,
+        signatureDataUrl: true,
+        signedAt: true,
+      },
+    });
+
+    const documentsComplete = await syncLearnerDocumentsComplete(tx, enrollment.learnerId);
+
+    return {
+      enrollmentId: updated.id,
+      learnerId: updated.learnerId,
+      signatureDataUrl: updated.signatureDataUrl,
+      signedAt: updated.signedAt ? updated.signedAt.toISOString() : null,
+      documentsComplete,
+    };
+  });
+
+  return result;
 }
 
 const SHARE_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;

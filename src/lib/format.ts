@@ -141,3 +141,9 @@ export function formatVehicleLabel(vehicleName: string, makeModel?: string | nul
   const model = makeModel?.trim();
   return model ? `${vehicleName} · ${model}` : vehicleName;
 }
+
+export function buildWhatsAppUrl(phone: string, message: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const normalized = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+}

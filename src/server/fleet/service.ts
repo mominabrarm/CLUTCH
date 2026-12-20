@@ -1,4 +1,5 @@
 import { Prisma, Vehicle, VehicleStatus } from "@prisma/client";
+import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { publish } from "@/lib/events";
@@ -8,7 +9,11 @@ import type {
   UpdateVehicleInput,
   UpdateVehicleStatusInput,
 } from "@/server/fleet/schemas";
-import { listFutureScheduledLessonsForVehicle, type LessonDto } from "@/server/scheduling/service";
+import {
+  listFutureScheduledLessonsForVehicle,
+  moveLesson,
+  type LessonDto,
+} from "@/server/scheduling/service";
 
 const ALLOWED_VEHICLE_TRANSITIONS: Record<VehicleStatus, VehicleStatus[]> = {
   AVAILABLE: ["IN_SERVICE", "BREAKDOWN"],
@@ -376,4 +381,222 @@ export async function recordVehicleCost(
   });
 
   return toVehicleCostDto(created);
+}
+
+export type RescueLessonDto = {
+  id: string;
+  learnerId: string;
+  learnerName: string;
+  learnerPhone: string;
+  instructorId: string;
+  instructorName: string;
+  vehicleId: string;
+  vehicleName: string;
+  vehicleRegistration: string;
+  vehicleType: string;
+  startsAt: string;
+  endsAt: string;
+  freeVehicles: Array<{
+    id: string;
+    registration: string;
+    vehicleName: string;
+    makeModel: string | null;
+  }>;
+};
+
+export async function getVehicleRescueLessons(vehicleId: string): Promise<{
+  vehicle: VehicleDto;
+  items: RescueLessonDto[];
+}> {
+  const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId } });
+  if (!vehicle) {
+    throw new AppError("NOT_FOUND", 404, "Vehicle not found");
+  }
+
+  const [futureLessons, candidateVehicles] = await Promise.all([
+    prisma.lesson.findMany({
+      where: {
+        vehicleId,
+        status: "SCHEDULED",
+        startsAt: { gt: new Date() },
+      },
+      include: {
+        learner: { select: { name: true, phone: true } },
+        instructor: { select: { name: true } },
+      },
+      orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.vehicle.findMany({
+      where: {
+        id: { not: vehicleId },
+        type: vehicle.type,
+        status: "AVAILABLE",
+      },
+      orderBy: { registration: "asc" },
+      select: { id: true, registration: true, nickname: true, makeModel: true },
+    }),
+  ]);
+
+  let busyLessons: Array<{ vehicleId: string; startsAt: Date; endsAt: Date }> = [];
+  if (futureLessons.length > 0 && candidateVehicles.length > 0) {
+    const minStart = futureLessons[0]!.startsAt;
+    const maxEnd = new Date(Math.max(...futureLessons.map((lesson) => lesson.endsAt.getTime())));
+    busyLessons = await prisma.lesson.findMany({
+      where: {
+        vehicleId: { in: candidateVehicles.map((v) => v.id) },
+        status: { in: ["SCHEDULED", "COMPLETED", "NO_SHOW"] },
+        startsAt: { lt: maxEnd },
+        endsAt: { gt: minStart },
+      },
+      select: { vehicleId: true, startsAt: true, endsAt: true },
+    });
+  }
+
+  const items: RescueLessonDto[] = futureLessons.map((lesson) => {
+    const startMs = lesson.startsAt.getTime();
+    const endMs = lesson.endsAt.getTime();
+    const freeVehicles = candidateVehicles
+      .filter(
+        (candidate) =>
+          !busyLessons.some(
+            (busy) =>
+              busy.vehicleId === candidate.id &&
+              busy.startsAt.getTime() < endMs &&
+              busy.endsAt.getTime() > startMs
+          )
+      )
+      .map((candidate) => ({
+        id: candidate.id,
+        registration: candidate.registration,
+        vehicleName: candidate.nickname ?? candidate.registration,
+        makeModel: candidate.makeModel,
+      }));
+
+    return {
+      id: lesson.id,
+      learnerId: lesson.learnerId,
+      learnerName: lesson.learner.name,
+      learnerPhone: lesson.learner.phone,
+      instructorId: lesson.instructorId,
+      instructorName: lesson.instructor.name,
+      vehicleId: vehicle.id,
+      vehicleName: vehicleDisplayName(vehicle),
+      vehicleRegistration: vehicle.registration,
+      vehicleType: vehicle.type,
+      startsAt: lesson.startsAt.toISOString(),
+      endsAt: lesson.endsAt.toISOString(),
+      freeVehicles,
+    };
+  });
+
+  return { vehicle: toVehicleDto(vehicle), items };
+}
+
+export async function rescueVehicleLessons(
+  vehicleId: string,
+  input: { lessonId?: string; targetVehicleId?: string; moveAll?: boolean },
+  session: Session
+): Promise<{
+  moved: Array<{
+    lessonId: string;
+    learnerName: string;
+    startsAt: string;
+    vehicleId: string;
+    vehicleName: string;
+  }>;
+  failed: Array<{
+    lessonId: string;
+    learnerName: string;
+    startsAt: string;
+    reason: string;
+  }>;
+}> {
+  const { items } = await getVehicleRescueLessons(vehicleId);
+  const targets = input.moveAll
+    ? items
+    : items.filter((item) => item.id === input.lessonId);
+
+  if (targets.length === 0) {
+    if (!input.moveAll && input.lessonId) {
+      throw new AppError("NOT_FOUND", 404, "We could not find that future lesson on this vehicle.");
+    }
+    return { moved: [], failed: [] };
+  }
+
+  const moved: Array<{
+    lessonId: string;
+    learnerName: string;
+    startsAt: string;
+    vehicleId: string;
+    vehicleName: string;
+  }> = [];
+  const failed: Array<{
+    lessonId: string;
+    learnerName: string;
+    startsAt: string;
+    reason: string;
+  }> = [];
+
+  const assignedByVehicle = new Map<string, Array<{ startMs: number; endMs: number }>>();
+
+  for (const lesson of targets) {
+    const startMs = new Date(lesson.startsAt).getTime();
+    const endMs = new Date(lesson.endsAt).getTime();
+
+    const pickVehicleId = (): string | null => {
+      if (input.targetVehicleId && !input.moveAll) {
+        return input.targetVehicleId;
+      }
+      const chosen = lesson.freeVehicles.find((candidate) => {
+        const reserved = assignedByVehicle.get(candidate.id) ?? [];
+        return !reserved.some((slot) => slot.startMs < endMs && slot.endMs > startMs);
+      });
+      return chosen?.id ?? null;
+    };
+
+    const chosenVehicleId = pickVehicleId();
+    if (!chosenVehicleId) {
+      const reason = `No free ${lesson.vehicleType === "CAR" ? "car" : "scooter"} available at this time.`;
+      if (!input.moveAll) {
+        throw new AppError("VALIDATION_FAILED", 422, reason);
+      }
+      failed.push({
+        lessonId: lesson.id,
+        learnerName: lesson.learnerName,
+        startsAt: lesson.startsAt,
+        reason,
+      });
+      continue;
+    }
+
+    try {
+      const updated = await moveLesson(lesson.id, { vehicleId: chosenVehicleId }, session);
+      const list = assignedByVehicle.get(chosenVehicleId) ?? [];
+      list.push({ startMs, endMs });
+      assignedByVehicle.set(chosenVehicleId, list);
+      moved.push({
+        lessonId: updated.id,
+        learnerName: updated.learnerName,
+        startsAt: updated.startsAt,
+        vehicleId: updated.vehicleId,
+        vehicleName: updated.vehicleName,
+      });
+    } catch (error) {
+      if (!input.moveAll) {
+        throw error;
+      }
+      const reason =
+        error instanceof AppError
+          ? error.message
+          : "Could not move this lesson due to a scheduling constraint.";
+      failed.push({
+        lessonId: lesson.id,
+        learnerName: lesson.learnerName,
+        startsAt: lesson.startsAt,
+        reason,
+      });
+    }
+  }
+
+  return { moved, failed };
 }

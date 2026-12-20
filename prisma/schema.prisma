@@ -104,37 +104,60 @@ enum TestResult {
   FAILED
 }
 
+enum DocumentType {
+  ID_PROOF
+  ADDRESS_PROOF
+  PHOTO
+}
+
 model User {
-  id                 String      @id @default(cuid())
+  id                 String            @id @default(cuid())
   name               String
-  phone              String      @unique
-  email              String?     @unique
-  passwordHash       String      @map("password_hash")
+  phone              String            @unique
+  email              String?           @unique
+  passwordHash       String            @map("password_hash")
   role               Role
-  isActive           Boolean     @default(true) @map("is_active")
-  mustChangePassword Boolean     @default(true) @map("must_change_password")
-  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  isActive           Boolean           @default(true) @map("is_active")
+  mustChangePassword Boolean           @default(true) @map("must_change_password")
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
   instructor         Instructor?
   learner            Learner?
+  uploadedDocuments  LearnerDocument[] @relation("UploadedLearnerDocuments")
 
   @@map("users")
 }
 
 model Instructor {
-  id        String           @id @default(cuid())
-  userId    String           @unique @map("user_id")
-  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
-  name      String
-  gender    Gender
-  workStart String           @map("work_start")
-  workEnd   String           @map("work_end")
-  status    InstructorStatus @default(ACTIVE)
-  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  lessons   Lesson[]
+  id         String            @id @default(cuid())
+  userId     String            @unique @map("user_id")
+  user       User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  name       String
+  gender     Gender
+  workStart  String            @map("work_start")
+  workEnd    String            @map("work_end")
+  hourlyRate Decimal           @default(0) @map("hourly_rate") @db.Decimal(10, 2)
+  status     InstructorStatus  @default(ACTIVE)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lessons    Lesson[]
+  leaves     InstructorLeave[]
 
   @@map("instructors")
+}
+
+model InstructorLeave {
+  id           String     @id @default(cuid())
+  instructorId String     @map("instructor_id")
+  instructor   Instructor @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+  fromDate     DateTime   @map("from_date") @db.Date
+  toDate       DateTime   @map("to_date") @db.Date
+  reason       String?
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([instructorId, fromDate, toDate])
+  @@map("instructor_leaves")
 }
 
 model Vehicle {
@@ -194,11 +217,44 @@ model Learner {
   updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   enrollments            Enrollment[]
   lessons                Lesson[]
-  enquiry                Enquiry?
+  enquiries              Enquiry[]
   licenceTests           LicenceTest[]
   shareLinks             ShareLink[]
+  documents              LearnerDocument[]
+  practiceAttempts       PracticeAttempt[]
 
   @@map("learners")
+}
+
+model LearnerDocument {
+  id           String       @id @default(cuid())
+  learnerId    String       @map("learner_id")
+  learner      Learner      @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  type         DocumentType
+  fileName     String       @map("file_name")
+  mimeType     String       @map("mime_type")
+  bytes        Bytes
+  uploadedById String       @map("uploaded_by_id")
+  uploadedBy   User         @relation("UploadedLearnerDocuments", fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([learnerId, type])
+  @@index([learnerId])
+  @@map("learner_documents")
+}
+
+model PracticeAttempt {
+  id        String   @id @default(cuid())
+  learnerId String   @map("learner_id")
+  learner   Learner  @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  score     Int
+  total     Int      @default(15)
+  passed    Boolean
+  answers   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([learnerId, createdAt])
+  @@map("practice_attempts")
 }
 
 model Enrollment {
@@ -209,6 +265,8 @@ model Enrollment {
   course           Course           @relation(fields: [courseId], references: [id], onDelete: Restrict)
   lessonsRemaining Int              @map("lessons_remaining")
   status           EnrollmentStatus @default(ACTIVE)
+  signatureDataUrl String?          @map("signature_data_url")
+  signedAt         DateTime?        @map("signed_at") @db.Timestamptz(3)
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   lessons          Lesson[]
@@ -236,6 +294,7 @@ model Lesson {
   isExtra       Boolean       @default(false) @map("is_extra")
   chargeAmount  Decimal       @default(0) @map("charge_amount") @db.Decimal(12, 2)
   pickupAddress String?       @map("pickup_address")
+  remindedAt    DateTime?     @map("reminded_at") @db.Timestamptz(3)
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   progressNote  ProgressNote?
@@ -320,15 +379,17 @@ model Payment {
 }
 
 model Enquiry {
-  id         String        @id @default(cuid())
-  learnerId  String        @unique @map("learner_id")
-  learner    Learner       @relation(fields: [learnerId], references: [id], onDelete: Restrict)
-  source     EnquirySource
-  status     EnquiryStatus @default(NEW)
-  lostReason String?       @map("lost_reason")
-  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                   String        @id @default(cuid())
+  learnerId            String        @map("learner_id")
+  learner              Learner       @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  source               EnquirySource
+  status               EnquiryStatus @default(NEW)
+  lostReason           String?       @map("lost_reason")
+  interestedCourseName String?       @map("interested_course_name")
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  @@index([learnerId])
   @@index([status, createdAt])
   @@map("enquiries")
 }
@@ -382,6 +443,18 @@ model ShareLink {
 
   @@index([learnerId])
   @@map("share_links")
+}
+
+model ReportShareLink {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  range     String
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("report_share_links")
 }
 
 model SchoolProfile {

@@ -19,13 +19,17 @@ import {
   getProgressNotes,
   getPublicSchoolProfile,
   moveLesson,
+  signEnrollment,
+  uploadLearnerDocuments,
   type Invoice,
   type LearnerDetail,
   type Lesson,
   type ProgressNote,
   type PublicSchoolProfile,
 } from "@/lib/api-client";
+import { DocumentChecklistCard } from "@/components/document-checklist";
 import { CancelLessonDialog, renderOverlapErrorMessage } from "@/components/lesson-board";
+import { SignaturePad } from "@/components/signature-pad";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -86,6 +90,11 @@ export default function MyLessonsPage() {
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveError, setMoveError] = useState<{ code?: string; message: ReactNode } | null>(null);
+  const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
+  const [isSignOpen, setIsSignOpen] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSigning, setIsSigning] = useState(false);
 
   const loadWorkspace = useCallback(async (silent = false) => {
     if (!silent) {
@@ -253,6 +262,75 @@ export default function MyLessonsPage() {
     await loadWorkspace();
   }
 
+  async function handleUploadDocuments(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!learner) return;
+    setUploadError(null);
+    const rawData = new FormData(event.currentTarget);
+    const payload = new FormData();
+    const docTypes = new Set(["image/jpeg", "image/png", "application/pdf"]);
+    const photoTypes = new Set(["image/jpeg", "image/png"]);
+    const maxBytes = 2 * 1024 * 1024;
+    const checks: Array<{ key: string; label: string; allowed: Set<string> }> = [
+      { key: "idProof", label: "ID proof", allowed: docTypes },
+      { key: "addressProof", label: "Address proof", allowed: docTypes },
+      { key: "photo", label: "Photo", allowed: photoTypes },
+    ];
+    let count = 0;
+    for (const check of checks) {
+      const value = rawData.get(check.key);
+      if (value instanceof File && value.size > 0) {
+        if (value.size > maxBytes) {
+          setUploadError(`${check.label} must be 2 MB or smaller.`);
+          return;
+        }
+        if (!check.allowed.has(value.type)) {
+          setUploadError(
+            check.key === "photo"
+              ? `${check.label} must be a JPG or PNG image.`
+              : `${check.label} must be a JPG, PNG, or PDF file.`
+          );
+          return;
+        }
+        payload.set(check.key, value);
+        count += 1;
+      }
+    }
+    if (count === 0) {
+      setUploadError("Choose at least one document to upload.");
+      return;
+    }
+    setIsUploading(true);
+    const result = await uploadLearnerDocuments(learner.id, payload);
+    setIsUploading(false);
+    if ("error" in result) {
+      setUploadError(result.error.error.message);
+      return;
+    }
+    setLearner(result.data);
+    setIsDocumentsOpen(false);
+    setSuccess("Documents uploaded.");
+  }
+
+  async function handleSaveSignature(dataUrl: string) {
+    const targetEnrollment = learner?.activeEnrollment ?? learner?.enrollments[0];
+    if (!targetEnrollment) return;
+    setError(null);
+    setIsSigning(true);
+    const result = await signEnrollment(targetEnrollment.id, { signatureDataUrl: dataUrl });
+    setIsSigning(false);
+    if ("error" in result) {
+      setError({
+        code: result.error.error.code,
+        message: result.error.error.message,
+      });
+      return;
+    }
+    setIsSignOpen(false);
+    setSuccess("Enrollment signature saved.");
+    await loadWorkspace(true);
+  }
+
   if (isLoading) {
     return (
       <div className="flex min-h-64 items-center justify-center">
@@ -273,12 +351,20 @@ export default function MyLessonsPage() {
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         action={
-          <Link
-            className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
-            href="/booking"
-          >
-            Book lesson
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              href="/practice-test"
+            >
+              Practice test
+            </Link>
+            <Link
+              className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
+              href="/booking"
+            >
+              Book lesson
+            </Link>
+          </div>
         }
         description={
           schoolProfile
@@ -382,6 +468,20 @@ export default function MyLessonsPage() {
           )}
         </Card>
       </div>
+
+      {learner ? (
+        <DocumentChecklistCard
+          checklist={learner.documentChecklist}
+          documents={learner.documents}
+          onSignClick={activeEnrollment ? () => setIsSignOpen(true) : undefined}
+          onUploadClick={() => {
+            setUploadError(null);
+            setIsDocumentsOpen(true);
+          }}
+          signatureDataUrl={learner.enrollments.find((enr) => enr.signatureDataUrl)?.signatureDataUrl ?? null}
+          signedAt={learner.enrollments.find((enr) => enr.signedAt)?.signedAt ?? null}
+        />
+      ) : null}
 
       <Card>
         <h2 className="text-base font-semibold text-slate-900">Upcoming and recent lessons</h2>
@@ -522,6 +622,66 @@ export default function MyLessonsPage() {
             </div>
           </form>
         ) : null}
+      </Modal>
+      <Modal
+        isOpen={isDocumentsOpen}
+        onClose={() => setIsDocumentsOpen(false)}
+        title="Upload your documents"
+      >
+        <form className="space-y-4" onSubmit={handleUploadDocuments}>
+          <p className="text-xs text-slate-600">
+            JPG, PNG, or PDF up to 2 MB each. You can upload one document at a time. Originals are
+            verified at the RTO.
+          </p>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-800">ID proof</span>
+            <input
+              accept="image/jpeg,image/png,.pdf"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              name="idProof"
+              type="file"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-800">Address proof</span>
+            <input
+              accept="image/jpeg,image/png,.pdf"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              name="addressProof"
+              type="file"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-800">Photo</span>
+            <input
+              accept="image/jpeg,image/png"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              name="photo"
+              type="file"
+            />
+          </label>
+          {uploadError ? <ErrorBanner message={uploadError} tone="warning" /> : null}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button onClick={() => setIsDocumentsOpen(false)} variant="secondary">
+              Cancel
+            </Button>
+            <Button isLoading={isUploading} type="submit">
+              Upload
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={isSignOpen}
+        onClose={() => setIsSignOpen(false)}
+        title="Sign enrollment"
+      >
+        <SignaturePad
+          isSaving={isSigning}
+          onCancel={() => setIsSignOpen(false)}
+          onSave={handleSaveSignature}
+        />
       </Modal>
     </div>
   );

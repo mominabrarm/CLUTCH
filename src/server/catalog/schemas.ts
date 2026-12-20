@@ -47,6 +47,7 @@ export const updateInstructorSchema = z
     gender: z.enum(["FEMALE", "MALE", "OTHER"]).optional(),
     workStart: hhmmTime.optional(),
     workEnd: hhmmTime.optional(),
+    hourlyRate: decimalAmount.optional(),
     status: z.enum(["ACTIVE", "ON_LEAVE"]).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {

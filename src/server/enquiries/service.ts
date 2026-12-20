@@ -28,6 +28,7 @@ function formatEnquiryItem(enquiry: EnquiryWithLearner) {
     source: enquiry.source,
     status: enquiry.status,
     lostReason: enquiry.lostReason,
+    interestedCourseName: enquiry.interestedCourseName,
     createdAt: enquiry.createdAt.toISOString(),
   };
 }

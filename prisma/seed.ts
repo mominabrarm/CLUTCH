@@ -66,6 +66,7 @@ type InstructorSeed = {
   gender: Gender;
   workStart: string;
   workEnd: string;
+  hourlyRate: string;
   status: InstructorStatus;
 };
 
@@ -79,6 +80,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "FEMALE",
     workStart: "06:00",
     workEnd: "13:00",
+    hourlyRate: "400.00",
     status: "ACTIVE",
   },
   {
@@ -90,6 +92,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "MALE",
     workStart: "07:00",
     workEnd: "15:00",
+    hourlyRate: "380.00",
     status: "ON_LEAVE",
   },
   {
@@ -101,6 +104,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "FEMALE",
     workStart: "06:00",
     workEnd: "13:00",
+    hourlyRate: "350.00",
     status: "ACTIVE",
   },
   {
@@ -112,6 +116,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "MALE",
     workStart: "07:00",
     workEnd: "15:00",
+    hourlyRate: "360.00",
     status: "ACTIVE",
   },
   {
@@ -123,6 +128,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "MALE",
     workStart: "06:00",
     workEnd: "13:00",
+    hourlyRate: "350.00",
     status: "ACTIVE",
   },
   {
@@ -134,6 +140,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "FEMALE",
     workStart: "13:00",
     workEnd: "20:00",
+    hourlyRate: "400.00",
     status: "ACTIVE",
   },
   {
@@ -145,6 +152,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "MALE",
     workStart: "10:00",
     workEnd: "18:00",
+    hourlyRate: "375.00",
     status: "ACTIVE",
   },
   {
@@ -156,6 +164,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "FEMALE",
     workStart: "10:00",
     workEnd: "18:00",
+    hourlyRate: "350.00",
     status: "ACTIVE",
   },
   {
@@ -167,6 +176,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "MALE",
     workStart: "13:00",
     workEnd: "20:00",
+    hourlyRate: "360.00",
     status: "ACTIVE",
   },
   {
@@ -178,6 +188,7 @@ const INSTRUCTOR_SEEDS: InstructorSeed[] = [
     gender: "MALE",
     workStart: "13:00",
     workEnd: "20:00",
+    hourlyRate: "320.00",
     status: "ACTIVE",
   },
 ];
@@ -366,6 +377,7 @@ async function seedInstructors(passwordHash: string): Promise<void> {
         gender: inst.gender,
         workStart: inst.workStart,
         workEnd: inst.workEnd,
+        hourlyRate: new Prisma.Decimal(inst.hourlyRate),
         status: inst.status,
       },
       create: {
@@ -375,6 +387,7 @@ async function seedInstructors(passwordHash: string): Promise<void> {
         gender: inst.gender,
         workStart: inst.workStart,
         workEnd: inst.workEnd,
+        hourlyRate: new Prisma.Decimal(inst.hourlyRate),
         status: inst.status,
       },
     });
@@ -1017,6 +1030,48 @@ async function seedLessonsAndNotes(): Promise<void> {
       chargeAmount: "0.00",
       pickupAddress: "Paud Road, Kothrud",
     },
+    {
+      id: "lesson-rajesh-tomorrow-leave",
+      learnerId: "learner-dues",
+      enrollmentId: "enr-dues",
+      instructorId: "inst-rajesh",
+      vehicleId: "veh-car-06",
+      startsAt: istDateAt(1, 10, 0),
+      endsAt: istDateAt(1, 10, 45),
+      status: "SCHEDULED" as const,
+      isTrial: false,
+      isExtra: true,
+      chargeAmount: "450.00",
+      pickupAddress: "Central Avenue, Kalyani Nagar",
+    },
+    {
+      id: "lesson-car7-rescue-1",
+      learnerId: "learner-llr-20",
+      enrollmentId: "enr-llr-20",
+      instructorId: "inst-suresh",
+      vehicleId: "veh-car-07",
+      startsAt: istDateAt(1, 11, 0),
+      endsAt: istDateAt(1, 11, 45),
+      status: "SCHEDULED" as const,
+      isTrial: false,
+      isExtra: true,
+      chargeAmount: "450.00",
+      pickupAddress: "Baner High Street",
+    },
+    {
+      id: "lesson-car7-rescue-2",
+      learnerId: "learner-dues",
+      enrollmentId: "enr-dues",
+      instructorId: "inst-amit",
+      vehicleId: "veh-car-07",
+      startsAt: istDateAt(2, 16, 0),
+      endsAt: istDateAt(2, 16, 45),
+      status: "SCHEDULED" as const,
+      isTrial: false,
+      isExtra: true,
+      chargeAmount: "450.00",
+      pickupAddress: "Central Avenue, Kalyani Nagar",
+    },
   ];
 
   for (const lesson of lessons) {
@@ -1632,6 +1687,176 @@ async function seedShareLink(): Promise<void> {
   });
 }
 
+const SAMPLE_PDF_BYTES = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", "utf8");
+const SAMPLE_PNG_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+  "base64"
+);
+const SAMPLE_SIGNATURE_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+
+async function seedDocumentsAndSignatures(): Promise<void> {
+  const completeLearnerIds = [
+    { learnerId: "learner-aarav", enrollmentId: "enr-aarav" },
+    { learnerId: "learner-llr-20", enrollmentId: "enr-llr-20" },
+    { learnerId: "learner-llr-31", enrollmentId: "enr-llr-31" },
+    { learnerId: "learner-llr-190", enrollmentId: "enr-llr-190" },
+    { learnerId: "learner-dues", enrollmentId: "enr-dues" },
+    { learnerId: "learner-expiring-3d", enrollmentId: "enr-expiring-3d" },
+    { learnerId: "learner-prefers-woman", enrollmentId: "enr-prefers-woman" },
+    { learnerId: "learner-meera-slot", enrollmentId: "enr-meera-slot" },
+    { learnerId: "learner-refresher", enrollmentId: "enr-refresher" },
+    { learnerId: "learner-pass-first", enrollmentId: "enr-pass-first" },
+    { learnerId: "learner-pass-retry", enrollmentId: "enr-pass-retry" },
+  ];
+
+  for (const item of completeLearnerIds) {
+    const docs = [
+      {
+        type: "ID_PROOF" as const,
+        fileName: `${item.learnerId}-id.pdf`,
+        mimeType: "application/pdf",
+        bytes: SAMPLE_PDF_BYTES,
+      },
+      {
+        type: "ADDRESS_PROOF" as const,
+        fileName: `${item.learnerId}-address.pdf`,
+        mimeType: "application/pdf",
+        bytes: SAMPLE_PDF_BYTES,
+      },
+      {
+        type: "PHOTO" as const,
+        fileName: `${item.learnerId}-photo.png`,
+        mimeType: "image/png",
+        bytes: SAMPLE_PNG_BYTES,
+      },
+    ];
+    for (const doc of docs) {
+      await prisma.learnerDocument.upsert({
+        where: { learnerId_type: { learnerId: item.learnerId, type: doc.type } },
+        update: {
+          fileName: doc.fileName,
+          mimeType: doc.mimeType,
+          bytes: doc.bytes,
+          uploadedById: "user-staff",
+        },
+        create: {
+          learnerId: item.learnerId,
+          type: doc.type,
+          fileName: doc.fileName,
+          mimeType: doc.mimeType,
+          bytes: doc.bytes,
+          uploadedById: "user-staff",
+        },
+      });
+    }
+    await prisma.enrollment.update({
+      where: { id: item.enrollmentId },
+      data: {
+        signatureDataUrl: SAMPLE_SIGNATURE_DATA_URL,
+        signedAt: daysAgo(14),
+      },
+    });
+    await prisma.learner.update({
+      where: { id: item.learnerId },
+      data: { documentsComplete: true },
+    });
+  }
+
+  // Leave Karan Verma (learner-no-llr) with only ID proof so Documents pending shows clearly.
+  await prisma.learnerDocument.upsert({
+    where: { learnerId_type: { learnerId: "learner-no-llr", type: "ID_PROOF" } },
+    update: {
+      fileName: "karan-id.pdf",
+      mimeType: "application/pdf",
+      bytes: SAMPLE_PDF_BYTES,
+      uploadedById: "user-staff",
+    },
+    create: {
+      learnerId: "learner-no-llr",
+      type: "ID_PROOF",
+      fileName: "karan-id.pdf",
+      mimeType: "application/pdf",
+      bytes: SAMPLE_PDF_BYTES,
+      uploadedById: "user-staff",
+    },
+  });
+  await prisma.learner.update({
+    where: { id: "learner-no-llr" },
+    data: { documentsComplete: false },
+  });
+}
+
+async function seedPracticeAttempts(): Promise<void> {
+  const attempts = [
+    // Aarav Mehta: last 2 attempts >= 12/15 -> Ready for LL test.
+    {
+      id: "practice-aarav-1",
+      learnerId: "learner-aarav",
+      score: 13,
+      total: 15,
+      passed: true,
+      createdAt: daysAgo(3),
+    },
+    {
+      id: "practice-aarav-2",
+      learnerId: "learner-aarav",
+      score: 14,
+      total: 15,
+      passed: true,
+      createdAt: daysAgo(1),
+    },
+    // Riya Sharma: NOT ready (scores below 12/15).
+    {
+      id: "practice-riya-1",
+      learnerId: "learner-llr-20",
+      score: 7,
+      total: 15,
+      passed: false,
+      createdAt: daysAgo(2),
+    },
+    {
+      id: "practice-riya-2",
+      learnerId: "learner-llr-20",
+      score: 10,
+      total: 15,
+      passed: true,
+      createdAt: daysAgo(1),
+    },
+  ];
+
+  for (const attempt of attempts) {
+    await prisma.practiceAttempt.upsert({
+      where: { id: attempt.id },
+      update: attempt,
+      create: attempt,
+    });
+  }
+}
+
+async function seedInstructorLeaves(): Promise<void> {
+  const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+  const tomorrowDateOnly = new Date(
+    Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() + 1)
+  );
+  await prisma.instructorLeave.upsert({
+    where: { id: "leave-rajesh-tomorrow" },
+    update: {
+      instructorId: "inst-rajesh",
+      fromDate: tomorrowDateOnly,
+      toDate: tomorrowDateOnly,
+      reason: "Personal leave",
+    },
+    create: {
+      id: "leave-rajesh-tomorrow",
+      instructorId: "inst-rajesh",
+      fromDate: tomorrowDateOnly,
+      toDate: tomorrowDateOnly,
+      reason: "Personal leave",
+    },
+  });
+}
+
 async function seedSchoolProfile(): Promise<void> {
   await prisma.schoolProfile.upsert({
     where: { id: "school-profile-default" },
@@ -1689,6 +1914,9 @@ async function main(): Promise<void> {
   await seedVehicleCosts();
   await seedLicenceTests();
   await seedShareLink();
+  await seedDocumentsAndSignatures();
+  await seedPracticeAttempts();
+  await seedInstructorLeaves();
 
   const summary = [
     `Seeded ${bulkCount} historical lessons across past 60 days.`,

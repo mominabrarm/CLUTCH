@@ -9,12 +9,16 @@ import {
   getAllowedVehicleStatusTargets,
   getAuthMe,
   getVehicleCosts,
+  getVehicleRescueLessons,
   getVehicles,
   reportVehicleBreakdown,
+  rescueVehicleLessons,
   updateVehicle,
   updateVehicleStatus,
   type AuthSession,
   type Lesson,
+  type RescueLesson,
+  type RescueResult,
   type Vehicle,
   type VehicleCost,
   type VehicleCostType,
@@ -36,11 +40,13 @@ import { Table, type TableColumn } from "@/components/ui/table";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 import {
+  buildWhatsAppUrl,
   formatDateIST,
   formatDateTimeIST,
   formatDateTimeInputIST,
   formatEnumLabel,
   formatRupees,
+  formatTimeIST,
   formatVehicleLabel,
   toIstIsoFromDateTimeInput,
 } from "@/lib/format";
@@ -72,6 +78,10 @@ export default function VehicleDetailPage() {
   const [costs, setCosts] = useState<VehicleCost[]>([]);
   const [totalCost, setTotalCost] = useState("0.00");
   const [affectedLessons, setAffectedLessons] = useState<Lesson[] | null>(null);
+  const [rescueLessons, setRescueLessons] = useState<RescueLesson[]>([]);
+  const [selectedRescueVehicle, setSelectedRescueVehicle] = useState<Record<string, string>>({});
+  const [rescueResult, setRescueResult] = useState<RescueResult | null>(null);
+  const [rescueBusyId, setRescueBusyId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
@@ -116,6 +126,24 @@ export default function VehicleDetailPage() {
       } else {
         const found = vehiclesResult.data.items.find((item) => item.id === vehicleId) ?? null;
         setVehicle(found);
+        const role = "data" in sessionResult ? sessionResult.data.role : null;
+        if (found?.status === "BREAKDOWN" && (role === "OWNER" || role === "STAFF")) {
+          const rescueRes = await getVehicleRescueLessons(vehicleId);
+          if ("data" in rescueRes) {
+            setRescueLessons(rescueRes.data.items);
+            setSelectedRescueVehicle((prev) => {
+              const next: Record<string, string> = {};
+              for (const item of rescueRes.data.items) {
+                const current = prev[item.id];
+                const valid = current && item.freeVehicles.some((v) => v.id === current);
+                next[item.id] = valid ? current : (item.freeVehicles[0]?.id ?? "");
+              }
+              return next;
+            });
+          }
+        } else {
+          setRescueLessons([]);
+        }
       }
       if ("data" in costsResult) {
         setCosts(costsResult.data.items);
@@ -171,6 +199,46 @@ export default function VehicleDetailPage() {
     setAffectedLessons(result.data.affectedLessons);
     setSuccess(`${result.data.vehicle.vehicleName} · Breakdown reported.`);
     await loadVehicle();
+  }
+
+  async function handleMoveSingleRescue(lesson: RescueLesson) {
+    if (!vehicle) return;
+    setError(null);
+    setRescueResult(null);
+    setRescueBusyId(lesson.id);
+    const targetVehicleId = selectedRescueVehicle[lesson.id] || lesson.freeVehicles[0]?.id;
+    const result = await rescueVehicleLessons(vehicle.id, {
+      lessonId: lesson.id,
+      targetVehicleId,
+    });
+    setRescueBusyId(null);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    const moved = result.data.moved[0];
+    if (moved) {
+      setSuccess(`Moved ${lesson.learnerName}'s lesson to ${moved.vehicleName}.`);
+    }
+    await loadVehicle(true);
+  }
+
+  async function handleMoveAllRescue() {
+    if (!vehicle) return;
+    setError(null);
+    setRescueResult(null);
+    setRescueBusyId("ALL");
+    const result = await rescueVehicleLessons(vehicle.id, { moveAll: true });
+    setRescueBusyId(null);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    setRescueResult(result.data);
+    if (result.data.moved.length > 0) {
+      setSuccess(`Moved ${result.data.moved.length} lesson(s) to free vehicles.`);
+    }
+    await loadVehicle(true);
   }
 
   async function handleSaveDetails(event: FormEvent<HTMLFormElement>) {
@@ -346,7 +414,120 @@ export default function VehicleDetailPage() {
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
       ) : null}
 
-      {affectedLessons !== null ? (
+      {vehicle.status === "BREAKDOWN" && canManageFleet ? (
+        <Card className="border-l-4 border-l-amber-500 bg-amber-50/60">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-amber-950">Breakdown rescue</h2>
+              <Badge variant="warning">{rescueLessons.length} future lesson(s)</Badge>
+            </div>
+            {rescueLessons.length > 0 ? (
+              <Button
+                isLoading={rescueBusyId === "ALL"}
+                onClick={handleMoveAllRescue}
+                size="small"
+              >
+                Move all
+              </Button>
+            ) : null}
+          </div>
+
+          {rescueResult ? (
+            <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-white p-3 text-sm">
+              <p className="font-medium text-slate-900">
+                Moved {rescueResult.moved.length} lesson(s)
+                {rescueResult.failed.length > 0
+                  ? ` · ${rescueResult.failed.length} could not be moved`
+                  : " — all future lessons rescued."}
+              </p>
+              {rescueResult.failed.length > 0 ? (
+                <ul className="list-disc space-y-1 pl-5 text-xs text-amber-900">
+                  {rescueResult.failed.map((item) => (
+                    <li key={item.lessonId}>
+                      <span className="font-medium">{item.learnerName}</span> (
+                      {formatDateTimeIST(item.startsAt)}): {item.reason}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {rescueLessons.length > 0 ? (
+            <ul className="mt-3 divide-y divide-amber-200 rounded-lg border border-amber-200 bg-white">
+              {rescueLessons.map((lesson) => {
+                const chosen = lesson.freeVehicles.find(
+                  (v) => v.id === (selectedRescueVehicle[lesson.id] ?? lesson.freeVehicles[0]?.id)
+                );
+                const message = `Hi ${lesson.learnerName}, ${vehicle.vehicleName} is out for repair. Your driving lesson on ${formatDateTimeIST(lesson.startsAt)} with ${lesson.instructorName}${chosen ? ` is being moved to ${formatVehicleLabel(chosen.vehicleName, chosen.makeModel)} (${chosen.registration})` : " needs a quick vehicle update"}. Please confirm if you have any questions.`;
+                return (
+                  <li
+                    className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    key={lesson.id}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 tabular-nums">
+                        {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {lesson.learnerName} · {lesson.instructorName}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {lesson.freeVehicles.length > 0 ? (
+                        <>
+                          <select
+                            aria-label={`Free vehicle for ${lesson.learnerName}`}
+                            className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800"
+                            onChange={(event) =>
+                              setSelectedRescueVehicle((prev) => ({
+                                ...prev,
+                                [lesson.id]: event.target.value,
+                              }))
+                            }
+                            value={selectedRescueVehicle[lesson.id] ?? lesson.freeVehicles[0]?.id ?? ""}
+                          >
+                            {lesson.freeVehicles.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {formatVehicleLabel(v.vehicleName, v.makeModel)} ({v.registration})
+                              </option>
+                            ))}
+                          </select>
+                          <Button
+                            isLoading={rescueBusyId === lesson.id}
+                            onClick={() => handleMoveSingleRescue(lesson)}
+                            size="small"
+                          >
+                            {vehicle.type === "CAR" ? "Move to a free car" : "Move to a free scooter"}
+                          </Button>
+                        </>
+                      ) : (
+                        <Badge variant="warning">
+                          No free {vehicle.type === "CAR" ? "car" : "scooter"} at this time
+                        </Badge>
+                      )}
+                      <a
+                        className="inline-flex min-h-9 items-center rounded-lg border border-green-300 bg-green-50 px-3 text-xs font-medium text-green-900 hover:bg-green-100"
+                        href={buildWhatsAppUrl(lesson.learnerPhone, message)}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        Tell learner on WhatsApp
+                      </a>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-amber-900">
+              No future scheduled lessons remain on {vehicle.vehicleName}.
+            </p>
+          )}
+        </Card>
+      ) : null}
+
+      {affectedLessons !== null && vehicle.status !== "BREAKDOWN" ? (
         <Card className="border-l-4 border-l-red-600 bg-red-50/60">
           <h2 className="text-base font-semibold text-red-900">Affected scheduled lessons</h2>
           {affectedLessons.length ? (

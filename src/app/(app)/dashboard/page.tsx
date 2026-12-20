@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Download } from "lucide-react";
+import { Download, Share2 } from "lucide-react";
 import {
+  createReportShareLink,
   exportKpis,
   getAlerts,
   getCourses,
@@ -23,6 +24,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { KpiCard } from "@/components/ui/kpi-card";
+import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -73,6 +75,9 @@ export default function DashboardPage() {
   } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  const [isSharingReport, setIsSharingReport] = useState(false);
+  const [shareReportUrl, setShareReportUrl] = useState<string | null>(null);
+  const [copiedReport, setCopiedReport] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(
@@ -184,6 +189,22 @@ export default function DashboardPage() {
     URL.revokeObjectURL(url);
   }
 
+  async function handleShareReport() {
+    setError(null);
+    setCopiedReport(false);
+    setIsSharingReport(true);
+    const result = await createReportShareLink(range);
+    setIsSharingReport(false);
+    if ("error" in result) {
+      setError(result.error.error.message);
+      return;
+    }
+    const url = result.data.url.startsWith("http")
+      ? result.data.url
+      : `${window.location.origin}${result.data.url}`;
+    setShareReportUrl(url);
+  }
+
   const debtorColumns: TableColumn<Kpis["topDebtors"][number]>[] = [
     {
       key: "name",
@@ -237,6 +258,10 @@ export default function DashboardPage() {
                 ))}
               </select>
             </label>
+            <Button isLoading={isSharingReport} onClick={handleShareReport} variant="secondary">
+              <Share2 aria-hidden="true" className="size-4" />
+              Share report
+            </Button>
             <Button isLoading={isExporting} onClick={handleExport} variant="secondary">
               <Download aria-hidden="true" className="size-4" />
               Export CSV
@@ -615,6 +640,41 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+      <Modal
+        isOpen={Boolean(shareReportUrl)}
+        onClose={() => setShareReportUrl(null)}
+        title={`Share ${rangeLabels[range].toLowerCase()} report`}
+      >
+        {shareReportUrl ? (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              This read-only summary link expires in 30 days. Individual learner names and dues are
+              omitted for privacy.
+            </p>
+            <a
+              className="block break-all text-sm font-medium text-primary underline"
+              href={shareReportUrl}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              {shareReportUrl}
+            </a>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                onClick={() => {
+                  navigator.clipboard?.writeText(shareReportUrl);
+                  setCopiedReport(true);
+                }}
+                variant="secondary"
+              >
+                {copiedReport ? "Copied ✓" : "Copy link"}
+              </Button>
+              <Button onClick={() => setShareReportUrl(null)}>Done</Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

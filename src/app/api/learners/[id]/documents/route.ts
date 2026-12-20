@@ -4,8 +4,8 @@ import { extractDocumentFields, uploadDocumentsSchema } from "@/server/learners/
 import { uploadLearnerDocuments } from "@/server/learners/service";
 
 export const POST = withErrors(async (req: Request, context: { params: { id: string } }) => {
-  await requireSession(["OWNER", "STAFF"]);
+  const session = await requireSession(["OWNER", "STAFF", "LEARNER"]);
   const formData = await req.formData();
   const input = uploadDocumentsSchema.parse(extractDocumentFields(formData));
-  return ok(await uploadLearnerDocuments(context.params.id, input));
+  return ok(await uploadLearnerDocuments(context.params.id, input, session));
 });

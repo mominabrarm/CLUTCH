@@ -164,6 +164,7 @@ function BookingContent() {
   const [dayLessons, setDayLessons] = useState<Lesson[]>([]);
   const [selectedInstructorId, setSelectedInstructorId] = useState("");
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
+  const [femaleOnly, setFemaleOnly] = useState(false);
   const [allowAnySelection, setAllowAnySelection] = useState(false);
   const [vehicleTypeFilter, setVehicleTypeFilter] = useState<"ALL" | Vehicle["type"]>("ALL");
   const [pickupAddress, setPickupAddress] = useState("");
@@ -424,6 +425,7 @@ function BookingContent() {
         if (selfLearnerResult && "data" in selfLearnerResult) {
           setLearners([selfLearnerResult.data]);
           setSelectedLearnerDetail(selfLearnerResult.data);
+          setFemaleOnly(selfLearnerResult.data.prefersWomanInstructor);
           setDurationInput(String(getDefaultDuration(selfLearnerResult.data, false)));
         }
       }
@@ -467,6 +469,7 @@ function BookingContent() {
         const isProspect = result.data.status === "PROSPECT";
         setIsTrial(isProspect);
         setSelectedLearnerDetail(result.data);
+        setFemaleOnly(result.data.prefersWomanInstructor);
         setDurationInput(String(getDefaultDuration(result.data, isProspect)));
       }
     }
@@ -522,6 +525,7 @@ function BookingContent() {
         learnerId: activeLearnerId,
         startsAt: startsAtIso,
         durationMinutes: durationCheck.minutes,
+        femaleOnly: isStaffOrOwner ? femaleOnly : undefined,
       });
       if (requestId !== availabilityReqIdRef.current) return;
 
@@ -584,8 +588,10 @@ function BookingContent() {
       date,
       durationCheck.error,
       durationCheck.minutes,
+      femaleOnly,
       instructorsById,
       isOverrideMode,
+      isStaffOrOwner,
       session,
       startTime,
       startTimeError,
@@ -648,6 +654,8 @@ function BookingContent() {
       durationMinutes: durationCheck.minutes,
       pickupAddress: pickupAddress.trim() || undefined,
       isTrial: session?.role === "LEARNER" || !isSelectedProspect ? false : isTrial,
+      allowAnyInstructorGender:
+        isStaffOrOwner && selectedLearnerDetail?.prefersWomanInstructor && !femaleOnly,
     });
     setIsBooking(false);
 
@@ -772,6 +780,8 @@ function BookingContent() {
       durationMinutes: durationCheck.minutes,
       pickupAddress: pickupAddress.trim() || undefined,
       isTrial: session?.role === "LEARNER" || !isSelectedProspect ? false : isTrial,
+      allowAnyInstructorGender:
+        isStaffOrOwner && selectedLearnerDetail?.prefersWomanInstructor && !femaleOnly,
     });
     setIsBooking(false);
 
@@ -1182,6 +1192,21 @@ function BookingContent() {
                     Book as trial lesson
                   </label>
                 ) : null}
+                <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
+                  <input
+                    checked={femaleOnly}
+                    className="size-4 accent-primary"
+                    onChange={(event) => {
+                      setFemaleOnly(event.target.checked);
+                      setSelectedInstructorId("");
+                      setError(null);
+                      setOverlapBanner(null);
+                    }}
+                    type="checkbox"
+                  />
+                  Female instructors only
+                  {selectedLearnerDetail?.prefersWomanInstructor ? " (learner preference)" : ""}
+                </label>
                 <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
                   <input
                     checked={allowAnySelection}

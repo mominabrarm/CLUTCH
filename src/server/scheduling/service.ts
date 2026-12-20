@@ -73,6 +73,8 @@ export type LessonDto = {
   isExtra: boolean;
   chargeAmount: string;
   pickupAddress: string | null;
+  remindedAt?: string | null;
+  needsNewInstructor?: boolean;
   lessonNumber: number | null;
   lessonCount: number | null;
 };
@@ -229,6 +231,22 @@ function toIstDateString(date: Date): string {
   const month = String(ist.getUTCMonth() + 1).padStart(2, "0");
   const day = String(ist.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function istDateOnlyFromDate(date: Date): Date {
+  return new Date(`${toIstDateString(date)}T00:00:00.000Z`);
+}
+
+function istDateOnlyFromString(dateStr: string): Date {
+  return new Date(`${dateStr}T00:00:00.000Z`);
+}
+
+function isDateOnLeave(
+  dateOnly: Date,
+  leave: { fromDate: Date; toDate: Date }
+): boolean {
+  const t = dateOnly.getTime();
+  return leave.fromDate.getTime() <= t && leave.toDate.getTime() >= t;
 }
 
 function istDateBoundsUtc(dateStr: string): { dayMidnightUtcMs: number } {
@@ -495,8 +513,10 @@ async function formatLessons(lessons: LessonWithRelations[]): Promise<LessonDto[
   const enrollmentIds = Array.from(
     new Set(lessons.map((l) => l.enrollmentId).filter((id): id is string => id !== null))
   );
+  const instructorIds = Array.from(new Set(lessons.map((l) => l.instructorId)));
 
   const ordinalByLessonId = new Map<string, number>();
+  const leavesByInstructor = new Map<string, Array<{ fromDate: Date; toDate: Date }>>();
   if (enrollmentIds.length > 0) {
     const countedLessons = await prisma.lesson.findMany({
       where: {
@@ -517,6 +537,18 @@ async function formatLessons(lessons: LessonWithRelations[]): Promise<LessonDto[
     }
   }
 
+  if (instructorIds.length > 0) {
+    const leaves = await prisma.instructorLeave.findMany({
+      where: { instructorId: { in: instructorIds } },
+      select: { instructorId: true, fromDate: true, toDate: true },
+    });
+    for (const leave of leaves) {
+      const list = leavesByInstructor.get(leave.instructorId) ?? [];
+      list.push({ fromDate: leave.fromDate, toDate: leave.toDate });
+      leavesByInstructor.set(leave.instructorId, list);
+    }
+  }
+
   return lessons.map((lesson) => {
     const lessonCount =
       lesson.isTrial || !lesson.enrollment ? null : lesson.enrollment.course.lessonCount;
@@ -526,6 +558,12 @@ async function formatLessons(lessons: LessonWithRelations[]): Promise<LessonDto[
       lesson.enrollmentId !== null &&
       lesson.status !== "CANCELLED_FREE";
     const lessonNumber = isCounted ? (ordinalByLessonId.get(lesson.id) ?? null) : null;
+    const lessonDateOnly = istDateOnlyFromDate(lesson.startsAt);
+    const needsNewInstructor =
+      lesson.status === "SCHEDULED" &&
+      (leavesByInstructor.get(lesson.instructorId) ?? []).some((leave) =>
+        isDateOnLeave(lessonDateOnly, leave)
+      );
 
     return {
       id: lesson.id,
@@ -545,6 +583,8 @@ async function formatLessons(lessons: LessonWithRelations[]): Promise<LessonDto[
       isExtra: lesson.isExtra,
       chargeAmount: lesson.chargeAmount.toFixed(2),
       pickupAddress: lesson.pickupAddress,
+      remindedAt: lesson.remindedAt ? lesson.remindedAt.toISOString() : null,
+      needsNewInstructor,
       lessonNumber,
       lessonCount,
     };
@@ -563,10 +603,20 @@ async function validateSchedulingConstraints(params: {
   startsAt: Date;
   durationMinutes: number;
   expectedVehicleType: VehicleType;
+  ignoreGenderPreference?: boolean;
   tx: Prisma.TransactionClient;
 }): Promise<{ endsAt: Date }> {
-  const [instructor, vehicle, schedule] = await Promise.all([
+  const targetDateOnly = istDateOnlyFromDate(params.startsAt);
+  const [instructor, leaveRecord, vehicle, schedule] = await Promise.all([
     params.tx.instructor.findUnique({ where: { id: params.instructorId } }),
+    params.tx.instructorLeave.findFirst({
+      where: {
+        instructorId: params.instructorId,
+        fromDate: { lte: targetDateOnly },
+        toDate: { gte: targetDateOnly },
+      },
+      select: { id: true },
+    }),
     params.tx.vehicle.findUnique({ where: { id: params.vehicleId } }),
     getSchoolScheduleSettings(params.tx),
   ]);
@@ -577,10 +627,20 @@ async function validateSchedulingConstraints(params: {
   if (!vehicle) {
     throw new AppError("NOT_FOUND", 404, "Vehicle not found");
   }
-  if (instructor.status !== "ACTIVE") {
-    throw new AppError("VALIDATION_FAILED", 422, "Instructor is currently on leave");
+  if (instructor.status !== "ACTIVE" || leaveRecord) {
+    throw new AppError(
+      "VALIDATION_FAILED",
+      422,
+      leaveRecord
+        ? `${instructor.name} is on leave on ${toIstDateString(params.startsAt)}.`
+        : "Instructor is currently on leave"
+    );
   }
-  if (params.learner.prefersWomanInstructor && instructor.gender !== "FEMALE") {
+  if (
+    !params.ignoreGenderPreference &&
+    params.learner.prefersWomanInstructor &&
+    instructor.gender !== "FEMALE"
+  ) {
     throw new AppError("VALIDATION_FAILED", 422, "Learner prefers a woman instructor");
   }
   if (vehicle.status !== "AVAILABLE") {
@@ -718,13 +778,21 @@ async function findFreeSlotsForLearnerDate(params: {
   const windowStart = new Date(dayMidnightUtcMs + bounds.openMinutes * MINUTE_MS);
   const windowEnd = new Date(dayMidnightUtcMs + bounds.closeMinutes * MINUTE_MS);
 
-  const [instructors, vehicles, dayLessons] = await Promise.all([
+  const targetDateOnly = istDateOnlyFromString(params.dateStr);
+  const [rawInstructors, leaveRecords, vehicles, dayLessons] = await Promise.all([
     prisma.instructor.findMany({
       where: {
         status: "ACTIVE",
         ...(learner.prefersWomanInstructor ? { gender: "FEMALE" } : {}),
       },
       orderBy: { name: "asc" },
+    }),
+    prisma.instructorLeave.findMany({
+      where: {
+        fromDate: { lte: targetDateOnly },
+        toDate: { gte: targetDateOnly },
+      },
+      select: { instructorId: true },
     }),
     prisma.vehicle.findMany({
       where: { status: "AVAILABLE", type: vehicleType },
@@ -746,6 +814,8 @@ async function findFreeSlotsForLearnerDate(params: {
       },
     }),
   ]);
+  const onLeaveIds = new Set(leaveRecords.map((leave) => leave.instructorId));
+  const instructors = rawInstructors.filter((inst) => !onLeaveIds.has(inst.id));
 
   const learnerWindows = dayLessons.filter((l) => l.learnerId === params.learnerId);
   const byInstructor = new Map<string, { startsAt: Date; endsAt: Date }[]>();
@@ -886,14 +956,27 @@ export async function getAvailability(
     return { instructors: [], vehicles: [], reason, suggestions };
   }
 
-  const [instructors, vehicles, overlappingLessons] = await Promise.all([
+  const filterFemaleOnly =
+    input.femaleOnly !== undefined
+      ? input.femaleOnly === "true" || input.femaleOnly === "1"
+      : learner.prefersWomanInstructor;
+
+  const targetDateOnly = istDateOnlyFromDate(startsAt);
+  const [rawInstructors, leaveRecords, vehicles, overlappingLessons] = await Promise.all([
     prisma.instructor.findMany({
       where: {
         status: "ACTIVE",
-        ...(learner.prefersWomanInstructor ? { gender: "FEMALE" } : {}),
+        ...(filterFemaleOnly ? { gender: "FEMALE" } : {}),
       },
       orderBy: { name: "asc" },
       select: { id: true, name: true, gender: true, workStart: true, workEnd: true },
+    }),
+    prisma.instructorLeave.findMany({
+      where: {
+        fromDate: { lte: targetDateOnly },
+        toDate: { gte: targetDateOnly },
+      },
+      select: { instructorId: true },
     }),
     prisma.vehicle.findMany({
       where: { status: "AVAILABLE", type: vehicleType },
@@ -925,6 +1008,8 @@ export async function getAvailability(
       },
     }),
   ]);
+  const onLeaveIds = new Set(leaveRecords.map((leave) => leave.instructorId));
+  const instructors = rawInstructors.filter((inst) => !onLeaveIds.has(inst.id));
 
   const learnerClash = overlappingLessons.find((lesson) => lesson.learnerId === learnerId);
   if (learnerClash) {
@@ -965,9 +1050,14 @@ export async function getAvailability(
     const rangeText = formatTimeRangeIst(startsAt, endsAt);
     let reason: string;
     if (instructors.length === 0) {
-      reason = learner.prefersWomanInstructor
-        ? "No woman instructor is active right now."
-        : "No active instructor is available right now.";
+      reason =
+        rawInstructors.length > 0 && onLeaveIds.size > 0
+          ? filterFemaleOnly
+            ? "All active woman instructors are on leave on this date."
+            : "All active instructors are on leave on this date."
+          : filterFemaleOnly
+            ? "No woman instructor is active right now."
+            : "No active instructor is available right now.";
     } else if (onShiftInstructors.length === 0) {
       if (instructors.length === 1) {
         const only = instructors[0];
@@ -982,7 +1072,7 @@ export async function getAvailability(
         reason = `No instructor is working from ${rangeText} IST.`;
       }
     } else {
-      reason = learner.prefersWomanInstructor
+      reason = filterFemaleOnly
         ? `All woman instructors are already teaching from ${rangeText} IST.`
         : `All working instructors are already teaching from ${rangeText} IST.`;
     }
@@ -1123,6 +1213,9 @@ export async function bookLesson(input: BookLessonInput, session: Session): Prom
         startsAt,
         durationMinutes: requestedDuration ?? durationMinutes,
         expectedVehicleType,
+        ignoreGenderPreference:
+          Boolean(input.allowAnyInstructorGender) &&
+          (session.role === "OWNER" || session.role === "STAFF"),
         tx,
       });
       endsAtForCatch = endsAt;

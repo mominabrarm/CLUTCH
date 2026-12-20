@@ -53,6 +53,7 @@ export default function LearnersPage() {
   const [learners, setLearners] = useState<LearnerSummary[]>([]);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
+  const [onlyLlReady, setOnlyLlReady] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -73,7 +74,7 @@ export default function LearnersPage() {
         setIsLoading(true);
         setError(null);
       }
-      const result = await getLearners(search);
+      const result = await getLearners(search, { llReady: onlyLlReady });
       if ("error" in result) {
         if (!silent) {
           setError(result.error.error.message);
@@ -86,7 +87,7 @@ export default function LearnersPage() {
         setIsLoading(false);
       }
     },
-    [search]
+    [onlyLlReady, search]
   );
 
   useEffect(() => {
@@ -179,9 +180,14 @@ export default function LearnersPage() {
       key: "readiness",
       header: "Readiness",
       render: (learner) => (
-        <Badge variant={learner.isReady ? "success" : "neutral"}>
-          {learner.isReady ? "Ready" : "Not ready"}
-        </Badge>
+        <div className="flex flex-wrap gap-1.5">
+          <Badge variant={learner.isReady ? "success" : "neutral"}>
+            {learner.isReady ? "Ready" : "Not ready"}
+          </Badge>
+          {learner.readyForLlTest ? (
+            <Badge variant="primary">Ready for LL test</Badge>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -254,15 +260,24 @@ export default function LearnersPage() {
             value={query}
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="secondary">
             Search
           </Button>
-          {search ? (
+          <Button
+            aria-pressed={onlyLlReady}
+            onClick={() => setOnlyLlReady((value) => !value)}
+            type="button"
+            variant={onlyLlReady ? "primary" : "secondary"}
+          >
+            {onlyLlReady ? "Ready for LL test ✓" : "Ready for LL test"}
+          </Button>
+          {search || onlyLlReady ? (
             <Button
               onClick={() => {
                 setQuery("");
                 setSearch("");
+                setOnlyLlReady(false);
               }}
               variant="ghost"
             >
@@ -312,6 +327,9 @@ export default function LearnersPage() {
                     <Badge variant={learner.isReady ? "success" : "neutral"}>
                       {learner.isReady ? "Ready for test" : "Not ready"}
                     </Badge>
+                    {learner.readyForLlTest ? (
+                      <Badge variant="primary">Ready for LL test</Badge>
+                    ) : null}
                     {!learner.llrIssueDate ? <Badge variant="warning">No LLR</Badge> : null}
                   </div>
                 </Link>

@@ -25,6 +25,7 @@ import {
   type Lesson,
   type OverlapSuggestion,
 } from "@/lib/api-client";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -656,7 +657,12 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                     <p className="mt-1 text-xs text-slate-600">Pickup: {lesson.pickupAddress}</p>
                   ) : null}
                 </div>
-                <StatusBadge status={lesson.status} />
+                <div className="flex flex-wrap items-center gap-2">
+                  {lesson.needsNewInstructor ? (
+                    <Badge variant="warning">Needs a new instructor</Badge>
+                  ) : null}
+                  <StatusBadge status={lesson.status} />
+                </div>
               </div>
 
               {isInstructor || canCancelAndMove ? (
