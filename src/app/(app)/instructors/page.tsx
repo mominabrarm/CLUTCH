@@ -7,11 +7,14 @@ import {
   createInstructor,
   getAuthMe,
   getInstructors,
+  getSchoolProfile,
   updateInstructor,
   type AuthSession,
   type Instructor,
   type InstructorStatus,
+  type SchoolProfile,
 } from "@/lib/api-client";
+import { formatEnumLabel, formatShiftLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -36,6 +39,7 @@ const createInstructorSchema = z.object({
 
 export default function InstructorsPage() {
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [schoolProfile, setSchoolProfile] = useState<SchoolProfile | null>(null);
   const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -53,8 +57,13 @@ export default function InstructorsPage() {
   const loadInstructors = useCallback(async () => {
     setIsLoading(true);
     setError(null);
-    const [sessionResult, instructorResult] = await Promise.all([getAuthMe(), getInstructors()]);
+    const [sessionResult, instructorResult, schoolResult] = await Promise.all([
+      getAuthMe(),
+      getInstructors(),
+      getSchoolProfile(),
+    ]);
     if ("data" in sessionResult) setSession(sessionResult.data);
+    if ("data" in schoolResult) setSchoolProfile(schoolResult.data);
     if ("error" in instructorResult) {
       setError(instructorResult.error.error.message);
       setInstructors([]);
@@ -111,7 +120,7 @@ export default function InstructorsPage() {
       setError(result.error.error.message);
       return;
     }
-    setSuccess(`${instructor.name} marked ${nextStatus.replaceAll("_", " ")}.`);
+    setSuccess(`${instructor.name} marked ${formatEnumLabel(nextStatus).toLowerCase()}.`);
     await loadInstructors();
   }
 
@@ -119,12 +128,18 @@ export default function InstructorsPage() {
 
   const columns: TableColumn<Instructor>[] = [
     { key: "name", header: "Instructor", render: (instructor) => instructor.name },
-    { key: "gender", header: "Gender", render: (instructor) => instructor.gender },
+    {
+      key: "gender",
+      header: "Gender",
+      render: (instructor) => formatEnumLabel(instructor.gender),
+    },
     {
       key: "shift",
       header: "Shift (IST)",
       render: (instructor) =>
-        instructor.shift === "MORNING" ? "Morning (06:00–13:00)" : "Evening (13:00–20:00)",
+        schoolProfile
+          ? formatShiftLabel(instructor.shift, schoolProfile)
+          : formatEnumLabel(instructor.shift),
     },
     {
       key: "status",
@@ -172,7 +187,11 @@ export default function InstructorsPage() {
             </div>
           ) : undefined
         }
-        description="Instructor shifts (Morning 06:00–13:00, Evening 13:00–20:00 IST), gender, and leave status."
+        description={
+          schoolProfile
+            ? `Instructor shifts (${formatShiftLabel("MORNING", schoolProfile)}, ${formatShiftLabel("EVENING", schoolProfile)} IST), gender, and leave status.`
+            : "Instructor shifts, gender, and leave status."
+        }
         title="Instructors"
       />
       {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
@@ -196,7 +215,10 @@ export default function InstructorsPage() {
                     <div>
                       <p className="font-semibold text-slate-900">{instructor.name}</p>
                       <p className="mt-1 text-xs text-slate-600">
-                        {instructor.gender} · {instructor.shift}
+                        {formatEnumLabel(instructor.gender)} ·{" "}
+                        {schoolProfile
+                          ? formatShiftLabel(instructor.shift, schoolProfile)
+                          : formatEnumLabel(instructor.shift)}
                       </p>
                     </div>
                     <StatusBadge status={instructor.status} />
@@ -268,8 +290,12 @@ export default function InstructorsPage() {
               onChange={(event) => setShift(event.target.value as "MORNING" | "EVENING")}
               value={shift}
             >
-              <option value="MORNING">Morning (06:00–13:00)</option>
-              <option value="EVENING">Evening (13:00–20:00)</option>
+              <option value="MORNING">
+                {schoolProfile ? formatShiftLabel("MORNING", schoolProfile) : "Morning"}
+              </option>
+              <option value="EVENING">
+                {schoolProfile ? formatShiftLabel("EVENING", schoolProfile) : "Evening"}
+              </option>
             </Select>
           </div>
           <Input

@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
-import { createUser, getPublicSchoolProfile } from "@/lib/api-client";
+import { createUser, getSchoolProfile, type SchoolProfile } from "@/lib/api-client";
+import { formatShiftLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -40,14 +41,14 @@ function UsersContent() {
     password?: string;
   }>({});
   const [isLoading, setIsLoading] = useState(false);
-  const [schoolName, setSchoolName] = useState<string | null>(null);
+  const [schoolProfile, setSchoolProfile] = useState<SchoolProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   useEffect(() => {
-    getPublicSchoolProfile().then((result) => {
+    getSchoolProfile().then((result) => {
       if ("data" in result) {
-        setSchoolName(result.data.name);
+        setSchoolProfile(result.data);
       }
     });
   }, []);
@@ -97,8 +98,8 @@ function UsersContent() {
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         description={
-          schoolName
-            ? `Create office staff and instructor accounts for ${schoolName}.`
+          schoolProfile
+            ? `Create office staff and instructor accounts for ${schoolProfile.name}.`
             : "Create office staff and instructor accounts."
         }
         title="Users"
@@ -154,8 +155,12 @@ function UsersContent() {
                 onChange={(event) => setShift(event.target.value as "MORNING" | "EVENING")}
                 value={shift}
               >
-                <option value="MORNING">Morning (06:00–13:00)</option>
-                <option value="EVENING">Evening (13:00–20:00)</option>
+                <option value="MORNING">
+                  {schoolProfile ? formatShiftLabel("MORNING", schoolProfile) : "Morning"}
+                </option>
+                <option value="EVENING">
+                  {schoolProfile ? formatShiftLabel("EVENING", schoolProfile) : "Evening"}
+                </option>
               </Select>
             </div>
           ) : null}
