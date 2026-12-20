@@ -6,8 +6,11 @@ import { Download } from "lucide-react";
 import {
   exportKpis,
   getAlerts,
+  getCourses,
+  getInstructors,
   getKpis,
   getLessons,
+  getVehicles,
   type Alert,
   type Kpis,
   type Lesson,
@@ -56,6 +59,11 @@ export default function DashboardPage() {
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [todayLessons, setTodayLessons] = useState<Lesson[]>([]);
+  const [setupCounts, setSetupCounts] = useState<{
+    courses: number;
+    vehicles: number;
+    instructors: number;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,10 +76,20 @@ export default function DashboardPage() {
       }
 
       const todayRange = getIstDayRange(formatDateInputIST(new Date()));
-      const [kpisResult, alertsResult, lessonsResult] = await Promise.all([
+      const [
+        kpisResult,
+        alertsResult,
+        lessonsResult,
+        coursesResult,
+        vehiclesResult,
+        instructorsResult,
+      ] = await Promise.all([
         getKpis(range),
         getAlerts(),
         getLessons({ from: todayRange.from, to: todayRange.to }),
+        getCourses(),
+        getVehicles(),
+        getInstructors(),
       ]);
 
       if ("error" in kpisResult) {
@@ -88,6 +106,18 @@ export default function DashboardPage() {
 
       if ("data" in lessonsResult) {
         setTodayLessons(lessonsResult.data.items);
+      }
+
+      if (
+        "data" in coursesResult &&
+        "data" in vehiclesResult &&
+        "data" in instructorsResult
+      ) {
+        setSetupCounts({
+          courses: coursesResult.data.items.length,
+          vehicles: vehiclesResult.data.items.length,
+          instructors: instructorsResult.data.items.length,
+        });
       }
 
       if (!silent) {
@@ -213,6 +243,61 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          {setupCounts &&
+          (setupCounts.courses === 0 ||
+            setupCounts.vehicles === 0 ||
+            setupCounts.instructors === 0) ? (
+            <Card className="border-l-4 border-l-indigo-600 bg-indigo-50/40">
+              <h2 className="text-base font-semibold text-slate-900">
+                Finish setting up your school
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Complete these steps before booking your first lessons.
+              </p>
+              <ul className="mt-4 divide-y divide-indigo-100 rounded-lg border border-indigo-100 bg-white">
+                {[
+                  {
+                    label: "Add your first course",
+                    done: setupCounts.courses > 0,
+                    href: "/courses",
+                    cta: "Add courses",
+                  },
+                  {
+                    label: "Add your first car or scooter",
+                    done: setupCounts.vehicles > 0,
+                    href: "/vehicles",
+                    cta: "Add vehicles",
+                  },
+                  {
+                    label: "Add your first instructor",
+                    done: setupCounts.instructors > 0,
+                    href: "/instructors",
+                    cta: "Add instructors",
+                  },
+                ].map((item) => (
+                  <li
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+                    key={item.href}
+                  >
+                    <span className={item.done ? "text-slate-500 line-through" : "font-medium text-slate-900"}>
+                      {item.label}
+                    </span>
+                    {item.done ? (
+                      <Badge variant="success">Done</Badge>
+                    ) : (
+                      <Link
+                        className="text-xs font-semibold text-primary hover:underline"
+                        href={item.href}
+                      >
+                        {item.cta}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+
           {kpis ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
               <KpiCard detail={rangeLabels[range]} title="Lessons" value={kpis.lessonsCount} />
