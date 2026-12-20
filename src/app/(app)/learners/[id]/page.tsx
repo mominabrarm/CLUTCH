@@ -31,18 +31,13 @@ import {
   optionalDateOfBirthSchema,
   optionalLlrIssueDateSchema,
   pickupAddressSchema,
-  sanitizeLlrNumberInput,
 } from "@/lib/validation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import { Input } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
-import { PasswordInput } from "@/components/ui/password-input";
-import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, type TableColumn } from "@/components/ui/table";
@@ -61,6 +56,7 @@ import {
   formatVehicleLabel,
   toIstIsoFromDateInput,
 } from "@/lib/format";
+import { LearnerModals } from "./learner-modals";
 
 const LEARNER_DETAIL_EVENT_TYPES: readonly LiveEventType[] = [
   "learner.converted",
@@ -1089,294 +1085,53 @@ export default function LearnerDetailPage() {
         )}
       </Card>
 
-      <Modal
-        isOpen={isConvertOpen}
-        onClose={() => setIsConvertOpen(false)}
-        title="Convert prospect"
-      >
-        {courses.length ? (
-          <form className="space-y-4" onSubmit={handleConvert}>
-            <div className="rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-2">
-              <p className="text-xs font-medium text-[#111827] tabular-nums">
-                Mobile: {learner.phone}
-              </p>
-              <p className="text-xs text-[#4B5563]">This number becomes the login</p>
-            </div>
-            <Select
-              label="Course"
-              onChange={(event) => setSelectedCourseId(event.target.value)}
-              placeholder="Choose a course"
-              value={selectedCourseId}
-            >
-              {courses.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.name} · {formatRupees(course.price)}
-                </option>
-              ))}
-            </Select>
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Button onClick={() => setIsConvertOpen(false)} variant="secondary">
-                Cancel
-              </Button>
-              <Button isLoading={isSaving} type="submit">
-                Convert learner
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <EmptyState
-            description="A course must be available before this prospect can be converted."
-            title="No courses available"
-          />
-        )}
-      </Modal>
-
-      <Modal
-        isOpen={Boolean(convertedPassword)}
-        onClose={() => setConvertedPassword(null)}
-        title="Learner converted"
-      >
-        {convertedPassword ? (
-          <div className="space-y-4">
-            <p className="text-sm text-[#4B5563]">
-              Share this temporary password with {learner.name}. It is shown only once.
-            </p>
-            <PasswordInput
-              className="bg-[#F8F9FB] font-mono font-semibold"
-              label="Temporary password"
-              readOnly
-              value={convertedPassword}
-            />
-            <div className="flex justify-end">
-              <Button onClick={() => setConvertedPassword(null)}>Done</Button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
-
-      <Modal
-        isOpen={isDocumentsOpen}
-        onClose={() => setIsDocumentsOpen(false)}
-        title="Upload learner documents"
-      >
-        <form className="space-y-4" onSubmit={handleUploadDocuments}>
-          <p className="text-xs text-[#4B5563]">
-            Upload one or more files (JPG, PNG, or PDF, max 2 MB each). Originals are verified at
-            the RTO.
-          </p>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-[#111827]">ID proof</span>
-            <input
-              accept="image/jpeg,image/png,.pdf"
-              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
-              name="idProof"
-              type="file"
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-[#111827]">Address proof</span>
-            <input
-              accept="image/jpeg,image/png,.pdf"
-              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
-              name="addressProof"
-              type="file"
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-[#111827]">Photo</span>
-            <input
-              accept="image/jpeg,image/png"
-              className="block min-h-11 w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732]"
-              name="photo"
-              type="file"
-            />
-          </label>
-          {uploadError ? <ErrorBanner message={uploadError} /> : null}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Button onClick={() => setIsDocumentsOpen(false)} variant="secondary">
-              Cancel
-            </Button>
-            <Button isLoading={uploading} type="submit">
-              Upload documents
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal isOpen={isTestOpen} onClose={() => setIsTestOpen(false)} title="Book a licence test">
-        <div className="mb-5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] p-4">
-          <p className="text-sm font-medium text-[#111111]">Eligibility summary</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#4B5563]">
-            <li>
-              LLR issue date:{" "}
-              <span className="font-medium text-[#111111]">
-                {learner.llrIssueDate ? formatDateIST(learner.llrIssueDate) : "Not on file"}
-              </span>
-            </li>
-            {llrEligibleFrom && llrExpiresOn ? (
-              <li>
-                Valid test window:{" "}
-                <span className="font-medium text-[#111111]">
-                  {formatDateIST(llrEligibleFrom)} to {formatDateIST(llrExpiresOn)}
-                </span>
-              </li>
-            ) : null}
-            <li>
-              Outstanding dues:{" "}
-              <span className="font-medium text-[#111111]">{formatRupees(learner.dues)}</span>
-            </li>
-          </ul>
-        </div>
-        <form className="space-y-4" onSubmit={handleBookTest}>
-          <Select
-            label="Enrollment"
-            onChange={(event) => setTestEnrollmentId(event.target.value)}
-            placeholder="Choose an eligible enrollment"
-            value={testEnrollmentId}
-          >
-            {eligibleForTest.map((enrollment) => (
-              <option key={enrollment.id} value={enrollment.id}>
-                {enrollment.courseName}
-              </option>
-            ))}
-          </Select>
-          <Input
-            label="Test date"
-            min={formatDateInputIST(new Date())}
-            onChange={(event) => setTestDate(event.target.value)}
-            required
-            type="date"
-            value={testDate}
-          />
-          <div>
-            <Select
-              label="Vehicle"
-              onChange={(event) => setTestVehicleId(event.target.value)}
-              value={testVehicleId}
-            >
-              <option value="">Use the most-used vehicle</option>
-              {vehicles.map((vehicle) => (
-                <option key={vehicle.id} value={vehicle.id}>
-                  {formatVehicleLabel(vehicle.vehicleName, vehicle.makeModel)} (
-                  {vehicle.registration})
-                </option>
-              ))}
-            </Select>
-            {learner.mostUsedVehicleId && testVehicleId === learner.mostUsedVehicleId ? (
-              <p className="mt-1.5 text-xs font-medium text-emerald-700">
-                {vehicles.find((v) => v.id === testVehicleId)?.type === "SCOOTER"
-                  ? "Same scooter they practised in"
-                  : "Same car they practised in"}
-              </p>
-            ) : null}
-          </div>
-          {testError ? (
-            <div className="space-y-2">
-              <ErrorBanner
-                code={testError.code}
-                message={testError.message}
-                title={formatErrorTitle(testError.code)}
-              />
-              {testError.code === "LICENCE_NOT_ELIGIBLE" &&
-              llrEligibleFrom &&
-              (testEnrollmentId || eligibleForTest[0]?.id) ? (
-                <Button
-                  isLoading={isSaving}
-                  onClick={handleBookOnEligibleDate}
-                  size="small"
-                  type="button"
-                  variant="secondary"
-                >
-                  Book on {formatDateIST(llrEligibleFrom)}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Button onClick={() => setIsTestOpen(false)} variant="secondary">
-              Cancel
-            </Button>
-            <Button isLoading={isSaving} type="submit">
-              Book test
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal
-        isOpen={Boolean(shareUrl)}
-        onClose={() => setShareUrl(null)}
-        title="Share learner progress"
-      >
-        {shareUrl ? (
-          <div className="space-y-4">
-            <p className="text-sm text-[#4B5563]">
-              This read-only progress link expires in 30 days.
-            </p>
-            <a
-              className="block break-all text-sm font-medium text-[#E45732] underline"
-              href={shareUrl}
-            >
-              {shareUrl}
-            </a>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button
-                onClick={() => {
-                  navigator.clipboard?.writeText(shareUrl);
-                  setSuccess("Share link copied.");
-                }}
-                variant="secondary"
-              >
-                Copy link
-              </Button>
-              <Button onClick={() => setShareUrl(null)}>Done</Button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
-
-      <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit learner details">
-        <form className="space-y-4" noValidate onSubmit={handleSaveProfileDetails}>
-          <Input
-            error={editFieldErrors.pickupAddress}
-            label="Pickup address"
-            onChange={(event) => setEditPickup(event.target.value)}
-            placeholder="5–120 characters, e.g. Paud Road, Kothrud"
-            required
-            value={editPickup}
-          />
-          <Input
-            error={editFieldErrors.dateOfBirth}
-            label="Date of birth"
-            onChange={(event) => setEditDob(event.target.value)}
-            type="date"
-            value={editDob}
-          />
-          <Input
-            error={editFieldErrors.llrNumber}
-            label="LLR number"
-            maxLength={20}
-            onChange={(event) => setEditLlrNumber(sanitizeLlrNumberInput(event.target.value))}
-            placeholder="e.g. MH12/2026/001234"
-            value={editLlrNumber}
-          />
-          <Input
-            error={editFieldErrors.llrIssueDate}
-            label="LLR issue date"
-            onChange={(event) => setEditLlrIssueDate(event.target.value)}
-            type="date"
-            value={editLlrIssueDate}
-          />
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Button onClick={() => setIsEditOpen(false)} variant="secondary">
-              Cancel
-            </Button>
-            <Button isLoading={isSaving} type="submit">
-              Save details
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <LearnerModals
+        convertedPassword={convertedPassword}
+        courses={courses}
+        editDob={editDob}
+        editFieldErrors={editFieldErrors}
+        editLlrIssueDate={editLlrIssueDate}
+        editLlrNumber={editLlrNumber}
+        editPickup={editPickup}
+        eligibleForTest={eligibleForTest}
+        isConvertOpen={isConvertOpen}
+        isDocumentsOpen={isDocumentsOpen}
+        isEditOpen={isEditOpen}
+        isSaving={isSaving}
+        isTestOpen={isTestOpen}
+        learner={learner}
+        llrEligibleFrom={llrEligibleFrom}
+        llrExpiresOn={llrExpiresOn}
+        onBookOnEligibleDate={handleBookOnEligibleDate}
+        onBookTest={handleBookTest}
+        onCloseConvert={() => setIsConvertOpen(false)}
+        onCloseConvertedPassword={() => setConvertedPassword(null)}
+        onCloseDocuments={() => setIsDocumentsOpen(false)}
+        onCloseEdit={() => setIsEditOpen(false)}
+        onCloseShare={() => setShareUrl(null)}
+        onCloseTest={() => setIsTestOpen(false)}
+        onConvert={handleConvert}
+        onCopiedShare={() => setSuccess("Share link copied.")}
+        onCourseChange={setSelectedCourseId}
+        onEditDobChange={setEditDob}
+        onEditLlrIssueDateChange={setEditLlrIssueDate}
+        onEditLlrNumberChange={setEditLlrNumber}
+        onEditPickupChange={setEditPickup}
+        onSaveProfileDetails={handleSaveProfileDetails}
+        onTestDateChange={setTestDate}
+        onTestEnrollmentChange={setTestEnrollmentId}
+        onTestVehicleChange={setTestVehicleId}
+        onUploadDocuments={handleUploadDocuments}
+        selectedCourseId={selectedCourseId}
+        shareUrl={shareUrl}
+        testDate={testDate}
+        testEnrollmentId={testEnrollmentId}
+        testError={testError}
+        testVehicleId={testVehicleId}
+        uploadError={uploadError}
+        uploading={uploading}
+        vehicles={vehicles}
+      />
     </div>
   );
 }
