@@ -20,7 +20,13 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { getAuthMe, logout, type AuthSession, type Role } from "@/lib/api-client";
+import {
+  getAuthMe,
+  getPublicSchoolProfile,
+  logout,
+  type AuthSession,
+  type Role,
+} from "@/lib/api-client";
 import { LiveEventsProvider, useLiveEventStatus } from "@/lib/use-live-events";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -100,6 +106,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [schoolName, setSchoolName] = useState("FirstGear Driving School");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -127,6 +134,22 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       isMounted = false;
     };
   }, [router]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadSchool() {
+      const schoolResult = await getPublicSchoolProfile();
+      if (isMounted && "data" in schoolResult) {
+        setSchoolName(schoolResult.data.name);
+      }
+    }
+
+    loadSchool();
+    return () => {
+      isMounted = false;
+    };
+  }, [pathname]);
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
@@ -160,165 +183,168 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     <LiveEventsProvider key={session.id}>
       <div className="min-h-screen bg-slate-50">
         <aside className="fixed inset-y-0 left-0 hidden w-60 bg-slate-950 text-white md:flex md:flex-col">
-        <div className="border-b border-slate-800 px-5 py-4">
-          <Link
-            className="block text-base font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            href={getLandingRoute(session.role)}
-          >
-            Clutch
-          </Link>
-          <p className="mt-0.5 text-xs text-slate-400">FirstGear Driving School</p>
-        </div>
-        <nav aria-label="Primary navigation" className="flex-1 space-y-0.5 overflow-y-auto py-3">
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = isRouteActive(pathname, item.href);
-            return (
-              <Link
-                aria-current={isActive ? "page" : undefined}
-                className={`flex h-11 items-center gap-3 border-l-[3px] px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
-                  isActive
-                    ? "border-indigo-500 bg-slate-900 text-white"
-                    : "border-transparent text-slate-300 hover:bg-slate-900/70 hover:text-white"
-                }`}
-                href={item.href}
-                key={item.href}
-              >
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="border-t border-slate-800 p-3">
-          <div className="mb-2 px-2">
-            <p className="truncate text-sm font-medium text-white">{session.name}</p>
-            <p className="mt-0.5 text-xs text-slate-400">{session.role}</p>
+          <div className="border-b border-slate-800 px-5 py-4">
+            <Link
+              className="block text-base font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              href={getLandingRoute(session.role)}
+            >
+              Clutch
+            </Link>
+            <p className="mt-0.5 truncate text-xs text-slate-400">{schoolName}</p>
           </div>
-          <Link
-            className="flex h-10 items-center gap-2.5 rounded-md px-2 text-xs font-medium text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            href="/change-password"
-          >
-            <KeyRound aria-hidden="true" className="size-4" />
-            Change password
-          </Link>
-          <button
-            className="flex h-10 w-full items-center gap-2.5 rounded-md px-2 text-left text-xs font-medium text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            onClick={handleSignOut}
-            type="button"
-          >
-            <LogOut aria-hidden="true" className="size-4" />
-            Sign out
-          </button>
-        </div>
-      </aside>
-
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-800 bg-slate-950 px-4 text-white md:hidden">
-        <Link className="text-base font-semibold text-white" href={getLandingRoute(session.role)}>
-          Clutch
-        </Link>
-        <div className="flex items-center gap-2">
-          <LiveIndicator tone="dark" />
-          <span className="max-w-24 truncate text-xs text-slate-300">{session.name}</span>
-          {hasBottomTabBar ? (
-            <button
-              aria-label="Sign out"
-              className="flex size-10 items-center justify-center rounded-md text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              onClick={handleSignOut}
-              type="button"
-            >
-              <LogOut aria-hidden="true" className="size-4" />
-            </button>
-          ) : (
-            <button
-              aria-expanded={isMobileMenuOpen}
-              aria-label="Toggle navigation menu"
-              className="flex size-10 items-center justify-center rounded-md text-slate-200 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              onClick={() => setIsMobileMenuOpen((open) => !open)}
-              type="button"
-            >
-              {isMobileMenuOpen ? (
-                <X aria-hidden="true" className="size-5" />
-              ) : (
-                <Menu aria-hidden="true" className="size-5" />
-              )}
-            </button>
-          )}
-        </div>
-      </header>
-
-      {!hasBottomTabBar && isMobileMenuOpen ? (
-        <div className="border-b border-slate-800 bg-slate-950 px-3 py-3 text-white md:hidden">
-          <nav aria-label="Mobile menu" className="space-y-1">
+          <nav aria-label="Primary navigation" className="flex-1 space-y-0.5 overflow-y-auto py-3">
             {menuItems.map((item) => {
               const Icon = item.icon;
               const isActive = isRouteActive(pathname, item.href);
               return (
                 <Link
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex h-11 items-center gap-3 border-l-[3px] px-3 text-sm font-medium ${
+                  className={`flex h-11 items-center gap-3 border-l-[3px] px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                     isActive
                       ? "border-indigo-500 bg-slate-900 text-white"
-                      : "border-transparent text-slate-300 hover:bg-slate-900 hover:text-white"
+                      : "border-transparent text-slate-300 hover:bg-slate-900/70 hover:text-white"
                   }`}
                   href={item.href}
                   key={item.href}
                 >
-                  <Icon aria-hidden="true" className="size-4" />
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />
                   {item.label}
                 </Link>
               );
             })}
           </nav>
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-800 pt-3">
+          <div className="border-t border-slate-800 p-3">
+            <div className="mb-2 px-2">
+              <p className="truncate text-sm font-medium text-white">{session.name}</p>
+              <p className="mt-0.5 text-xs text-slate-400">{session.role}</p>
+            </div>
             <Link
-              className="flex h-10 items-center gap-2 rounded-md px-3 text-xs font-medium text-slate-300 hover:bg-slate-900"
+              className="flex h-10 items-center gap-2.5 rounded-md px-2 text-xs font-medium text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               href="/change-password"
             >
               <KeyRound aria-hidden="true" className="size-4" />
               Change password
             </Link>
-            <Button onClick={handleSignOut} size="small" variant="secondary">
+            <button
+              className="flex h-10 w-full items-center gap-2.5 rounded-md px-2 text-left text-xs font-medium text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              onClick={handleSignOut}
+              type="button"
+            >
+              <LogOut aria-hidden="true" className="size-4" />
               Sign out
-            </Button>
+            </button>
           </div>
-        </div>
-      ) : null}
+        </aside>
 
-      <div className="sticky top-0 z-20 hidden h-12 items-center justify-between border-b border-slate-200 bg-white/95 px-6 backdrop-blur md:ml-60 md:flex lg:px-8">
-        <span className="text-xs font-medium text-slate-500">FirstGear Driving School</span>
-        <LiveIndicator tone="light" />
-      </div>
-
-      <main className={`${hasBottomTabBar ? "pb-20 md:pb-0" : "pb-6"} md:ml-60`}>{children}</main>
-
-      {hasBottomTabBar ? (
-        <nav
-          aria-label="Bottom navigation"
-          className="fixed inset-x-0 bottom-0 z-30 grid h-16 border-t border-slate-800 bg-slate-950 text-white md:hidden"
-          style={{ gridTemplateColumns: `repeat(${menuItems.length}, minmax(0, 1fr))` }}
-        >
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = isRouteActive(pathname, item.href);
-            return (
-              <Link
-                aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 text-xs font-medium ${
-                  isActive
-                    ? "border-indigo-500 bg-slate-900 text-white"
-                    : "border-transparent text-slate-300"
-                }`}
-                href={item.href}
-                key={item.href}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-800 bg-slate-950 px-4 text-white md:hidden">
+          <Link
+            className="min-w-0 truncate text-sm font-semibold text-white"
+            href={getLandingRoute(session.role)}
+          >
+            {schoolName}
+          </Link>
+          <div className="flex items-center gap-2">
+            <LiveIndicator tone="dark" />
+            <span className="max-w-24 truncate text-xs text-slate-300">{session.name}</span>
+            {hasBottomTabBar ? (
+              <button
+                aria-label="Sign out"
+                className="flex size-10 items-center justify-center rounded-md text-slate-300 hover:bg-slate-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                onClick={handleSignOut}
+                type="button"
               >
-                <Icon aria-hidden="true" className="size-5" />
-                <span>{item.label}</span>
+                <LogOut aria-hidden="true" className="size-4" />
+              </button>
+            ) : (
+              <button
+                aria-expanded={isMobileMenuOpen}
+                aria-label="Toggle navigation menu"
+                className="flex size-10 items-center justify-center rounded-md text-slate-200 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                onClick={() => setIsMobileMenuOpen((open) => !open)}
+                type="button"
+              >
+                {isMobileMenuOpen ? (
+                  <X aria-hidden="true" className="size-5" />
+                ) : (
+                  <Menu aria-hidden="true" className="size-5" />
+                )}
+              </button>
+            )}
+          </div>
+        </header>
+
+        {!hasBottomTabBar && isMobileMenuOpen ? (
+          <div className="border-b border-slate-800 bg-slate-950 px-3 py-3 text-white md:hidden">
+            <nav aria-label="Mobile menu" className="space-y-1">
+              {menuItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = isRouteActive(pathname, item.href);
+                return (
+                  <Link
+                    aria-current={isActive ? "page" : undefined}
+                    className={`flex h-11 items-center gap-3 border-l-[3px] px-3 text-sm font-medium ${
+                      isActive
+                        ? "border-indigo-500 bg-slate-900 text-white"
+                        : "border-transparent text-slate-300 hover:bg-slate-900 hover:text-white"
+                    }`}
+                    href={item.href}
+                    key={item.href}
+                  >
+                    <Icon aria-hidden="true" className="size-4" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+            <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-800 pt-3">
+              <Link
+                className="flex h-10 items-center gap-2 rounded-md px-3 text-xs font-medium text-slate-300 hover:bg-slate-900"
+                href="/change-password"
+              >
+                <KeyRound aria-hidden="true" className="size-4" />
+                Change password
               </Link>
-            );
-          })}
-        </nav>
-      ) : null}
+              <Button onClick={handleSignOut} size="small" variant="secondary">
+                Sign out
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="sticky top-0 z-20 hidden h-12 items-center justify-between border-b border-slate-200 bg-white/95 px-6 backdrop-blur md:ml-60 md:flex lg:px-8">
+          <span className="text-xs font-medium text-slate-500">{schoolName}</span>
+          <LiveIndicator tone="light" />
+        </div>
+
+        <main className={`${hasBottomTabBar ? "pb-20 md:pb-0" : "pb-6"} md:ml-60`}>{children}</main>
+
+        {hasBottomTabBar ? (
+          <nav
+            aria-label="Bottom navigation"
+            className="fixed inset-x-0 bottom-0 z-30 grid h-16 border-t border-slate-800 bg-slate-950 text-white md:hidden"
+            style={{ gridTemplateColumns: `repeat(${menuItems.length}, minmax(0, 1fr))` }}
+          >
+            {menuItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = isRouteActive(pathname, item.href);
+              return (
+                <Link
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 text-xs font-medium ${
+                    isActive
+                      ? "border-indigo-500 bg-slate-900 text-white"
+                      : "border-transparent text-slate-300"
+                  }`}
+                  href={item.href}
+                  key={item.href}
+                >
+                  <Icon aria-hidden="true" className="size-5" />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
       </div>
     </LiveEventsProvider>
   );

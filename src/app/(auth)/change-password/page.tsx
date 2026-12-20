@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
-import { changePassword, getAuthMe, type Role } from "@/lib/api-client";
+import { changePassword, getAuthMe, getPublicSchoolProfile, type Role } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
@@ -29,7 +29,22 @@ export default function ChangePasswordPage() {
     newPassword?: string;
   }>({});
   const [error, setError] = useState<string | null>(null);
+  const [schoolName, setSchoolName] = useState("FirstGear Driving School");
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadSchool() {
+      const result = await getPublicSchoolProfile();
+      if (isMounted && "data" in result) {
+        setSchoolName(result.data.name);
+      }
+    }
+    loadSchool();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,9 +76,7 @@ export default function ChangePasswordPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-          FirstGear Driving School
-        </p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-primary">{schoolName}</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
           Change password
         </h1>

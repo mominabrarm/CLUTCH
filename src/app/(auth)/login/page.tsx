@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, X } from "lucide-react";
 import { z } from "zod";
-import { getSetupStatus, login, type Role } from "@/lib/api-client";
+import { getPublicSchoolProfile, getSetupStatus, login, type Role } from "@/lib/api-client";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -81,6 +81,7 @@ export default function LoginPage() {
   const [shouldRemember, setShouldRemember] = useState(true);
   const [rememberedProfiles, setRememberedProfiles] = useState<RememberedProfile[]>([]);
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
+  const [schoolName, setSchoolName] = useState("FirstGear Driving School");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -88,14 +89,21 @@ export default function LoginPage() {
     setRememberedProfiles(readRememberedProfiles());
 
     let isMounted = true;
-    async function checkSetup() {
-      const result = await getSetupStatus();
+    async function loadPublicContext() {
+      const [statusResult, schoolResult] = await Promise.all([
+        getSetupStatus(),
+        getPublicSchoolProfile(),
+      ]);
       if (!isMounted) return;
-      if ("data" in result && result.data.needsSetup) {
+      if ("data" in statusResult && statusResult.data.needsSetup) {
         router.replace("/setup");
+        return;
+      }
+      if ("data" in schoolResult) {
+        setSchoolName(schoolResult.data.name);
       }
     }
-    checkSetup();
+    loadPublicContext();
     return () => {
       isMounted = false;
     };
@@ -171,13 +179,11 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-6">
-          <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-            FirstGear Driving School
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{schoolName}</h1>
+          <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-primary">
+            Powered by Clutch
           </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-            Sign in to Clutch
-          </h1>
-          <p className="mt-1.5 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-slate-600">
             Enter your school phone number or email address.
           </p>
         </div>

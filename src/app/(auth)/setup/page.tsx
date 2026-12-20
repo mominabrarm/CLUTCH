@@ -150,7 +150,7 @@ export default function SetupPage() {
 
         <form className="space-y-5" noValidate onSubmit={handleSubmit}>
           <fieldset className="space-y-4">
-            <legend className="text-sm font-semibold text-slate-900">School details</legend>
+            <legend className="text-sm font-semibold text-slate-900">Your school</legend>
             <Input
               error={fieldErrors.schoolName}
               label="School name"

@@ -10,6 +10,7 @@ import {
   getInstructors,
   getKpis,
   getLessons,
+  getUsers,
   getVehicles,
   type Alert,
   type Kpis,
@@ -63,6 +64,7 @@ export default function DashboardPage() {
     courses: number;
     vehicles: number;
     instructors: number;
+    staff: number;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
@@ -83,6 +85,7 @@ export default function DashboardPage() {
         coursesResult,
         vehiclesResult,
         instructorsResult,
+        usersResult,
       ] = await Promise.all([
         getKpis(range),
         getAlerts(),
@@ -90,6 +93,7 @@ export default function DashboardPage() {
         getCourses(),
         getVehicles(),
         getInstructors(),
+        getUsers(),
       ]);
 
       if ("error" in kpisResult) {
@@ -111,12 +115,14 @@ export default function DashboardPage() {
       if (
         "data" in coursesResult &&
         "data" in vehiclesResult &&
-        "data" in instructorsResult
+        "data" in instructorsResult &&
+        "data" in usersResult
       ) {
         setSetupCounts({
           courses: coursesResult.data.items.length,
           vehicles: vehiclesResult.data.items.length,
           instructors: instructorsResult.data.items.length,
+          staff: usersResult.data.items.filter((user) => user.role === "STAFF").length,
         });
       }
 
@@ -246,7 +252,8 @@ export default function DashboardPage() {
           {setupCounts &&
           (setupCounts.courses === 0 ||
             setupCounts.vehicles === 0 ||
-            setupCounts.instructors === 0) ? (
+            setupCounts.instructors === 0 ||
+            setupCounts.staff === 0) ? (
             <Card className="border-l-4 border-l-indigo-600 bg-indigo-50/40">
               <h2 className="text-base font-semibold text-slate-900">
                 Finish setting up your school
@@ -274,12 +281,22 @@ export default function DashboardPage() {
                     href: "/instructors",
                     cta: "Add instructors",
                   },
+                  {
+                    label: "Add your first office staff",
+                    done: setupCounts.staff > 0,
+                    href: "/users?role=STAFF",
+                    cta: "Add staff",
+                  },
                 ].map((item) => (
                   <li
                     className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
                     key={item.href}
                   >
-                    <span className={item.done ? "text-slate-500 line-through" : "font-medium text-slate-900"}>
+                    <span
+                      className={
+                        item.done ? "text-slate-500 line-through" : "font-medium text-slate-900"
+                      }
+                    >
                       {item.label}
                     </span>
                     {item.done ? (
