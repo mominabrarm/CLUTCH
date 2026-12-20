@@ -15,9 +15,14 @@ import { prisma } from "@/lib/db";
 
 const DEMO_PASSWORD = "Clutch@123";
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 const ZERO = new Prisma.Decimal("0");
 const GST_RATE = new Prisma.Decimal("18");
 const HUNDRED = new Prisma.Decimal("100");
+
+function roundToNearest15Minutes(date: Date): Date {
+  return new Date(Math.round(date.getTime() / FIFTEEN_MINUTES_MS) * FIFTEEN_MINUTES_MS);
+}
 
 function roundMoney(amount: Prisma.Decimal): Prisma.Decimal {
   return amount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
@@ -35,7 +40,7 @@ function istDateAt(daysFromNow: number, hour: number, minute: number): Date {
       0,
       0
     ) - IST_OFFSET_MS;
-  return new Date(utcMs);
+  return roundToNearest15Minutes(new Date(utcMs));
 }
 
 function daysAgo(days: number): Date {
@@ -797,6 +802,9 @@ async function seedLessonsAndNotes(): Promise<void> {
     });
   }
 
+  const lateCancelStartsAt = roundToNearest15Minutes(new Date(Date.now() + 2 * 60 * 60 * 1000));
+  const lateCancelEndsAt = new Date(lateCancelStartsAt.getTime() + 45 * 60 * 1000);
+
   const lessons = [
     {
       id: "lesson-meera-demo-0700",
@@ -985,12 +993,12 @@ async function seedLessonsAndNotes(): Promise<void> {
       learnerId: "learner-aarav",
       enrollmentId: "enr-aarav",
       instructorId:
-        new Date(Date.now() + 2 * 60 * 60 * 1000 + IST_OFFSET_MS).getUTCHours() < 13
+        new Date(lateCancelStartsAt.getTime() + IST_OFFSET_MS).getUTCHours() < 13
           ? "inst-rajesh"
           : "inst-amit",
       vehicleId: "veh-car-08",
-      startsAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
-      endsAt: new Date(Date.now() + (2 * 60 + 45) * 60 * 1000),
+      startsAt: lateCancelStartsAt,
+      endsAt: lateCancelEndsAt,
       status: "SCHEDULED" as const,
       isTrial: false,
       isExtra: false,
@@ -1007,6 +1015,54 @@ async function seedLessonsAndNotes(): Promise<void> {
     });
   }
 }
+
+const BULK_LEARNER_NAMES = [
+  "Atharva Apte",
+  "Prachi Ranade",
+  "Sanket Karve",
+  "Madhura Tilak",
+  "Chinmay Sathe",
+  "Shruti Oak",
+  "Tejas Limaye",
+  "Pallavi Parchure",
+  "Kedar Bapat",
+  "Mrunal Gadgil",
+  "Akshay Kelkar",
+  "Ketaki Godbole",
+  "Sagar Marathe",
+  "Sayali Sane",
+  "Ninad Paranjape",
+  "Rohini Vaidya",
+  "Tushar Pendse",
+  "Mugdha Phanse",
+  "Yash Bhave",
+  "Ashwini Lele",
+  "Abhishek Nene",
+  "Sonali Damle",
+  "Vivek Kher",
+  "Gayatri Gupte",
+  "Swapnil Tambe",
+  "Prajakta Ogale",
+  "Hrishikesh Purohit",
+  "Supriya Agashe",
+  "Nachiket Modak",
+  "Manasi Athavale",
+  "Amey Barve",
+  "Vaibhavi Dandekar",
+  "Mihir Deodhar",
+  "Chaitrali Dixit",
+  "Saurabh Inamdar",
+  "Anuja Jawale",
+  "Mayur Karandikar",
+  "Revati Ketkar",
+  "Mandar Khare",
+  "Rasika Kirloskar",
+  "Pratik Koranne",
+  "Shweta Laghate",
+  "Kaustubh Mahajan",
+  "Snehal Moghe",
+  "Aditya Mone",
+] as const;
 
 async function seedBulkHistory(): Promise<number> {
   const activeInstructors = [
@@ -1069,9 +1125,10 @@ async function seedBulkHistory(): Promise<number> {
     for (let slotIdx = 0; slotIdx < 5; slotIdx += 1) {
       const learnerNum = idx * 5 + slotIdx + 1;
       const padded = String(learnerNum).padStart(2, "0");
+      const name = BULK_LEARNER_NAMES[learnerNum - 1] ?? `Rutuja Chitnis ${padded}`;
       bulkLearners.push({
         id: `bulk-learner-${padded}`,
-        name: `History Learner ${padded}`,
+        name,
         phone: `98210000${padded}`,
         vehicleType: inst.type,
         status: "ACTIVE",
@@ -1087,7 +1144,13 @@ async function seedBulkHistory(): Promise<number> {
     }
   }
 
-  await prisma.learner.createMany({ data: bulkLearners, skipDuplicates: true });
+  for (const learner of bulkLearners) {
+    await prisma.learner.upsert({
+      where: { id: learner.id },
+      update: { name: learner.name },
+      create: learner,
+    });
+  }
   await prisma.enrollment.createMany({ data: bulkEnrollments, skipDuplicates: true });
 
   const bulkLessons: Prisma.LessonCreateManyInput[] = [];
