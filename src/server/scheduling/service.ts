@@ -1494,6 +1494,56 @@ export async function markNoShow(lessonId: string, session: Session): Promise<Le
   return finishLesson(lessonId, "NO_SHOW", session);
 }
 
+export async function rollbackLesson(lessonId: string, session: Session): Promise<LessonDto> {
+  const updated = await prisma.$transaction(async (tx) => {
+    const existing = await tx.lesson.findUnique({ where: { id: lessonId } });
+    if (!existing) {
+      throw new AppError("NOT_FOUND", 404, "Lesson not found");
+    }
+    if (session.role === "INSTRUCTOR" && existing.instructorId !== session.instructorId) {
+      throw new AppError("FORBIDDEN", 403, "Instructors can only roll back their own lessons");
+    }
+    if (existing.status !== "COMPLETED" && existing.status !== "NO_SHOW") {
+      throw new AppError(
+        "ILLEGAL_TRANSITION",
+        409,
+        "Only completed or no-show lessons can be rolled back"
+      );
+    }
+
+    const claimed = await tx.lesson.updateMany({
+      where: { id: existing.id, status: { in: ["COMPLETED", "NO_SHOW"] } },
+      data: { status: "SCHEDULED" },
+    });
+    if (claimed.count === 0) {
+      throw new AppError("ILLEGAL_TRANSITION", 409, "Lesson is no longer completed or no-show");
+    }
+
+    if (!existing.isExtra && existing.enrollmentId) {
+      await tx.enrollment.updateMany({
+        where: { id: existing.enrollmentId, status: "COURSE_DONE" },
+        data: { status: "ACTIVE" },
+      });
+    }
+
+    return tx.lesson.findUniqueOrThrow({
+      where: { id: existing.id },
+      include: lessonInclude,
+    });
+  });
+
+  publish({
+    type: "lesson.rolled_back",
+    at: new Date().toISOString(),
+    learnerId: updated.learnerId,
+    instructorId: updated.instructorId,
+    vehicleId: updated.vehicleId,
+    message: `${firstName(updated.learner.name)}'s lesson at ${formatEventWhenIST(updated.startsAt)} was rolled back to scheduled.`,
+  });
+
+  return formatLesson(updated);
+}
+
 export async function listFutureScheduledLessonsForVehicle(
   vehicleId: string
 ): Promise<LessonDto[]> {

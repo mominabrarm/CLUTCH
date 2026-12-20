@@ -8,6 +8,7 @@ type LiveEventType =
   | "lesson.cancelled"
   | "lesson.completed"
   | "lesson.no_show"
+  | "lesson.rolled_back"
   | "progress_note.added"
   | "vehicle.status_changed"
   | "licence_test.booked"

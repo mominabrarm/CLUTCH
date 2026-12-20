@@ -83,6 +83,7 @@ const BOOKING_EVENT_TYPES: readonly LiveEventType[] = [
   "lesson.cancelled",
   "lesson.completed",
   "lesson.no_show",
+  "lesson.rolled_back",
   "vehicle.status_changed",
 ];
 

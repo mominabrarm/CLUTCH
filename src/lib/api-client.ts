@@ -742,6 +742,10 @@ export async function markLessonNoShow(lessonId: string): Promise<ApiResult<Less
   return request<Lesson>(`/api/lessons/${lessonId}/no-show`, { method: "POST" });
 }
 
+export async function rollbackLesson(lessonId: string): Promise<ApiResult<Lesson>> {
+  return request<Lesson>(`/api/lessons/${lessonId}/rollback`, { method: "POST" });
+}
+
 export async function getLearners(
   query = "",
   options?: { llReady?: boolean }

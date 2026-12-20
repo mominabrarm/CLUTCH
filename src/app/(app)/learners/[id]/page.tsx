@@ -65,6 +65,7 @@ const LEARNER_DETAIL_EVENT_TYPES: readonly LiveEventType[] = [
   "lesson.cancelled",
   "lesson.completed",
   "lesson.no_show",
+  "lesson.rolled_back",
   "progress_note.added",
   "licence_test.booked",
   "licence_test.result",

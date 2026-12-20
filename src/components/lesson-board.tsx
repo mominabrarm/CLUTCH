@@ -21,6 +21,7 @@ import {
   markLessonNoShow,
   moveLesson,
   reportVehicleBreakdown,
+  rollbackLesson,
   type ApiError,
   type AuthSession,
   type Lesson,
@@ -263,12 +264,71 @@ const LESSON_BOARD_EVENT_TYPES: readonly LiveEventType[] = [
   "lesson.cancelled",
   "lesson.completed",
   "lesson.no_show",
+  "lesson.rolled_back",
   "vehicle.status_changed",
 ];
 
 function formatBoardToastMessage(type: LiveEventType, message: string): string {
   if (type === "lesson.booked") return `New lesson: ${message}`;
   return message;
+}
+
+type RollbackLessonDialogProps = {
+  error?: string | null;
+  errorCode?: string;
+  isLoading: boolean;
+  lesson: Lesson | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+export function RollbackLessonDialog({
+  error,
+  errorCode,
+  isLoading,
+  lesson,
+  onCancel,
+  onConfirm,
+}: RollbackLessonDialogProps) {
+  if (!lesson) return null;
+  const previousLabel = lesson.status === "COMPLETED" ? "Completed" : "No-show";
+
+  return (
+    <Modal isOpen={Boolean(lesson)} onClose={onCancel} title="Roll back this lesson?">
+      <div className="space-y-4">
+        {error ? (
+          <ErrorBanner code={errorCode} message={error} title="Unable to roll back lesson" />
+        ) : null}
+        <p className="text-sm text-[#374151] tabular-nums">
+          {formatDateTimeIST(lesson.startsAt)} · {lesson.learnerName} ·{" "}
+          {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
+          <span className="block text-xs text-[#4B5563]">{lesson.vehicleRegistration}</span>
+        </p>
+
+        <div className="rounded-lg border border-[#F6CFC3] bg-[#FDF2EE] p-3 text-sm text-[#374151]">
+          <p className="font-semibold text-[#111111]">
+            Change status from {previousLabel} back to Scheduled
+          </p>
+          <p className="mt-1">
+            {lesson.isTrial
+              ? "You can mark the lesson Complete or No-show again afterward. This is a trial lesson with no course credit attached, and any progress note is kept."
+              : lesson.isExtra
+                ? "You can mark the lesson Complete or No-show again afterward. This is an extra lesson, and any progress note is kept."
+                : "You can mark the lesson Complete or No-show again afterward. The lesson credit stays reserved, any progress note is kept, and if the course was marked done it reopens to Active."}
+          </p>
+        </div>
+
+        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+          <Button onClick={onCancel} variant="secondary">
+            Keep as {previousLabel.toLowerCase()}
+          </Button>
+          <Button isLoading={isLoading} onClick={onConfirm} variant="danger">
+            Roll back to scheduled
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 type LessonBoardProps = {
@@ -295,6 +355,9 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelErrorCode, setCancelErrorCode] = useState<string | undefined>(undefined);
+  const [rollbackTarget, setRollbackTarget] = useState<Lesson | null>(null);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
+  const [rollbackErrorCode, setRollbackErrorCode] = useState<string | undefined>(undefined);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
   const [moveDuration, setMoveDuration] = useState("45");
@@ -385,6 +448,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
           event.type === "lesson.booked" ||
           event.type === "lesson.moved" ||
           event.type === "lesson.cancelled" ||
+          event.type === "lesson.rolled_back" ||
           event.type === "vehicle.status_changed"
         ) {
           showToast(
@@ -435,6 +499,24 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
       return;
     }
     setSuccess(`${formatSchoolToastPrefix(schoolName)}: lesson marked as no-show.`);
+    triggerRefresh();
+  }
+
+  async function handleRollback() {
+    if (!rollbackTarget) return;
+    setRollbackError(null);
+    setRollbackErrorCode(undefined);
+    setBusyLessonId(rollbackTarget.id);
+    suppressLocalEventUntilRef.current = Date.now() + 2_000;
+    const result = await rollbackLesson(rollbackTarget.id);
+    setBusyLessonId(null);
+    if ("error" in result) {
+      setRollbackErrorCode(result.error.error.code);
+      setRollbackError(result.error.error.message);
+      return;
+    }
+    setRollbackTarget(null);
+    setSuccess(`${formatSchoolToastPrefix(schoolName)}: lesson rolled back to scheduled.`);
     triggerRefresh();
   }
 
@@ -571,6 +653,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
   }
 
   const isInstructor = mode === "instructor" && session?.role === "INSTRUCTOR";
+  const canOwnerRollback = mode === "staff" && session?.role === "OWNER";
   const canCancelAndMove =
     mode !== "instructor" &&
     (session?.role === "LEARNER" || session?.role === "STAFF" || session?.role === "OWNER");
@@ -721,6 +804,19 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                       >
                         No-show
                       </Button>
+                      {lesson.status === "COMPLETED" || lesson.status === "NO_SHOW" ? (
+                        <Button
+                          onClick={() => {
+                            setRollbackError(null);
+                            setRollbackErrorCode(undefined);
+                            setRollbackTarget(lesson);
+                          }}
+                          size="small"
+                          variant="outline-danger"
+                        >
+                          Rollback
+                        </Button>
+                      ) : null}
                       <Button
                         onClick={() => {
                           setNoteError(null);
@@ -740,6 +836,20 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                         Report breakdown
                       </Button>
                     </>
+                  ) : null}
+                  {canOwnerRollback &&
+                  (lesson.status === "COMPLETED" || lesson.status === "NO_SHOW") ? (
+                    <Button
+                      onClick={() => {
+                        setRollbackError(null);
+                        setRollbackErrorCode(undefined);
+                        setRollbackTarget(lesson);
+                      }}
+                      size="small"
+                      variant="outline-danger"
+                    >
+                      Rollback
+                    </Button>
                   ) : null}
                   {canCancelAndMove && lesson.status === "SCHEDULED" ? (
                     <>
@@ -788,6 +898,19 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
           setCancelTarget(null);
         }}
         onConfirm={handleCancel}
+      />
+
+      <RollbackLessonDialog
+        error={rollbackError}
+        errorCode={rollbackErrorCode}
+        isLoading={busyLessonId === rollbackTarget?.id}
+        lesson={rollbackTarget}
+        onCancel={() => {
+          setRollbackError(null);
+          setRollbackErrorCode(undefined);
+          setRollbackTarget(null);
+        }}
+        onConfirm={handleRollback}
       />
 
       <Modal isOpen={Boolean(moveTarget)} onClose={() => setMoveTarget(null)} title="Move lesson">
