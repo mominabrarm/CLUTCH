@@ -110,7 +110,7 @@ type OverlapSuggestion = {
   makeModel: string | null;
 };
 
-export type AvailabilityInstructorDto = {
+type AvailabilityInstructorDto = {
   id: string;
   name: string;
   gender: Gender;
@@ -118,7 +118,7 @@ export type AvailabilityInstructorDto = {
   workEnd: string;
 };
 
-export type AvailabilityVehicleDto = {
+type AvailabilityVehicleDto = {
   id: string;
   registration: string;
   nickname: string | null;

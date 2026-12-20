@@ -1,7 +1,7 @@
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { formatEnumLabel } from "@/lib/format";
 
-export type Status =
+type Status =
   | "ACTIVE"
   | "AVAILABLE"
   | "BREAKDOWN"

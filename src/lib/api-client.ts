@@ -1,6 +1,6 @@
 import { formatErrorMessage } from "@/lib/format-error";
 
-export type ErrorCode =
+type ErrorCode =
   | "VALIDATION_FAILED"
   | "UNAUTHENTICATED"
   | "FORBIDDEN"
@@ -23,16 +23,16 @@ export type ApiError = {
 export type ApiResult<T> = { data: T } | { error: ApiError };
 
 export type Role = "OWNER" | "STAFF" | "INSTRUCTOR" | "LEARNER";
-export type LearnerStatus = "PROSPECT" | "ACTIVE";
+type LearnerStatus = "PROSPECT" | "ACTIVE";
 export type EnrollmentStatus = "ACTIVE" | "COURSE_DONE" | "TEST_BOOKED" | "PASSED" | "FAILED";
-export type LessonStatus =
+type LessonStatus =
   "SCHEDULED" | "COMPLETED" | "CANCELLED_FREE" | "CANCELLED_LATE" | "NO_SHOW";
 export type VehicleStatus = "AVAILABLE" | "IN_SERVICE" | "BREAKDOWN";
 export type InstructorStatus = "ACTIVE" | "ON_LEAVE";
 export type EnquirySource = "CALL" | "WALK_IN" | "WHATSAPP" | "WEBSITE";
 export type EnquiryStatus = "NEW" | "TRIAL_BOOKED" | "CONVERTED" | "LOST";
 export type InvoiceStatus = "DRAFT" | "ISSUED" | "PART_PAID" | "PAID";
-export type InvoiceLineType =
+type InvoiceLineType =
   "COURSE_FEE" | "EXTRA_LESSON" | "REFRESHER" | "LICENCE_SERVICE" | "GOVT_FEE";
 export type PaymentMethod = "CASH" | "CARD" | "UPI";
 export type VehicleCostType = "FUEL" | "SERVICE" | "INSURANCE" | "REPAIR" | "FINE";
@@ -194,7 +194,7 @@ export type OverlapSuggestion = {
   makeModel: string | null;
 };
 
-export type AvailabilityInstructor = {
+type AvailabilityInstructor = {
   id: string;
   name: string;
   gender: "FEMALE" | "MALE" | "OTHER";
@@ -202,7 +202,7 @@ export type AvailabilityInstructor = {
   workEnd: string;
 };
 
-export type AvailabilityVehicle = {
+type AvailabilityVehicle = {
   id: string;
   registration: string;
   nickname: string | null;
@@ -217,17 +217,6 @@ export type AvailabilityResponse = {
   vehicles: AvailabilityVehicle[];
   reason?: string;
   suggestions?: OverlapSuggestion[];
-};
-
-export type Slot = {
-  startsAt: string;
-  endsAt: string;
-  instructorId: string;
-  instructorName: string;
-  vehicleId: string;
-  vehicleRegistration: string;
-  vehicleName: string;
-  makeModel: string | null;
 };
 
 export type Lesson = {
@@ -279,7 +268,7 @@ export type LeaveAffectedLesson = {
   freeInstructors: Array<{ id: string; name: string; gender: "FEMALE" | "MALE" | "OTHER" }>;
 };
 
-export type InvoiceLine = {
+type InvoiceLine = {
   lineType: InvoiceLineType;
   description: string;
   quantity: number;
@@ -324,7 +313,7 @@ export type Enquiry = {
   createdAt: string;
 };
 
-export type LicenceTest = {
+type LicenceTest = {
   id: string;
   learnerId?: string;
   enrollmentId: string;
@@ -370,7 +359,7 @@ export type ProgressNote = {
   createdAt: string;
 };
 
-export type DocumentType = "ID_PROOF" | "ADDRESS_PROOF" | "PHOTO";
+type DocumentType = "ID_PROOF" | "ADDRESS_PROOF" | "PHOTO";
 
 export type LearnerDocument = {
   id: string;
@@ -650,10 +639,6 @@ export async function getInstructors(): Promise<ApiResult<{ items: Instructor[] 
   return request<{ items: Instructor[] }>("/api/instructors");
 }
 
-export async function getSchoolSchedule(): Promise<ApiResult<SchoolSchedule>> {
-  return request<SchoolSchedule>("/api/school");
-}
-
 export async function getSchoolProfile(): Promise<ApiResult<SchoolProfile>> {
   return request<SchoolProfile>("/api/school");
 }
@@ -680,15 +665,6 @@ export async function updateSchoolProfile(input: {
     method: "PATCH",
     body: JSON.stringify(input),
   });
-}
-
-export async function getSlots(input: {
-  learnerId?: string;
-  date: string;
-}): Promise<ApiResult<{ items: Slot[] }>> {
-  const params = new URLSearchParams({ date: input.date });
-  if (input.learnerId) params.set("learnerId", input.learnerId);
-  return request<{ items: Slot[] }>(`/api/slots?${params.toString()}`);
 }
 
 export async function getAvailability(input: {

@@ -74,35 +74,3 @@ export function SkeletonTable({
     </div>
   );
 }
-
-type SkeletonListProps = {
-  hasHeader?: boolean;
-  rows?: number;
-};
-
-export function SkeletonList({ hasHeader = true, rows = 4 }: SkeletonListProps) {
-  return (
-    <div
-      aria-hidden="true"
-      className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF]"
-    >
-      {hasHeader ? (
-        <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
-          <div className="editorial-shimmer h-4 w-36 rounded-md" />
-          <div className="editorial-shimmer h-4 w-12 rounded-full" />
-        </div>
-      ) : null}
-      <div className="divide-y divide-[#E5E7EB]">
-        {Array.from({ length: rows }, (_, rowIndex) => (
-          <div className="flex items-center justify-between gap-4 px-5 py-3.5" key={rowIndex}>
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="editorial-shimmer h-3.5 w-48 rounded-md" />
-              <div className="editorial-shimmer h-3 w-32 rounded-md" />
-            </div>
-            <div className="editorial-shimmer h-6 w-20 shrink-0 rounded-full" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}

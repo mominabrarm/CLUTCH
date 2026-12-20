@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type RowAccent = "danger" | "espresso" | "neutral" | "success" | "warning";
+type RowAccent = "danger" | "espresso" | "neutral" | "success" | "warning";
 
 export type TableColumn<Row> = {
   align?: "left" | "right";

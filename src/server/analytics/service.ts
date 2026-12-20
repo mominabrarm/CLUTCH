@@ -68,7 +68,7 @@ export type KpisResult = {
   enquiryConversion: number | null;
 };
 
-export type AlertType = "BREAKDOWN" | "LLR_EXPIRING" | "INSURANCE_DUE" | "SERVICE_DUE";
+type AlertType = "BREAKDOWN" | "LLR_EXPIRING" | "INSURANCE_DUE" | "SERVICE_DUE";
 
 export type AlertItem = {
   type: AlertType;

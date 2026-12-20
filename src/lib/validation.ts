@@ -3,12 +3,12 @@ import { z } from "zod";
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const MAX_MONEY_PAISA = 100_000_000n;
 
-export const MOBILE_PHONE_REGEX = /^[6-9]\d{9}$/;
-export const INDIAN_PLATE_REGEX = /^[A-Z]{2}\d{2}[A-Z]{1,2}\d{4}$/;
-export const LLR_NUMBER_REGEX = /^[A-Z0-9/]{5,20}$/;
-export const PERSON_NAME_REGEX = /^[A-Za-z.\s']+$/;
+const MOBILE_PHONE_REGEX = /^[6-9]\d{9}$/;
+const INDIAN_PLATE_REGEX = /^[A-Z]{2}\d{2}[A-Z]{1,2}\d{4}$/;
+const LLR_NUMBER_REGEX = /^[A-Z0-9/]{5,20}$/;
+const PERSON_NAME_REGEX = /^[A-Za-z.\s']+$/;
 export const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-export const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export function sanitizeMobileInput(value: string): string {
   return value.replace(/\D/g, "").slice(0, 10);
@@ -37,7 +37,7 @@ export function toIstDateString(date: Date): string {
   return getTodayIstDateString(date);
 }
 
-export function isValidCalendarDate(dateStr: string): boolean {
+function isValidCalendarDate(dateStr: string): boolean {
   if (!DATE_ONLY_REGEX.test(dateStr)) return false;
   const [yearStr, monthStr, dayStr] = dateStr.split("-");
   const year = Number(yearStr);

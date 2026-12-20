@@ -23,20 +23,6 @@ export type ProgressNotesResult = {
   isReady: boolean;
 };
 
-export type LearnerProgressDto = {
-  learnerName: string;
-  courseName: string | null;
-  lessonsDone: number;
-  lessonCount: number;
-  isReady: boolean;
-  notes: Array<{
-    date: string;
-    skills: string[];
-    rating: number;
-    comment: string | null;
-  }>;
-};
-
 function computeIsReady(ratingsNewestFirst: number[]): boolean {
   if (ratingsNewestFirst.length < 3) {
     return false;
@@ -163,60 +149,4 @@ export async function listProgressNotes(
   const isReady = computeIsReady(notes.map((note) => note.rating));
 
   return { items, isReady };
-}
-
-export async function getLearnerProgress(learnerId: string): Promise<LearnerProgressDto> {
-  const learner = await prisma.learner.findUnique({
-    where: { id: learnerId },
-    select: {
-      id: true,
-      name: true,
-      enrollments: {
-        orderBy: { createdAt: "desc" },
-        take: 1,
-        select: {
-          id: true,
-          course: { select: { name: true, lessonCount: true } },
-        },
-      },
-    },
-  });
-
-  if (!learner) {
-    throw new AppError("NOT_FOUND", 404, "Learner not found");
-  }
-
-  const latestEnrollment = learner.enrollments[0] ?? null;
-
-  const [lessonsDone, notes] = await Promise.all([
-    latestEnrollment
-      ? prisma.lesson.count({
-          where: { enrollmentId: latestEnrollment.id, status: "COMPLETED" },
-        })
-      : Promise.resolve(0),
-    prisma.progressNote.findMany({
-      where: { lesson: { learnerId: learner.id } },
-      orderBy: [{ lesson: { startsAt: "desc" } }, { createdAt: "desc" }],
-      select: {
-        skills: true,
-        rating: true,
-        comment: true,
-        lesson: { select: { startsAt: true } },
-      },
-    }),
-  ]);
-
-  return {
-    learnerName: learner.name,
-    courseName: latestEnrollment ? latestEnrollment.course.name : null,
-    lessonsDone,
-    lessonCount: latestEnrollment ? latestEnrollment.course.lessonCount : 0,
-    isReady: computeIsReady(notes.map((note) => note.rating)),
-    notes: notes.map((note) => ({
-      date: note.lesson.startsAt.toISOString(),
-      skills: note.skills,
-      rating: note.rating,
-      comment: note.comment,
-    })),
-  };
 }

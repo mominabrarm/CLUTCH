@@ -227,7 +227,7 @@ export default function LearnerDetailPage() {
     setSuccess(
       result.data.temporaryPassword
         ? "Learner converted and enrolled."
-        : "Learner converted and enrolled. They can sign in with their sign-up password."
+        : "Learner converted and enrolled. They can sign in with their existing password."
     );
     await loadLearner();
   }

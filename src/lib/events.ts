@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { Session } from "@/lib/auth/session";
 
-export type LiveEventType =
+type LiveEventType =
   | "lesson.booked"
   | "lesson.moved"
   | "lesson.cancelled"
@@ -129,7 +129,7 @@ function toIstDayNumber(date: Date): number {
   );
 }
 
-export function formatEventTimeIST(value: Date | string): string {
+function formatEventTimeIST(value: Date | string): string {
   return new Intl.DateTimeFormat("en-IN", {
     hour: "numeric",
     minute: "2-digit",
