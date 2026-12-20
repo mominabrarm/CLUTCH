@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Enter your current password."),
-  newPassword: z.string().min(6, "New password must be at least 6 characters."),
+  newPassword: z.string().min(8, "New password must be at least 8 characters."),
 });
 
 function getLandingRoute(role: Role): string {
@@ -95,6 +95,7 @@ export default function ChangePasswordPage() {
           <Input
             autoComplete="new-password"
             error={fieldErrors.newPassword}
+            hint="At least 8 characters."
             label="New password"
             name="newPassword"
             onChange={(event) => setNewPassword(event.target.value)}

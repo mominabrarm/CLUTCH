@@ -113,6 +113,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       if ("error" in result) {
         setError(result.error.error.message);
         router.replace("/login");
+      } else if (result.data.mustChangePassword) {
+        router.replace("/change-password");
+        return;
       } else {
         setSession(result.data);
       }

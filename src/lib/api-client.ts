@@ -45,7 +45,10 @@ export type AuthUser = {
   instructorId?: string;
 };
 
-export type AuthSession = Pick<AuthUser, "id" | "name" | "role" | "learnerId" | "instructorId">;
+export type AuthSession = Pick<
+  AuthUser,
+  "id" | "name" | "role" | "mustChangePassword" | "learnerId" | "instructorId"
+>;
 
 export type Course = {
   id: string;
