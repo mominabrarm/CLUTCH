@@ -49,16 +49,16 @@ export default function InvoicesPage() {
   const [status, setStatus] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ code?: string; message: string } | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState("");
   const [govtFeeAmount, setGovtFeeAmount] = useState("");
-  const [createError, setCreateError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<{ code?: string; message: string } | null>(null);
   const [paymentTarget, setPaymentTarget] = useState<Invoice | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "CARD" | "UPI">("CASH");
-  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<{ code?: string; message: string } | null>(null);
   const [detailTarget, setDetailTarget] = useState<Invoice | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -74,7 +74,10 @@ export default function InvoicesPage() {
       ]);
       if ("error" in invoiceResult) {
         if (!silent) {
-          setError(invoiceResult.error.error.message);
+          setError({
+            code: invoiceResult.error.error.code,
+            message: invoiceResult.error.error.message,
+          });
           setInvoices([]);
         }
       } else {
@@ -114,7 +117,9 @@ export default function InvoicesPage() {
       govtFeeAmount: govtFeeAmount.trim() || undefined,
     });
     if (!parsed.success) {
-      setCreateError(parsed.error.issues[0]?.message ?? "Check the invoice details.");
+      setCreateError({
+        message: parsed.error.issues[0]?.message ?? "Check the invoice details.",
+      });
       return;
     }
 
@@ -122,7 +127,10 @@ export default function InvoicesPage() {
     const result = await createInvoice(parsed.data);
     setIsSaving(false);
     if ("error" in result) {
-      setCreateError(result.error.error.message);
+      setCreateError({
+        code: result.error.error.code,
+        message: result.error.error.message,
+      });
       return;
     }
     setIsCreateOpen(false);
@@ -139,7 +147,10 @@ export default function InvoicesPage() {
     const result = await issueInvoice(invoice.id);
     setIsSaving(false);
     if ("error" in result) {
-      setError(result.error.error.message);
+      setError({
+        code: result.error.error.code,
+        message: result.error.error.message,
+      });
       return;
     }
     if (detailTarget?.id === invoice.id) {
@@ -155,7 +166,9 @@ export default function InvoicesPage() {
     setPaymentError(null);
     const parsed = paymentSchema.safeParse({ amount: paymentAmount, method: paymentMethod });
     if (!parsed.success) {
-      setPaymentError(parsed.error.issues[0]?.message ?? "Check the payment details.");
+      setPaymentError({
+        message: parsed.error.issues[0]?.message ?? "Check the payment details.",
+      });
       return;
     }
 
@@ -163,7 +176,10 @@ export default function InvoicesPage() {
     const result = await addInvoicePayment(paymentTarget.id, parsed.data);
     setIsSaving(false);
     if ("error" in result) {
-      setPaymentError(result.error.error.message);
+      setPaymentError({
+        code: result.error.error.code,
+        message: result.error.error.message,
+      });
       return;
     }
     if (detailTarget?.id === paymentTarget.id) {
@@ -179,7 +195,10 @@ export default function InvoicesPage() {
     setError(null);
     const result = await getInvoice(invoice.id);
     if ("error" in result) {
-      setError(result.error.error.message);
+      setError({
+        code: result.error.error.code,
+        message: result.error.error.message,
+      });
       return;
     }
     setDetailTarget(result.data);
@@ -271,7 +290,9 @@ export default function InvoicesPage() {
         description="Draft, issue, and collect payments with 18% GST and untaxed government licence fees."
         title="Invoices"
       />
-      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {error ? (
+        <ErrorBanner code={error.code} message={error.message} onDismiss={() => setError(null)} />
+      ) : null}
       {success ? (
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
       ) : null}
@@ -368,7 +389,11 @@ export default function InvoicesPage() {
       >
         <form className="space-y-4" onSubmit={handleCreateInvoice}>
           {createError ? (
-            <ErrorBanner message={createError} onDismiss={() => setCreateError(null)} />
+            <ErrorBanner
+              code={createError.code}
+              message={createError.message}
+              onDismiss={() => setCreateError(null)}
+            />
           ) : null}
           <Select
             label="Enrollment"
@@ -423,7 +448,11 @@ export default function InvoicesPage() {
               </span>
             </p>
             {paymentError ? (
-              <ErrorBanner message={paymentError} onDismiss={() => setPaymentError(null)} />
+              <ErrorBanner
+                code={paymentError.code}
+                message={paymentError.message}
+                onDismiss={() => setPaymentError(null)}
+              />
             ) : null}
             <Input
               inputMode="decimal"
@@ -464,9 +493,18 @@ export default function InvoicesPage() {
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  FirstGear Driving School · Pune
+                  {detailTarget.schoolName}
                 </p>
-                <p className="mt-1 text-base font-semibold text-slate-900">
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {[
+                    detailTarget.schoolAddress,
+                    detailTarget.schoolPhone,
+                    detailTarget.schoolGstin ? `GSTIN ${detailTarget.schoolGstin}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <p className="mt-1.5 text-base font-semibold text-slate-900">
                   {detailTarget.learnerName}
                 </p>
                 <p className="text-xs text-slate-600">{detailTarget.courseName}</p>

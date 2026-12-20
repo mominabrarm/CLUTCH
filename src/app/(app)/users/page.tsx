@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
-import { createUser } from "@/lib/api-client";
+import { createUser, getPublicSchoolProfile } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -40,8 +40,17 @@ function UsersContent() {
     password?: string;
   }>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [schoolName, setSchoolName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    getPublicSchoolProfile().then((result) => {
+      if ("data" in result) {
+        setSchoolName(result.data.name);
+      }
+    });
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,7 +96,11 @@ function UsersContent() {
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
-        description="Create office staff and instructor accounts for FirstGear Driving School."
+        description={
+          schoolName
+            ? `Create office staff and instructor accounts for ${schoolName}.`
+            : "Create office staff and instructor accounts."
+        }
         title="Users"
       />
       {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
