@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { IST_OFFSET_MS } from "@/lib/format";
 
-const IST_OFFSET_MS = 330 * 60 * 1000;
 const MAX_MONEY_PAISA = 100_000_000n;
 
 const MOBILE_PHONE_REGEX = /^[6-9]\d{9}$/;

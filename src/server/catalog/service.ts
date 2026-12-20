@@ -1,6 +1,7 @@
 import { Course, Prisma, SchoolProfile } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { IST_OFFSET_MS } from "@/lib/format";
 import { getWorkHoursValidationError, parseHhmmMinutes } from "@/lib/work-hours";
 import type {
   CreateCourseInput,
@@ -73,8 +74,6 @@ function toInstructorDto(instructor: InstructorWithUser): InstructorDto {
     updatedAt: instructor.updatedAt.toISOString(),
   };
 }
-
-const IST_OFFSET_MS = 330 * 60 * 1000;
 
 export function validateInstructorWorkHours(
   workStart: string,

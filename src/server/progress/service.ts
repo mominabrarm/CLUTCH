@@ -3,7 +3,18 @@ import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { firstName, publish } from "@/lib/events";
-import type { CreateProgressNoteInput, ListProgressNotesQuery } from "@/server/progress/schemas";
+import {
+  PRACTICE_PASS_MARK,
+  PRACTICE_READY_MARK,
+  PRACTICE_TEST_LENGTH,
+  computeReadyForLlTest,
+  gradePracticeAttempt,
+} from "@/lib/practice-questions";
+import type {
+  CreateProgressNoteInput,
+  ListProgressNotesQuery,
+  SubmitPracticeAttemptInput,
+} from "@/server/progress/schemas";
 
 export type ProgressNoteDto = {
   id: string;
@@ -149,4 +160,92 @@ export async function listProgressNotes(
   const isReady = computeIsReady(notes.map((note) => note.rating));
 
   return { items, isReady };
+}
+
+export async function listPracticeAttempts(
+  requestedLearnerId: string | undefined,
+  session: Session
+) {
+  const learnerId = session.role === "LEARNER" ? session.learnerId : requestedLearnerId;
+  if (!learnerId) {
+    throw new AppError("VALIDATION_FAILED", 400, "Learner ID is required.");
+  }
+  if (session.role === "LEARNER" && requestedLearnerId && requestedLearnerId !== session.learnerId) {
+    throw new AppError("FORBIDDEN", 403, "You can only view your own practice test history.");
+  }
+
+  const attempts = await prisma.practiceAttempt.findMany({
+    where: { learnerId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      score: true,
+      total: true,
+      passed: true,
+      createdAt: true,
+    },
+  });
+
+  return {
+    items: attempts.map((item) => ({
+      id: item.id,
+      score: item.score,
+      total: item.total,
+      passed: item.passed,
+      createdAt: item.createdAt.toISOString(),
+    })),
+    readyForLlTest: computeReadyForLlTest(attempts),
+    passMark: PRACTICE_PASS_MARK,
+    readyMark: PRACTICE_READY_MARK,
+  };
+}
+
+export async function submitPracticeAttempt(input: SubmitPracticeAttemptInput, session: Session) {
+  if (!session.learnerId) {
+    throw new AppError("FORBIDDEN", 403, "No learner profile is linked to this account.");
+  }
+  const graded = gradePracticeAttempt(input.answers);
+  if (graded.total !== PRACTICE_TEST_LENGTH) {
+    throw new AppError(
+      "VALIDATION_FAILED",
+      400,
+      `Please submit ${PRACTICE_TEST_LENGTH} valid unique questions.`
+    );
+  }
+
+  const attempt = await prisma.practiceAttempt.create({
+    data: {
+      learnerId: session.learnerId,
+      score: graded.score,
+      total: graded.total,
+      passed: graded.passed,
+      answers: input.answers,
+    },
+    select: {
+      id: true,
+      score: true,
+      total: true,
+      passed: true,
+      createdAt: true,
+    },
+  });
+
+  const recentAttempts = await prisma.practiceAttempt.findMany({
+    where: { learnerId: session.learnerId },
+    orderBy: { createdAt: "desc" },
+    take: 2,
+    select: { score: true, total: true },
+  });
+
+  return {
+    attempt: {
+      id: attempt.id,
+      score: attempt.score,
+      total: attempt.total,
+      passed: attempt.passed,
+      createdAt: attempt.createdAt.toISOString(),
+    },
+    results: graded.results,
+    readyForLlTest: computeReadyForLlTest(recentAttempts),
+  };
 }

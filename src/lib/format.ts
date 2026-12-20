@@ -113,6 +113,8 @@ export function formatLessonProgressLabel(lesson: {
   return lesson.isTrial ? "Trial lesson" : "Lesson";
 }
 
+export const IST_OFFSET_MS = 330 * 60 * 1000;
+
 export function formatSchoolToastPrefix(schoolName?: string): string {
   const trimmed = schoolName?.trim();
   if (!trimmed) return "Clutch";

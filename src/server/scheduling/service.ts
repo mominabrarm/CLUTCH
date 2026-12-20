@@ -3,6 +3,7 @@ import type { Session } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { formatEventWhenIST, publish } from "@/lib/events";
+import { IST_OFFSET_MS } from "@/lib/format";
 import {
   getBookingDateError,
   getTodayIstDateString,
@@ -14,12 +15,12 @@ import { markTrialBooked } from "@/server/enquiries/service";
 import type {
   AvailabilityQueryInput,
   BookLessonInput,
+  CreateLeaveInput,
   LessonsQueryInput,
   MoveLessonInput,
   SlotsQueryInput,
 } from "@/server/scheduling/schemas";
 
-const IST_OFFSET_MS = 330 * 60 * 1000;
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 const MAX_OVERLAP_SUGGESTIONS = 3;
@@ -1506,4 +1507,244 @@ export async function listFutureScheduledLessonsForVehicle(
     orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
   });
   return formatLessons(lessons);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export async function markLessonReminded(lessonId: string, reminded: boolean) {
+  const existing = await prisma.lesson.findUnique({
+    where: { id: lessonId },
+    select: { id: true },
+  });
+  if (!existing) {
+    throw new AppError("NOT_FOUND", 404, "We could not find that lesson.");
+  }
+
+  const updated = await prisma.lesson.update({
+    where: { id: existing.id },
+    data: { remindedAt: reminded ? new Date() : null },
+    select: { id: true, remindedAt: true },
+  });
+
+  return {
+    id: updated.id,
+    remindedAt: updated.remindedAt ? updated.remindedAt.toISOString() : null,
+  };
+}
+
+export async function getTomorrowReminders() {
+  const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+  const start = new Date(
+    Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() + 1) - IST_OFFSET_MS
+  );
+  const end = new Date(start.getTime() + DAY_MS);
+
+  const lessons = await prisma.lesson.findMany({
+    where: {
+      status: "SCHEDULED",
+      startsAt: { gte: start, lt: end },
+    },
+    include: {
+      learner: { select: { name: true, phone: true } },
+      instructor: { select: { name: true } },
+      vehicle: { select: { registration: true, nickname: true, makeModel: true } },
+    },
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+  });
+
+  return {
+    date: start.toISOString(),
+    items: lessons.map((lesson) => ({
+      id: lesson.id,
+      learnerId: lesson.learnerId,
+      learnerName: lesson.learner.name,
+      learnerPhone: lesson.learner.phone,
+      instructorName: lesson.instructor.name,
+      vehicleName: lesson.vehicle.nickname ?? lesson.vehicle.registration,
+      vehicleRegistration: lesson.vehicle.registration,
+      makeModel: lesson.vehicle.makeModel,
+      startsAt: lesson.startsAt.toISOString(),
+      endsAt: lesson.endsAt.toISOString(),
+      pickupAddress: lesson.pickupAddress,
+      remindedAt: lesson.remindedAt ? lesson.remindedAt.toISOString() : null,
+    })),
+  };
+}
+
+export async function createInstructorLeave(instructorId: string, input: CreateLeaveInput) {
+  const instructor = await prisma.instructor.findUnique({
+    where: { id: instructorId },
+    select: { id: true, name: true },
+  });
+  if (!instructor) {
+    throw new AppError("NOT_FOUND", 404, "We could not find that instructor.");
+  }
+
+  const leave = await prisma.instructorLeave.create({
+    data: {
+      instructorId: instructor.id,
+      fromDate: new Date(`${input.fromDate}T00:00:00.000Z`),
+      toDate: new Date(`${input.toDate}T00:00:00.000Z`),
+      reason: input.reason?.trim() || null,
+    },
+  });
+
+  return {
+    id: leave.id,
+    instructorId: leave.instructorId,
+    instructorName: instructor.name,
+    fromDate: leave.fromDate.toISOString().slice(0, 10),
+    toDate: leave.toDate.toISOString().slice(0, 10),
+    reason: leave.reason,
+    createdAt: leave.createdAt.toISOString(),
+  };
+}
+
+export async function deleteInstructorLeave(leaveId: string) {
+  const existing = await prisma.instructorLeave.findUnique({
+    where: { id: leaveId },
+    select: { id: true },
+  });
+  if (!existing) {
+    throw new AppError("NOT_FOUND", 404, "We could not find that leave record.");
+  }
+  await prisma.instructorLeave.delete({ where: { id: existing.id } });
+  return { deleted: true };
+}
+
+export async function listInstructorLeaves(session: Session) {
+  const [leaves, schedule, instructors, upcomingLessons] = await Promise.all([
+    prisma.instructorLeave.findMany({
+      where:
+        session.role === "INSTRUCTOR" && session.instructorId
+          ? { instructorId: session.instructorId }
+          : undefined,
+      include: { instructor: { select: { name: true } } },
+      orderBy: [{ fromDate: "asc" }, { createdAt: "desc" }],
+    }),
+    getSchoolScheduleSettings(prisma),
+    prisma.instructor.findMany({
+      where: { status: "ACTIVE" },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, gender: true, workStart: true, workEnd: true },
+    }),
+    prisma.lesson.findMany({
+      where: {
+        status: "SCHEDULED",
+        endsAt: { gt: new Date() },
+      },
+      include: {
+        learner: { select: { name: true, phone: true, prefersWomanInstructor: true } },
+        instructor: { select: { name: true } },
+        vehicle: { select: { registration: true, nickname: true, makeModel: true } },
+      },
+      orderBy: { startsAt: "asc" },
+    }),
+  ]);
+
+  const leavesByInstructor = new Map<string, typeof leaves>();
+  for (const leave of leaves) {
+    const list = leavesByInstructor.get(leave.instructorId) ?? [];
+    list.push(leave);
+    leavesByInstructor.set(leave.instructorId, list);
+  }
+
+  const affectedLessons = upcomingLessons.filter((lesson) => {
+    const dateKey = toIstDateString(lesson.startsAt);
+    const dateMs = new Date(`${dateKey}T00:00:00.000Z`).getTime();
+    return (leavesByInstructor.get(lesson.instructorId) ?? []).some(
+      (leave) => leave.fromDate.getTime() <= dateMs && leave.toDate.getTime() >= dateMs
+    );
+  });
+
+  let busyLessons: Array<{ instructorId: string; startsAt: Date; endsAt: Date }> = [];
+  const firstAffected = affectedLessons[0];
+  if (firstAffected) {
+    const minStart = firstAffected.startsAt;
+    const maxEnd = new Date(
+      Math.max(...affectedLessons.map((lesson) => lesson.endsAt.getTime()))
+    );
+    busyLessons = await prisma.lesson.findMany({
+      where: {
+        status: { in: ["SCHEDULED", "COMPLETED", "NO_SHOW"] },
+        startsAt: { lt: maxEnd },
+        endsAt: { gt: minStart },
+      },
+      select: { instructorId: true, startsAt: true, endsAt: true },
+    });
+  }
+
+  const allLeaves =
+    session.role === "INSTRUCTOR"
+      ? await prisma.instructorLeave.findMany({
+          select: { instructorId: true, fromDate: true, toDate: true },
+        })
+      : leaves.map((leave) => ({
+          instructorId: leave.instructorId,
+          fromDate: leave.fromDate,
+          toDate: leave.toDate,
+        }));
+
+  const serializedAffected = affectedLessons.map((lesson) => {
+    const dateKey = toIstDateString(lesson.startsAt);
+    const dateMs = new Date(`${dateKey}T00:00:00.000Z`).getTime();
+    const startMs = lesson.startsAt.getTime();
+    const endMs = lesson.endsAt.getTime();
+
+    const freeInstructors = instructors
+      .filter((inst) => {
+        if (inst.id === lesson.instructorId) return false;
+        if (lesson.learner.prefersWomanInstructor && inst.gender !== "FEMALE") return false;
+        const onLeave = allLeaves.some(
+          (leave) =>
+            leave.instructorId === inst.id &&
+            leave.fromDate.getTime() <= dateMs &&
+            leave.toDate.getTime() >= dateMs
+        );
+        if (onLeave) return false;
+        const { instStartMs, instEndMs } = getInstructorWindowMs(
+          lesson.startsAt,
+          inst.workStart,
+          inst.workEnd,
+          schedule
+        );
+        if (startMs < instStartMs || endMs > instEndMs) return false;
+        const busy = busyLessons.some(
+          (item) =>
+            item.instructorId === inst.id &&
+            item.startsAt.getTime() < endMs &&
+            item.endsAt.getTime() > startMs
+        );
+        return !busy;
+      })
+      .map((inst) => ({ id: inst.id, name: inst.name, gender: inst.gender }));
+
+    return {
+      id: lesson.id,
+      learnerId: lesson.learnerId,
+      learnerName: lesson.learner.name,
+      instructorId: lesson.instructorId,
+      instructorName: lesson.instructor.name,
+      vehicleId: lesson.vehicleId,
+      vehicleName: lesson.vehicle.nickname ?? lesson.vehicle.registration,
+      vehicleRegistration: lesson.vehicle.registration,
+      makeModel: lesson.vehicle.makeModel,
+      startsAt: lesson.startsAt.toISOString(),
+      endsAt: lesson.endsAt.toISOString(),
+      freeInstructors,
+    };
+  });
+
+  return {
+    leaves: leaves.map((leave) => ({
+      id: leave.id,
+      instructorId: leave.instructorId,
+      instructorName: leave.instructor.name,
+      fromDate: leave.fromDate.toISOString().slice(0, 10),
+      toDate: leave.toDate.toISOString().slice(0, 10),
+      reason: leave.reason,
+      createdAt: leave.createdAt.toISOString(),
+    })),
+    affectedLessons: serializedAffected,
+  };
 }

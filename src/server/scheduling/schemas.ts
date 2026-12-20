@@ -50,8 +50,26 @@ export const moveLessonSchema = z
     { message: "At least one field must be provided to move a lesson" }
   );
 
+export const remindLessonSchema = z
+  .object({
+    reminded: z.boolean().default(true),
+  })
+  .optional();
+
+export const createLeaveSchema = z
+  .object({
+    fromDate: dateOnly,
+    toDate: dateOnly,
+    reason: z.string().trim().max(300).optional(),
+  })
+  .refine((data) => data.toDate >= data.fromDate, {
+    message: "End date must be on or after the start date.",
+    path: ["toDate"],
+  });
+
 export type SlotsQueryInput = z.infer<typeof slotsQuerySchema>;
 export type AvailabilityQueryInput = z.infer<typeof availabilityQuerySchema>;
 export type LessonsQueryInput = z.infer<typeof lessonsQuerySchema>;
 export type BookLessonInput = z.infer<typeof bookLessonSchema>;
 export type MoveLessonInput = z.infer<typeof moveLessonSchema>;
+export type CreateLeaveInput = z.infer<typeof createLeaveSchema>;

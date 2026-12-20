@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { IST_OFFSET_MS } from "@/lib/format";
 import type { Session } from "@/lib/auth/session";
 
 type LiveEventType =
@@ -35,7 +36,6 @@ export type LiveEvent = ClientLiveEvent & {
 
 const EVENT_CHANNEL = "clutch:live-event";
 const IST_TIMEZONE = "Asia/Kolkata";
-const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const globalForEvents = globalThis as unknown as { clutchEventBus?: EventEmitter };

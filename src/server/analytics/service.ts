@@ -1,9 +1,14 @@
+import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import type { KpiRange } from "@/server/analytics/schemas";
+import { AppError } from "@/lib/errors";
+import { IST_OFFSET_MS } from "@/lib/format";
+import { calculateInstructorPay } from "@/lib/instructor-pay";
+import type { CreateReportShareInput, KpiRange } from "@/server/analytics/schemas";
+import { getPublicSchoolProfile } from "@/server/catalog/service";
 
-const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ZERO = new Prisma.Decimal("0");
 
 type InstructorKpiRow = {
@@ -384,4 +389,137 @@ export async function getAlerts(): Promise<{ items: AlertItem[] }> {
   }
 
   return { items };
+}
+
+export async function createReportShareLink(input: CreateReportShareInput) {
+  const token = randomBytes(24).toString("base64url");
+  const expiresAt = new Date(Date.now() + SHARE_TTL_MS);
+
+  await prisma.reportShareLink.create({
+    data: {
+      token,
+      range: input.range,
+      expiresAt,
+    },
+  });
+
+  return {
+    token,
+    url: `/share/report/${token}`,
+    range: input.range,
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
+function parseStoredRange(value: string): KpiRange {
+  if (value === "today" || value === "week" || value === "month") {
+    return value;
+  }
+  return "month";
+}
+
+export async function getSharedReport(token: string) {
+  const link = await prisma.reportShareLink.findUnique({
+    where: { token },
+    select: { range: true, expiresAt: true },
+  });
+
+  if (!link || link.expiresAt.getTime() < Date.now()) {
+    throw new AppError("NOT_FOUND", 404, "This report link is invalid or has expired.");
+  }
+
+  const range = parseStoredRange(link.range);
+  const [school, kpis] = await Promise.all([getPublicSchoolProfile(), getKpis(range)]);
+
+  return {
+    schoolName: school.name,
+    range,
+    generatedAt: new Date().toISOString(),
+    expiresAt: link.expiresAt.toISOString(),
+    summary: {
+      lessonsCount: kpis.lessonsCount,
+      totalIncome: kpis.totalIncome,
+      duesTotal: kpis.duesTotal,
+      firstTryPassRate: kpis.firstTryPassRate,
+      enquiryConversion: kpis.enquiryConversion,
+      incomeByCourse: kpis.incomeByCourse,
+      costPerVehicle: kpis.costPerVehicle,
+      instructorHours: kpis.instructorHours,
+    },
+  };
+}
+
+function getIstMonthBounds(monthOffset: 0 | -1): { label: string; start: Date; end: Date } {
+  const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+  const year = nowIst.getUTCFullYear();
+  const month = nowIst.getUTCMonth() + monthOffset;
+  const start = new Date(Date.UTC(year, month, 1) - IST_OFFSET_MS);
+  const end = new Date(Date.UTC(year, month + 1, 1) - IST_OFFSET_MS);
+  const label = new Intl.DateTimeFormat("en-IN", {
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(start);
+  return { label, start, end };
+}
+
+async function buildMonthPay(monthOffset: 0 | -1) {
+  const bounds = getIstMonthBounds(monthOffset);
+  const [instructors, lessons] = await Promise.all([
+    prisma.instructor.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, hourlyRate: true, status: true },
+    }),
+    prisma.lesson.findMany({
+      where: {
+        status: { in: ["COMPLETED", "NO_SHOW"] },
+        startsAt: { gte: bounds.start, lt: bounds.end },
+      },
+      select: {
+        instructorId: true,
+        startsAt: true,
+        endsAt: true,
+        status: true,
+      },
+    }),
+  ]);
+
+  const lessonsByInstructor = new Map<string, typeof lessons>();
+  for (const lesson of lessons) {
+    const list = lessonsByInstructor.get(lesson.instructorId) ?? [];
+    list.push(lesson);
+    lessonsByInstructor.set(lesson.instructorId, list);
+  }
+
+  let totalPay = ZERO;
+  let totalHours = 0;
+
+  const items = instructors.map((instructor) => {
+    const calc = calculateInstructorPay(
+      lessonsByInstructor.get(instructor.id) ?? [],
+      instructor.hourlyRate
+    );
+    totalPay = totalPay.plus(new Prisma.Decimal(calc.pay));
+    totalHours += calc.hours;
+    return {
+      instructorId: instructor.id,
+      name: instructor.name,
+      status: instructor.status,
+      ...calc,
+    };
+  });
+
+  return {
+    label: bounds.label,
+    start: bounds.start.toISOString(),
+    end: bounds.end.toISOString(),
+    items,
+    totalHours: Math.round(totalHours * 100) / 100,
+    totalPay: totalPay.toFixed(2),
+  };
+}
+
+export async function getInstructorPayReport() {
+  const [thisMonth, lastMonth] = await Promise.all([buildMonthPay(0), buildMonthPay(-1)]);
+  return { thisMonth, lastMonth };
 }
