@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getAuthMe, getInvoices, type Invoice } from "@/lib/api-client";
+import {
+  getAuthMe,
+  getInvoices,
+  getPublicSchoolProfile,
+  type Invoice,
+  type PublicSchoolProfile,
+} from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -15,6 +21,7 @@ import { useLiveEvents, type LiveEventType } from "@/lib/use-live-events";
 const MY_INVOICES_EVENT_TYPES: readonly LiveEventType[] = ["invoice.issued", "payment.recorded"];
 
 export default function MyInvoicesPage() {
+  const [schoolProfile, setSchoolProfile] = useState<PublicSchoolProfile | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +30,10 @@ export default function MyInvoicesPage() {
     if (!silent) {
       setIsLoading(true);
     }
-    const session = await getAuthMe();
+    const [session, schoolResult] = await Promise.all([getAuthMe(), getPublicSchoolProfile()]);
+    if ("data" in schoolResult) {
+      setSchoolProfile(schoolResult.data);
+    }
     if ("error" in session) {
       if (!silent) {
         setError(session.error.error.message);
@@ -63,7 +73,11 @@ export default function MyInvoicesPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
-        description="School fee lines with 18% GST, untaxed government licence fees, payments, and balance due."
+        description={
+          schoolProfile
+            ? `Your school: ${schoolProfile.name} · ${schoolProfile.phone}`
+            : "School fee lines with 18% GST, untaxed government licence fees, payments, and balance due."
+        }
         title="My bills"
       />
       {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
@@ -81,7 +95,15 @@ export default function MyInvoicesPage() {
                 <Card className="space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
                     <div>
-                      <p className="font-semibold text-slate-900 tabular-nums">{invoice.number}</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                        {invoice.schoolName}
+                        {invoice.schoolAddress ? ` · ${invoice.schoolAddress}` : ""}
+                        {invoice.schoolPhone ? ` · ${invoice.schoolPhone}` : ""}
+                        {invoice.schoolGstin ? ` · GSTIN ${invoice.schoolGstin}` : ""}
+                      </p>
+                      <p className="mt-1 font-semibold text-slate-900 tabular-nums">
+                        {invoice.number}
+                      </p>
                       <p className="mt-0.5 text-sm text-slate-600">{invoice.courseName}</p>
                       {invoice.issuedAt ? (
                         <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
@@ -162,7 +184,7 @@ export default function MyInvoicesPage() {
         </ul>
       ) : (
         <EmptyState
-          description="Invoices from FirstGear Driving School will appear here."
+          description={`Invoices from ${schoolProfile?.name ?? "your driving school"} will appear here.`}
           title="No bills"
         />
       )}

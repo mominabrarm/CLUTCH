@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import {
   cancelLesson,
@@ -9,11 +17,13 @@ import {
   getLearner,
   getLessons,
   getProgressNotes,
+  getPublicSchoolProfile,
   moveLesson,
   type Invoice,
   type LearnerDetail,
   type Lesson,
   type ProgressNote,
+  type PublicSchoolProfile,
 } from "@/lib/api-client";
 import { CancelLessonDialog, renderOverlapErrorMessage } from "@/components/lesson-board";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +38,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toast } from "@/components/ui/toast";
 import { useLiveEvents, useLiveToast, type LiveEventType } from "@/lib/use-live-events";
+import { formatErrorTitle } from "@/lib/format-error";
 import {
   addDaysToDate,
   addMonthsToDate,
@@ -37,6 +48,7 @@ import {
   formatDateTimeInputIST,
   formatLessonProgressLabel,
   formatRupees,
+  formatSchoolToastPrefix,
   formatTimeIST,
   formatVehicleLabel,
   toIstIsoFromDateTimeInput,
@@ -59,6 +71,8 @@ const MY_LESSONS_EVENT_TYPES: readonly LiveEventType[] = [
 export default function MyLessonsPage() {
   const showToast = useLiveToast();
   const suppressLocalEventUntilRef = useRef(0);
+  const schoolNameRef = useRef<string | undefined>(undefined);
+  const [schoolProfile, setSchoolProfile] = useState<PublicSchoolProfile | null>(null);
   const [learner, setLearner] = useState<LearnerDetail | null>(null);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [notes, setNotes] = useState<ProgressNote[]>([]);
@@ -66,12 +80,12 @@ export default function MyLessonsPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ code?: string; message: string } | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Lesson | null>(null);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null);
   const [moveStartsAt, setMoveStartsAt] = useState("");
-  const [moveError, setMoveError] = useState<ReactNode | null>(null);
+  const [moveError, setMoveError] = useState<{ code?: string; message: ReactNode } | null>(null);
 
   const loadWorkspace = useCallback(async (silent = false) => {
     if (!silent) {
@@ -79,10 +93,21 @@ export default function MyLessonsPage() {
       setError(null);
     }
 
-    const sessionResult = await getAuthMe();
+    const [sessionResult, schoolResult] = await Promise.all([
+      getAuthMe(),
+      getPublicSchoolProfile(),
+    ]);
+    if ("data" in schoolResult) {
+      schoolNameRef.current = schoolResult.data.name;
+      setSchoolProfile(schoolResult.data);
+    }
+
     if ("error" in sessionResult) {
       if (!silent) {
-        setError(sessionResult.error.error.message);
+        setError({
+          code: sessionResult.error.error.code,
+          message: sessionResult.error.error.message,
+        });
         setIsLoading(false);
       }
       return;
@@ -91,7 +116,7 @@ export default function MyLessonsPage() {
     const learnerId = sessionResult.data.learnerId;
     if (!learnerId) {
       if (!silent) {
-        setError("No learner profile is linked to this account.");
+        setError({ message: "No learner profile is linked to this account." });
         setIsLoading(false);
       }
       return;
@@ -109,7 +134,10 @@ export default function MyLessonsPage() {
 
     if ("error" in learnerResult) {
       if (!silent) {
-        setError(learnerResult.error.error.message);
+        setError({
+          code: learnerResult.error.error.code,
+          message: learnerResult.error.error.message,
+        });
       }
     } else {
       setLearner(learnerResult.data);
@@ -143,8 +171,12 @@ export default function MyLessonsPage() {
       loadWorkspace(true);
       if (Date.now() < suppressLocalEventUntilRef.current) return;
       const isBreakdown =
-        event.type === "vehicle.status_changed" && event.message.toLowerCase().includes("broke down");
-      showToast(event.message, isBreakdown ? "error" : "info");
+        event.type === "vehicle.status_changed" &&
+        event.message.toLowerCase().includes("broke down");
+      showToast(
+        `${formatSchoolToastPrefix(schoolNameRef.current)}: ${event.message}`,
+        isBreakdown ? "error" : "info"
+      );
     },
     () => {
       loadWorkspace(true);
@@ -170,13 +202,18 @@ export default function MyLessonsPage() {
     const result = await cancelLesson(cancelTarget.id);
     setBusyLessonId(null);
     if ("error" in result) {
-      setError(result.error.error.message);
+      setError({
+        code: result.error.error.code,
+        message: result.error.error.message,
+      });
       return;
     }
+    const prefix = formatSchoolToastPrefix(schoolProfile?.name);
+    const timeLabel = formatTimeIST(cancelTarget.startsAt);
     const statusText =
       result.data.status === "CANCELLED_FREE"
-        ? "Lesson cancelled — credit returned."
-        : "Late cancellation — credit stays used, slot freed.";
+        ? `${prefix}: your ${timeLabel} lesson was cancelled — credit returned.`
+        : `${prefix}: late cancellation for ${timeLabel} — credit stays used.`;
     setCancelTarget(null);
     setSuccess(statusText);
     await loadWorkspace();
@@ -187,7 +224,7 @@ export default function MyLessonsPage() {
     if (!moveTarget) return;
     setMoveError(null);
     if (!moveStartsAt) {
-      setMoveError("Choose a new lesson date and time.");
+      setMoveError({ message: "Choose a new lesson date and time." });
       return;
     }
     setBusyLessonId(moveTarget.id);
@@ -197,18 +234,20 @@ export default function MyLessonsPage() {
     });
     setBusyLessonId(null);
     if ("error" in result) {
-      setMoveError(
-        renderOverlapErrorMessage(result.error.error, {
+      setMoveError({
+        code: result.error.error.code,
+        message: renderOverlapErrorMessage(result.error.error, {
           instructorName: moveTarget.instructorName,
           vehicleName: moveTarget.vehicleName,
           vehicleRegistration: moveTarget.vehicleRegistration,
           learnerName: moveTarget.learnerName,
-        })
-      );
+        }),
+      });
       return;
     }
+    const prefix = formatSchoolToastPrefix(schoolProfile?.name);
     setMoveTarget(null);
-    setSuccess("Lesson rescheduled.");
+    setSuccess(`${prefix}: your lesson moved to ${formatDateTimeIST(result.data.startsAt)}.`);
     await loadWorkspace();
   }
 
@@ -239,11 +278,17 @@ export default function MyLessonsPage() {
             Book lesson
           </Link>
         }
-        description="Upcoming lessons, progress readiness, bills, and learner's licence window."
+        description={
+          schoolProfile
+            ? `Your school: ${schoolProfile.name} · ${schoolProfile.phone}`
+            : "Upcoming lessons, progress readiness, bills, and learner's licence window."
+        }
         title="My lessons"
       />
 
-      {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
+      {error ? (
+        <ErrorBanner code={error.code} message={error.message} onDismiss={() => setError(null)} />
+      ) : null}
       {success ? (
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
       ) : null}
@@ -450,9 +495,11 @@ export default function MyLessonsPage() {
             </p>
             {moveError ? (
               <ErrorBanner
-                message={moveError}
+                code={moveError.code}
+                message={moveError.message}
                 onDismiss={() => setMoveError(null)}
-                title="Unable to move lesson"
+                title={moveError.code ? formatErrorTitle(moveError.code) : "Unable to move lesson"}
+                tone={moveError.code === "VALIDATION_FAILED" ? "warning" : undefined}
               />
             ) : null}
             <Input
