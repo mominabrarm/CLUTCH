@@ -82,7 +82,7 @@ export default function InstructorPayPage() {
       <PageHeader
         action={
           <Link
-            className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#374151] hover:bg-[#F8F9FB]"
+            className="inline-flex min-h-11 items-center rounded-xl border border-[#E5E7EB] bg-white px-4 text-sm font-semibold text-[#111111] transition-colors hover:bg-[#F8F9FB]"
             href="/instructors"
           >
             Edit hourly rates
@@ -97,7 +97,7 @@ export default function InstructorPayPage() {
       <div className="flex flex-wrap gap-2">
         <button
           aria-pressed={activeTab === "thisMonth"}
-          className={`min-h-10 rounded-lg border px-4 text-sm font-medium transition-colors ${
+          className={`min-h-10 rounded-xl border px-4 text-sm font-semibold transition-colors ${
             activeTab === "thisMonth"
               ? "border-[#E45732] bg-[#E45732] text-white"
               : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
@@ -109,7 +109,7 @@ export default function InstructorPayPage() {
         </button>
         <button
           aria-pressed={activeTab === "lastMonth"}
-          className={`min-h-10 rounded-lg border px-4 text-sm font-medium transition-colors ${
+          className={`min-h-10 rounded-xl border px-4 text-sm font-semibold transition-colors ${
             activeTab === "lastMonth"
               ? "border-[#E45732] bg-[#E45732] text-white"
               : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
@@ -127,7 +127,7 @@ export default function InstructorPayPage() {
         </div>
       ) : currentPeriod && currentPeriod.items.length ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="clutch-stagger grid gap-4 sm:grid-cols-2">
             <Card>
               <p className="text-[13px] font-medium text-[#4B5563]">
                 Total taught hours ({currentPeriod.label})

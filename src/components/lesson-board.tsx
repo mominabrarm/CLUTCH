@@ -863,7 +863,7 @@ export function LessonBoard({ fromDate, mode, onChanged, toDate }: LessonBoardPr
                       aria-pressed={isSelected}
                       className={`min-h-10 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E45732] ${
                         isSelected
-                          ? "border-indigo-500 bg-[#FDF2EE] text-indigo-800"
+                          ? "border-[#E45732] bg-[#FDF2EE] text-indigo-800"
                           : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB]"
                       }`}
                       key={skill}

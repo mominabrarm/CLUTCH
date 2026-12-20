@@ -54,7 +54,7 @@ export function DocumentChecklistCard({
     <Card className={allComplete ? undefined : "border-l-4 border-l-amber-500"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold text-slate-900">Documents and e-sign</h2>
+          <h2 className="text-base font-semibold text-[#111111]">Documents and e-sign</h2>
           <Badge variant={allComplete ? "success" : "warning"}>
             {allComplete ? "All complete" : "Documents pending"}
           </Badge>
@@ -96,19 +96,19 @@ export function DocumentChecklistCard({
       </ul>
 
       {documents.length > 0 ? (
-        <ul className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-200">
+        <ul className="mt-4 divide-y divide-[#E5E7EB] rounded-lg border border-[#E5E7EB]">
           {documents.map((doc) => (
             <li
               className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
               key={doc.id}
             >
               <div className="flex min-w-0 items-center gap-2">
-                <FileText aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+                <FileText aria-hidden="true" className="size-4 shrink-0 text-[#4B5563]" />
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-slate-900">
+                  <p className="truncate font-medium text-[#111111]">
                     {DOC_LABELS[doc.type]} · {doc.fileName}
                   </p>
-                  <p className="text-xs text-slate-500 tabular-nums">
+                  <p className="text-xs text-[#4B5563] tabular-nums">
                     Uploaded {formatDateTimeIST(doc.createdAt)}
                   </p>
                 </div>
@@ -127,21 +127,21 @@ export function DocumentChecklistCard({
       ) : null}
 
       {signatureDataUrl ? (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <p className="text-xs font-medium text-slate-700">
+        <div className="mt-4 rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] p-3">
+          <p className="text-xs font-medium text-[#374151]">
             Enrollment signature
             {signedAt ? ` · Signed ${formatDateTimeIST(signedAt)}` : ""}
           </p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             alt="Learner enrollment signature"
-            className="mt-2 h-20 rounded border border-slate-200 bg-white object-contain p-1"
+            className="mt-2 h-20 rounded border border-[#E5E7EB] bg-white object-contain p-1"
             src={signatureDataUrl}
           />
         </div>
       ) : null}
 
-      <p className="mt-3 text-xs font-medium text-slate-600">Originals are verified at the RTO.</p>
+      <p className="mt-3 text-xs font-medium text-[#4B5563]">Originals are verified at the RTO.</p>
     </Card>
   );
 }

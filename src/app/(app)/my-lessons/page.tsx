@@ -359,7 +359,7 @@ export default function MyLessonsPage() {
               Practice test
             </Link>
             <Link
-              className="inline-flex min-h-11 items-center rounded-lg bg-[#E45732] px-4 text-sm font-medium text-white hover:bg-[#E45732]-dark"
+              className="inline-flex min-h-11 items-center rounded-lg bg-[#E45732] px-4 text-sm font-medium text-white hover:bg-[#CC4927]"
               href="/booking"
             >
               Book lesson
@@ -382,7 +382,7 @@ export default function MyLessonsPage() {
       ) : null}
 
       {tomorrowLessons.length ? (
-        <Card className="border-l-4 border-l-indigo-600 bg-[#FDF2EE]/50">
+        <Card className="border-l-4 border-l-[#E45732] bg-[#FDF2EE]/50">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-[#111111]">
               Tomorrow&apos;s lessons reminder

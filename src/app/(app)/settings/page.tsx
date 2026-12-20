@@ -365,7 +365,7 @@ export default function SettingsPage() {
                 value={closeTime}
               />
             </div>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[#4B5563]">
               Each instructor&apos;s working hours are set in{" "}
               <Link className="font-medium text-primary underline" href="/instructors">
                 Instructors

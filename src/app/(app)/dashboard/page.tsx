@@ -259,7 +259,7 @@ export default function DashboardPage() {
             Remind
           </a>
         ) : (
-          <span className="text-xs text-slate-400">—</span>
+          <span className="text-xs text-[#4B5563]">—</span>
         );
       },
     },
@@ -330,7 +330,7 @@ export default function DashboardPage() {
             setupCounts.vehicles === 0 ||
             setupCounts.instructors === 0 ||
             setupCounts.staff === 0) ? (
-            <Card className="border-l-4 border-l-indigo-600 bg-[#FDF2EE]/40">
+            <Card className="border-l-4 border-l-[#E45732] bg-[#FDF2EE]/40">
               <h2 className="text-base font-semibold text-[#111111]">
                 Finish setting up your school
               </h2>
@@ -687,7 +687,7 @@ export default function DashboardPage() {
       >
         {shareReportUrl ? (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[#4B5563]">
               This read-only summary link expires in 30 days. Individual learner names and dues are
               omitted for privacy.
             </p>

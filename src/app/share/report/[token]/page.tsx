@@ -48,7 +48,7 @@ export default function SharedReportPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F8F9FB]">
+      <main className="flex min-h-screen items-center justify-center">
         <Spinner label="Loading shared report" />
       </main>
     );
@@ -76,7 +76,7 @@ export default function SharedReportPage() {
         title="School summary report"
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="clutch-stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard detail={RANGE_LABELS[report.range]} title="Lessons" value={summary.lessonsCount} />
         <KpiCard detail="Payments received" title="Income" value={formatRupees(summary.totalIncome)} />
         <KpiCard detail="Pending balances" title="Dues" value={formatRupees(summary.duesTotal)} />
@@ -92,7 +92,7 @@ export default function SharedReportPage() {
         />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="clutch-stagger grid gap-6 md:grid-cols-2">
         <Card>
           <h2 className="text-base font-semibold text-[#111111]">Income by course</h2>
           <ul className="mt-3 divide-y divide-[#E5E7EB]">

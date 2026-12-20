@@ -13,7 +13,7 @@ export function Spinner({ label = "Loading", size = "medium" }: SpinnerProps) {
   return (
     <span
       aria-label={label}
-      className="inline-flex items-center gap-2 text-sm text-slate-600"
+      className="inline-flex items-center gap-2 text-sm text-[#4B5563]"
       role="status"
     >
       <span

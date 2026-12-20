@@ -127,7 +127,7 @@ export default function PracticeTestPage() {
         <Toast message={success} onDismiss={() => setSuccess(null)} variant="success" />
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="clutch-stagger grid gap-4 sm:grid-cols-3">
         <Card>
           <p className="text-[13px] font-medium text-[#4B5563]">LL test readiness</p>
           <div className="mt-2">

@@ -435,7 +435,7 @@ export default function VehicleDetailPage() {
 
           {rescueResult ? (
             <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-white p-3 text-sm">
-              <p className="font-medium text-slate-900">
+              <p className="font-medium text-[#111111]">
                 Moved {rescueResult.moved.length} lesson(s)
                 {rescueResult.failed.length > 0
                   ? ` · ${rescueResult.failed.length} could not be moved`
@@ -467,10 +467,10 @@ export default function VehicleDetailPage() {
                     key={lesson.id}
                   >
                     <div>
-                      <p className="text-sm font-semibold text-slate-900 tabular-nums">
+                      <p className="text-sm font-semibold text-[#111111] tabular-nums">
                         {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                       </p>
-                      <p className="mt-0.5 text-xs text-slate-600">
+                      <p className="mt-0.5 text-xs text-[#4B5563]">
                         {lesson.learnerName} · {lesson.instructorName}
                       </p>
                     </div>
@@ -479,7 +479,7 @@ export default function VehicleDetailPage() {
                         <>
                           <select
                             aria-label={`Free vehicle for ${lesson.learnerName}`}
-                            className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800"
+                            className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#111827]"
                             onChange={(event) =>
                               setSelectedRescueVehicle((prev) => ({
                                 ...prev,

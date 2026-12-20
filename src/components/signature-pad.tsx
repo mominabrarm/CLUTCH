@@ -101,10 +101,10 @@ export function SignaturePad({ isSaving = false, onSave, onCancel }: SignaturePa
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-[#4B5563]">
         Sign inside the box below using your finger or mouse.
       </p>
-      <div className="overflow-hidden rounded-lg border-2 border-dashed border-slate-300 bg-white">
+      <div className="overflow-hidden rounded-lg border-2 border-dashed border-[#E5E7EB] bg-white">
         <canvas
           aria-label="Signature pad"
           className="h-44 w-full touch-none cursor-crosshair"

@@ -363,7 +363,7 @@ export default function InstructorsPage() {
             {formatWorkHoursLabel(instructor.workStart, instructor.workEnd)}
           </span>
           {instructor.hourlyRate !== undefined ? (
-            <span className="block text-xs text-slate-500 tabular-nums">
+            <span className="block text-xs text-[#4B5563] tabular-nums">
               {formatRupees(instructor.hourlyRate)}/hr
             </span>
           ) : null}
@@ -388,7 +388,7 @@ export default function InstructorsPage() {
                 </Badge>
                 {canManageLeave ? (
                   <button
-                    className="text-[11px] font-medium text-slate-500 underline hover:text-slate-900"
+                    className="text-xs font-medium text-[#4B5563] underline hover:text-[#111111]"
                     onClick={() => handleDeleteLeave(leave.id)}
                     type="button"
                   >
@@ -524,12 +524,12 @@ export default function InstructorsPage() {
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                    <span className="text-sm font-semibold text-[#111111] tabular-nums">
                       {formatDateTimeIST(lesson.startsAt)} – {formatTimeIST(lesson.endsAt)}
                     </span>
                     <Badge variant="warning">Needs a new instructor</Badge>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-600">
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
                     {lesson.learnerName} · Currently {lesson.instructorName} ·{" "}
                     {formatVehicleLabel(lesson.vehicleName, lesson.makeModel)}
                   </p>
@@ -538,7 +538,7 @@ export default function InstructorsPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <select
                       aria-label={`Replacement instructor for ${lesson.learnerName}`}
-                      className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800"
+                      className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#111827]"
                       onChange={(event) =>
                         setSelectedReplacement((prev) => ({
                           ...prev,
@@ -819,7 +819,7 @@ export default function InstructorsPage() {
             placeholder="e.g. Personal leave, medical appointment"
             value={leaveReason}
           />
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-[#4B5563]">
             New bookings will exclude {leaveTarget?.name ?? "this instructor"} on{" "}
             {leaveFromDate === leaveToDate
               ? formatDateIST(`${leaveFromDate}T00:00:00+05:30`)

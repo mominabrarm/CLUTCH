@@ -237,7 +237,7 @@ export default function EnquiriesPage() {
         <div>
           <span>{formatEnumLabel(enquiry.source)}</span>
           {enquiry.interestedCourseName ? (
-            <p className="text-xs font-medium text-indigo-700">
+            <p className="text-xs font-medium text-[#E45732]">
               Next course: {enquiry.interestedCourseName}
             </p>
           ) : null}
@@ -269,7 +269,7 @@ export default function EnquiriesPage() {
         <div className="flex justify-end gap-2">
           {enquiry.status === "NEW" || enquiry.status === "TRIAL_BOOKED" ? (
             <Link
-              className="inline-flex min-h-9 items-center rounded-lg border border-primary/30 bg-indigo-50 px-3 text-xs font-medium text-primary hover:bg-indigo-100"
+              className="inline-flex min-h-9 items-center rounded-lg border border-primary/30 bg-[#FDF2EE] px-3 text-xs font-medium text-primary hover:bg-indigo-100"
               href={`/learners/${enquiry.learnerId}`}
             >
               Convert
@@ -349,7 +349,7 @@ export default function EnquiriesPage() {
                     {formatEnumLabel(enquiry.source)} · {formatDateTimeIST(enquiry.createdAt)}
                   </p>
                   {enquiry.interestedCourseName ? (
-                    <p className="text-xs font-medium text-indigo-700">
+                    <p className="text-xs font-medium text-[#E45732]">
                       Next course: {enquiry.interestedCourseName}
                     </p>
                   ) : null}
@@ -359,7 +359,7 @@ export default function EnquiriesPage() {
                   {enquiry.status !== "LOST" && enquiry.status !== "CONVERTED" ? (
                     <div className="flex flex-wrap gap-2 pt-1">
                       <Link
-                        className="inline-flex min-h-11 items-center rounded-lg border border-primary/30 bg-indigo-50 px-3 text-sm font-medium text-primary hover:bg-indigo-100"
+                        className="inline-flex min-h-11 items-center rounded-lg border border-primary/30 bg-[#FDF2EE] px-3 text-sm font-medium text-primary hover:bg-indigo-100"
                         href={`/learners/${enquiry.learnerId}`}
                       >
                         Convert

@@ -1247,7 +1247,7 @@ function BookingContent() {
                   Female instructors only
                   {selectedLearnerDetail?.prefersWomanInstructor ? " (learner preference)" : ""}
                 </label>
-                <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
+                <label className="flex min-h-9 items-center gap-2.5 text-xs text-[#374151]">
                   <input
                     checked={allowAnySelection}
                     className="size-4 accent-primary"
