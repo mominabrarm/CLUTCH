@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, X } from "lucide-react";
 import { z } from "zod";
-import { login, type Role } from "@/lib/api-client";
+import { getSetupStatus, login, type Role } from "@/lib/api-client";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -86,7 +86,20 @@ export default function LoginPage() {
 
   useEffect(() => {
     setRememberedProfiles(readRememberedProfiles());
-  }, []);
+
+    let isMounted = true;
+    async function checkSetup() {
+      const result = await getSetupStatus();
+      if (!isMounted) return;
+      if ("data" in result && result.data.needsSetup) {
+        router.replace("/setup");
+      }
+    }
+    checkSetup();
+    return () => {
+      isMounted = false;
+    };
+  }, [router]);
 
   function handlePickProfile(profile: RememberedProfile) {
     setIdentifier(profile.identifier);

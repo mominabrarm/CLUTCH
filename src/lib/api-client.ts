@@ -423,6 +423,26 @@ export async function getAuthMe(): Promise<ApiResult<AuthSession>> {
   return request<AuthSession>("/api/auth/me");
 }
 
+export async function getSetupStatus(): Promise<ApiResult<{ needsSetup: boolean }>> {
+  return request<{ needsSetup: boolean }>("/api/setup/status");
+}
+
+export async function setupSchool(input: {
+  schoolName: string;
+  schoolAddress: string;
+  schoolPhone: string;
+  gstin?: string;
+  name: string;
+  phone: string;
+  email?: string;
+  password: string;
+}): Promise<ApiResult<{ user: AuthUser }>> {
+  return request<{ user: AuthUser }>("/api/setup", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export async function changePassword(input: {
   currentPassword: string;
   newPassword: string;
